@@ -1,4 +1,5 @@
 mod db;
+mod first_run;
 mod hotkey;
 mod i18n;
 mod notes;
@@ -11,6 +12,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_opener::OpenerExt;
 
 use hotkey::{HotkeyState, HotkeyStatus};
 use i18n::Locale;
@@ -63,6 +65,35 @@ fn set_locale(app: AppHandle, db: State<Db>, hotkey: State<HotkeyState>, locale:
     Ok(())
 }
 
+/// Saves the "start with Windows" choice. Only the installed build touches the
+/// Run entry: a dev build would register a path inside target/debug.
+#[tauri::command]
+fn set_autostart(app: AppHandle, db: State<Db>, enabled: bool) -> Result<bool, String> {
+    {
+        let conn = db.0.lock().unwrap();
+        db::set_setting(&conn, "autostart", if enabled { "1" } else { "0" })?;
+    }
+    if !cfg!(debug_assertions) {
+        let autolaunch = app.autolaunch();
+        let result = if enabled { autolaunch.enable() } else { autolaunch.disable() };
+        result.map_err(|e| e.to_string())?;
+    }
+    Ok(enabled)
+}
+
+#[tauri::command]
+fn get_autostart_setting(db: State<Db>) -> bool {
+    let conn = db.0.lock().unwrap();
+    db::setting_enabled(&conn, "autostart")
+}
+
+/// Opens Explorer on the database file.
+#[tauri::command]
+fn open_data_dir(app: AppHandle) -> Result<(), String> {
+    let path = db::db_path()?;
+    app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn hide_main_window(app: AppHandle) {
     window::hide(&app);
@@ -86,6 +117,9 @@ pub fn run() {
         .manage(HotkeyState::default())
         .setup(|app| {
             let conn = db::open().map_err(|e| format!("Database: {e}"))?;
+            if let Err(e) = first_run::run(&conn, sys_locale::get_locale().as_deref()) {
+                eprintln!("[vity] first run setup failed: {e}");
+            }
             let shortcut = db::get_setting(&conn, "hotkey")?.unwrap_or_else(|| db::DEFAULT_HOTKEY.into());
             let want_autostart = db::setting_enabled(&conn, "autostart");
             let db = Db(Mutex::new(conn));
@@ -127,6 +161,9 @@ pub fn run() {
             get_app_status,
             get_locale,
             set_locale,
+            set_autostart,
+            get_autostart_setting,
+            open_data_dir,
             hide_main_window,
             quit_app,
             notes_cmd::spaces_list,

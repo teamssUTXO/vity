@@ -3,7 +3,7 @@
 use tauri::State;
 
 use crate::Db;
-use crate::notes::{self, Kind, Page, PagePatch, PageSummary, Result, Scope, SearchHit, Space};
+use crate::notes::{self, Page, PagePatch, PageSummary, Result, Scope, SearchHit, Space};
 
 fn with<T>(db: &State<Db>, f: impl FnOnce(&rusqlite::Connection) -> Result<T>) -> Result<T> {
     let conn = db.0.lock().map_err(|_| "Database lock poisoned".to_string())?;
@@ -44,10 +44,9 @@ pub fn page_get(db: State<Db>, id: i64) -> Result<Page> {
 pub fn page_create(
     db: State<Db>,
     space_id: Option<i64>,
-    kind: Kind,
     title: Option<String>,
 ) -> Result<Page> {
-    with(&db, |c| notes::create_page(c, space_id, kind, title.as_deref().unwrap_or(""), "", "user"))
+    with(&db, |c| notes::create_page(c, space_id, title.as_deref().unwrap_or(""), "", "user"))
 }
 
 #[tauri::command]

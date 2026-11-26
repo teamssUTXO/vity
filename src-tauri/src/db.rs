@@ -140,6 +140,10 @@ const MIGRATIONS: &[&str] = &[
     INSERT INTO pages_fts (pages_fts) VALUES ('rebuild');
     CREATE INDEX idx_pages_updated ON pages(updated_at);
     "#,
+    // v4 — one kind of page: status, next step and tags are optional properties of any page.
+    r#"
+    ALTER TABLE pages DROP COLUMN kind;
+    "#,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {

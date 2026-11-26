@@ -1,4 +1,4 @@
-//! Spaces and pages (notes and idea cards): plain functions over a SQLite connection,
+//! Spaces and pages: plain functions over a SQLite connection,
 //! shared by the Tauri commands and, later, the `--mcp` server.
 //!
 //! Page content is Markdown, so an AI can read and write it without conversion.
@@ -18,22 +18,6 @@ pub const MARK_END: char = '\u{2}';
 
 fn err(e: rusqlite::Error) -> String {
     e.to_string()
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Note,
-    Card,
-}
-
-impl Kind {
-    fn as_str(self) -> &'static str {
-        match self {
-            Kind::Note => "note",
-            Kind::Card => "card",
-        }
-    }
 }
 
 /// Which pages to list: the inbox (no space), one space, or everything.
@@ -57,7 +41,6 @@ pub struct Space {
 pub struct PageSummary {
     pub id: i64,
     pub space_id: Option<i64>,
-    pub kind: Kind,
     pub title: String,
     pub status: Option<String>,
     pub next_step: Option<String>,
@@ -72,7 +55,6 @@ pub struct PageSummary {
 pub struct Page {
     pub id: i64,
     pub space_id: Option<i64>,
-    pub kind: Kind,
     pub title: String,
     pub content: String,
     pub status: Option<String>,
@@ -90,7 +72,6 @@ pub struct Page {
 pub struct PagePatch {
     pub title: Option<String>,
     pub content: Option<String>,
-    pub kind: Option<Kind>,
     pub status: Option<String>,
     pub next_step: Option<String>,
     pub next_step_date: Option<String>,
@@ -100,7 +81,6 @@ pub struct PagePatch {
 #[derive(Debug, Serialize)]
 pub struct SearchHit {
     pub id: i64,
-    pub kind: Kind,
     pub title: String,
     pub space_id: Option<i64>,
     pub space_name: Option<String>,
@@ -177,27 +157,22 @@ fn tags_from_json(s: String) -> Vec<String> {
     serde_json::from_str(&s).unwrap_or_default()
 }
 
-fn kind_from_str(s: &str) -> Kind {
-    if s == "card" { Kind::Card } else { Kind::Note }
-}
-
-const SUMMARY_COLS: &str = "id, space_id, kind, title, status, next_step, next_step_date, tags,
+const SUMMARY_COLS: &str = "id, space_id, title, status, next_step, next_step_date, tags,
                             substr(content, 1, 600), updated_at, deleted_at";
 
 fn summary_from_row(r: &Row) -> rusqlite::Result<PageSummary> {
-    let content: String = r.get(8)?;
+    let content: String = r.get(7)?;
     Ok(PageSummary {
         id: r.get(0)?,
         space_id: r.get(1)?,
-        kind: kind_from_str(&r.get::<_, String>(2)?),
-        title: r.get(3)?,
-        status: r.get(4)?,
-        next_step: r.get(5)?,
-        next_step_date: r.get(6)?,
-        tags: tags_from_json(r.get(7)?),
+        title: r.get(2)?,
+        status: r.get(3)?,
+        next_step: r.get(4)?,
+        next_step_date: r.get(5)?,
+        tags: tags_from_json(r.get(6)?),
         excerpt: excerpt(&content, 160),
-        updated_at: r.get(9)?,
-        deleted_at: r.get(10)?,
+        updated_at: r.get(8)?,
+        deleted_at: r.get(9)?,
     })
 }
 
@@ -234,7 +209,7 @@ pub fn list_trash(conn: &Connection) -> Result<Vec<PageSummary>> {
 
 pub fn get_page(conn: &Connection, id: i64) -> Result<Page> {
     conn.query_row(
-        "SELECT id, space_id, kind, title, content, status, next_step, next_step_date, tags,
+        "SELECT id, space_id, title, content, status, next_step, next_step_date, tags,
                 source, created_at, updated_at
          FROM pages WHERE id = ?1 AND deleted_at IS NULL",
         params![id],
@@ -242,16 +217,15 @@ pub fn get_page(conn: &Connection, id: i64) -> Result<Page> {
             Ok(Page {
                 id: r.get(0)?,
                 space_id: r.get(1)?,
-                kind: kind_from_str(&r.get::<_, String>(2)?),
-                title: r.get(3)?,
-                content: r.get(4)?,
-                status: r.get(5)?,
-                next_step: r.get(6)?,
-                next_step_date: r.get(7)?,
-                tags: tags_from_json(r.get(8)?),
-                source: r.get(9)?,
-                created_at: r.get(10)?,
-                updated_at: r.get(11)?,
+                title: r.get(2)?,
+                content: r.get(3)?,
+                status: r.get(4)?,
+                next_step: r.get(5)?,
+                next_step_date: r.get(6)?,
+                tags: tags_from_json(r.get(7)?),
+                source: r.get(8)?,
+                created_at: r.get(9)?,
+                updated_at: r.get(10)?,
             })
         },
     )
@@ -275,18 +249,14 @@ fn ensure_space(conn: &Connection, space_id: Option<i64>) -> Result<()> {
 pub fn create_page(
     conn: &Connection,
     space_id: Option<i64>,
-    kind: Kind,
     title: &str,
     content: &str,
     source: &str,
 ) -> Result<Page> {
     ensure_space(conn, space_id)?;
-    // A new card starts as an idea.
-    let status = (kind == Kind::Card).then_some("idea");
     conn.execute(
-        "INSERT INTO pages (space_id, kind, title, content, status, source)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![space_id, kind.as_str(), title.trim(), content, status, source],
+        "INSERT INTO pages (space_id, title, content, source) VALUES (?1, ?2, ?3, ?4)",
+        params![space_id, title.trim(), content, source],
     )
     .map_err(err)?;
     get_page(conn, conn.last_insert_rowid())
@@ -320,9 +290,6 @@ pub fn update_page(conn: &Connection, id: i64, patch: &PagePatch) -> Result<Page
     }
     if let Some(c) = &patch.content {
         push("content", Value::Text(c.clone()));
-    }
-    if let Some(k) = patch.kind {
-        push("kind", Value::Text(k.as_str().into()));
     }
     if let Some(s) = &patch.status {
         let s = empty_to_null(s);
@@ -429,17 +396,16 @@ pub fn search(conn: &Connection, query: &str, limit: i64) -> Result<Vec<SearchHi
     let map = |r: &Row| {
         Ok(SearchHit {
             id: r.get(0)?,
-            kind: kind_from_str(&r.get::<_, String>(1)?),
-            title: r.get(2)?,
-            space_id: r.get(3)?,
-            space_name: r.get(4)?,
-            snippet: r.get::<_, Option<String>>(5)?.map(|s| clean_snippet(&s)).unwrap_or_default(),
+            title: r.get(1)?,
+            space_id: r.get(2)?,
+            space_name: r.get(3)?,
+            snippet: r.get::<_, Option<String>>(4)?.map(|s| clean_snippet(&s)).unwrap_or_default(),
         })
     };
     let Some(fts) = fts_query(query) else {
         let mut stmt = conn
             .prepare(
-                "SELECT p.id, p.kind, p.title, p.space_id, s.name, NULL
+                "SELECT p.id, p.title, p.space_id, s.name, NULL
                  FROM pages p LEFT JOIN spaces s ON s.id = p.space_id
                  WHERE p.deleted_at IS NULL ORDER BY p.updated_at DESC LIMIT ?1",
             )
@@ -447,7 +413,7 @@ pub fn search(conn: &Connection, query: &str, limit: i64) -> Result<Vec<SearchHi
         return stmt.query_map(params![limit], map).map_err(err)?.collect::<rusqlite::Result<_>>().map_err(err);
     };
     let sql = format!(
-        "SELECT p.id, p.kind, p.title, p.space_id, s.name,
+        "SELECT p.id, p.title, p.space_id, s.name,
                 snippet(pages_fts, 1, '{MARK_START}', '{MARK_END}', '…', 14)
          FROM pages_fts
          JOIN pages p ON p.id = pages_fts.rowid
@@ -523,7 +489,7 @@ mod tests {
         assert!(b.position > a.position);
         assert!(create_space(&c, "   ").is_err());
 
-        create_page(&c, Some(a.id), Kind::Note, "n", "", "user").unwrap();
+        create_page(&c, Some(a.id), "n", "", "user").unwrap();
         rename_space(&c, a.id, "Job").unwrap();
         let spaces = list_spaces(&c).unwrap();
         assert_eq!(spaces[0].name, "Job");
@@ -534,7 +500,7 @@ mod tests {
     fn deleting_space_trashes_its_pages() {
         let c = db();
         let s = create_space(&c, "Old").unwrap();
-        let p = create_page(&c, Some(s.id), Kind::Note, "keep me", "", "user").unwrap();
+        let p = create_page(&c, Some(s.id), "keep me", "", "user").unwrap();
         delete_space(&c, s.id).unwrap();
         assert!(list_spaces(&c).unwrap().is_empty());
         assert!(get_page(&c, p.id).is_err());
@@ -546,10 +512,10 @@ mod tests {
     }
 
     #[test]
-    fn card_defaults_and_patch_validation() {
+    fn properties_patch_validation() {
         let c = db();
-        let p = create_page(&c, None, Kind::Card, "Idea", "", "user").unwrap();
-        assert_eq!(p.status.as_deref(), Some("idea"));
+        let p = create_page(&c, None, "Idea", "", "user").unwrap();
+        assert_eq!(p.status, None, "pages start without properties");
 
         let p = update_page(
             &c,
@@ -580,11 +546,11 @@ mod tests {
     fn search_finds_title_content_and_tags() {
         let c = db();
         let s = create_space(&c, "Garden").unwrap();
-        let a = create_page(&c, Some(s.id), Kind::Note, "Tomatoes", "Plant in **May**", "user").unwrap();
-        let b = create_page(&c, None, Kind::Card, "Shop", "", "user").unwrap();
+        let a = create_page(&c, Some(s.id), "Tomatoes", "Plant in **May**", "user").unwrap();
+        let b = create_page(&c, None, "Shop", "", "user").unwrap();
         update_page(&c, b.id, &PagePatch { tags: Some(vec!["tomates".into()]), ..Default::default() })
             .unwrap();
-        create_page(&c, None, Kind::Note, "Éléphant", "", "user").unwrap();
+        create_page(&c, None, "Éléphant", "", "user").unwrap();
 
         let hits = search(&c, "may", 10).unwrap();
         assert_eq!(hits.len(), 1);
@@ -612,8 +578,8 @@ mod tests {
     #[test]
     fn purge_only_touches_trash() {
         let c = db();
-        let a = create_page(&c, None, Kind::Note, "a", "", "user").unwrap();
-        let b = create_page(&c, None, Kind::Note, "b", "", "user").unwrap();
+        let a = create_page(&c, None, "a", "", "user").unwrap();
+        let b = create_page(&c, None, "b", "", "user").unwrap();
         purge(&c, Some(a.id)).unwrap();
         assert!(get_page(&c, a.id).is_ok(), "live page must survive purge");
         trash_page(&c, a.id).unwrap();
@@ -630,7 +596,6 @@ mod tests {
         assert!(matches!(serde_json::from_str::<Scope>(r#""inbox""#).unwrap(), Scope::Inbox));
         assert!(matches!(serde_json::from_str::<Scope>(r#""all""#).unwrap(), Scope::All));
         assert!(matches!(serde_json::from_str::<Scope>(r#"{"space":3}"#).unwrap(), Scope::Space(3)));
-        assert_eq!(serde_json::from_str::<Kind>(r#""card""#).unwrap(), Kind::Card);
         let p: PagePatch =
             serde_json::from_str(r#"{"status":"","next_step_date":"2026-12-01","tags":["a"]}"#).unwrap();
         assert_eq!(p.status.as_deref(), Some(""));

@@ -100,7 +100,7 @@ function TagsInput({ tags, onChange }: { tags: string[]; onChange: (tags: string
   return (
     <div className="flex flex-wrap items-center gap-1">
       {tags.map((tag) => (
-        <span key={tag} className="flex h-6 items-center gap-0.5 rounded-md bg-soft pr-0.5 pl-1.5 text-xs text-muted">
+        <span key={tag} className="flex h-7 items-center gap-0.5 rounded-md bg-soft pr-1 pl-2 text-[13px] text-muted">
           #{tag}
           <button
             type="button"
@@ -156,7 +156,7 @@ function StatusPicker({ status, onChange }: { status: Status | null; onChange: (
             type="button"
             {...p}
             aria-label={`${t("page.status")}: ${t(`pageStatus.${status}`)}`}
-            className={`inline-flex h-6 items-center gap-1 rounded-full pr-1.5 pl-2.5 text-xs font-medium ${statusChipClass(status)}`}
+            className={`inline-flex h-7 items-center gap-1 rounded-md pr-1.5 pl-2 text-[13px] font-medium ${statusChipClass(status)}`}
           >
             {t(`pageStatus.${status}`)}
             <ChevronDown aria-hidden className="size-3 opacity-60" />
@@ -181,50 +181,59 @@ function StatusPicker({ status, onChange }: { status: Status | null; onChange: (
   );
 }
 
-/** Optional properties of any page: status, next step with a date, tags. */
+/**
+ * Optional properties of any page, always in one row and in the same order:
+ * status, next step (with its date), tags. Empty ones show as faint prompts.
+ */
 function Properties({ props, onChange }: { props: Props; onChange: (patch: PagePatch) => void }) {
   const { t } = useI18n();
   const [editingStep, setEditingStep] = useState(false);
   const stepRef = useRef<HTMLInputElement>(null);
-  const showStep = editingStep || !!props.next_step || !!props.next_step_date;
+  const step = props.next_step ?? "";
+  const showStep = editingStep || !!step || !!props.next_step_date;
+  const placeholder = t("page.nextStepPlaceholder");
 
   useEffect(() => {
     if (editingStep) stepRef.current?.focus();
   }, [editingStep]);
 
   return (
-    <section aria-label={t("page.properties")} className="-ml-2 flex flex-col gap-0.5">
-      <div className="flex flex-wrap items-center gap-1">
-        <StatusPicker status={props.status} onChange={(status) => onChange({ status })} />
-        {!showStep && (
-          <button type="button" className={ghost} onClick={() => setEditingStep(true)}>
-            <ArrowRight aria-hidden />
-            {t("page.addNextStep")}
-          </button>
-        )}
-        <TagsInput tags={props.tags} onChange={(tags) => onChange({ tags })} />
-      </div>
-      {showStep && (
-        <div className="flex items-center gap-1">
-          <label className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 focus-within:bg-soft hover:bg-soft">
+    <section aria-label={t("page.properties")} className="-ml-2 flex flex-wrap items-center gap-1">
+      <StatusPicker status={props.status} onChange={(status) => onChange({ status })} />
+      {showStep ? (
+        <span className="inline-flex max-w-full items-center rounded-md">
+          <label className="flex h-7 min-w-0 items-center gap-1.5 rounded-md px-2 focus-within:bg-soft hover:bg-soft">
             <ArrowRight aria-hidden className="size-[14px] shrink-0 text-faint" />
-            <input
-              ref={stepRef}
-              value={props.next_step ?? ""}
-              onChange={(e) => onChange({ next_step: e.target.value })}
-              onBlur={() => setEditingStep(false)}
-              placeholder={t("page.nextStepPlaceholder")}
-              aria-label={t("page.nextStep")}
-              className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint focus-visible:outline-none"
-            />
+            {/* The hidden copy sizes the input to its text, so the row reads like plain words. */}
+            <span className="inline-grid max-w-[360px] min-w-0 text-[13px]">
+              <span aria-hidden className="invisible col-start-1 row-start-1 truncate whitespace-pre">
+                {step || placeholder}
+              </span>
+              <input
+                ref={stepRef}
+                size={1}
+                value={step}
+                onChange={(e) => onChange({ next_step: e.target.value })}
+                onBlur={() => setEditingStep(false)}
+                placeholder={placeholder}
+                aria-label={t("page.nextStep")}
+                className="col-start-1 row-start-1 w-full min-w-0 bg-transparent outline-none placeholder:text-faint focus-visible:outline-none"
+              />
+            </span>
           </label>
           <DatePicker
             value={props.next_step_date}
             label={t("page.date")}
             onChange={(next_step_date) => onChange({ next_step_date })}
           />
-        </div>
+        </span>
+      ) : (
+        <button type="button" className={ghost} onClick={() => setEditingStep(true)}>
+          <ArrowRight aria-hidden />
+          {t("page.addNextStep")}
+        </button>
       )}
+      <TagsInput tags={props.tags} onChange={(tags) => onChange({ tags })} />
     </section>
   );
 }

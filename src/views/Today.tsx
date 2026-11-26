@@ -79,7 +79,7 @@ export function Today({ status }: { status: AppStatus | null }) {
       </section>
 
       <p className="text-[13px] text-faint">
-        {t("today.calendarSoon")} {rich("today.hint", { esc: <kbd>{t("key.esc")}</kbd> })}
+        {t("today.calendarSoon")} {t("today.hint")}
       </p>
     </div>
   );

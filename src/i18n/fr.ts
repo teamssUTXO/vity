@@ -4,7 +4,9 @@ import type { Messages } from "./en";
 export const fr: Messages = {
   "titlebar.minimize": "Réduire",
   "titlebar.maximize": "Agrandir",
-  "titlebar.hide": "Cacher (Échap)",
+  "titlebar.sidebarShow": "Afficher la barre latérale",
+  "titlebar.sidebarHide": "Masquer la barre latérale",
+  "titlebar.hide": "Cacher",
 
   "nav.today": "Aujourd'hui",
   "nav.calendar": "Calendrier",
@@ -15,7 +17,7 @@ export const fr: Messages = {
   "nav.spacesEmpty": "Tes espaces projets apparaîtront ici.",
 
   "today.title": "Aujourd'hui",
-  "today.hint": "{esc} cache la fenêtre. vity reste dans la zone de notification.",
+  "today.hint": "Fermer la fenêtre laisse vity tourner dans la zone de notification.",
   "today.nextSteps": "Prochaines étapes",
   "today.nextStepsEmpty": "Rien de prévu aujourd'hui.",
   "today.nextStepsHint": "Donne une prochaine étape datée à une page : elle apparaîtra ici ce jour-là.",
@@ -62,6 +64,7 @@ export const fr: Messages = {
   "settings.version": "Version",
 
   "common.cancel": "Annuler",
+  "common.close": "Fermer",
   "common.delete": "Supprimer",
   "common.restore": "Restaurer",
   "common.untitled": "Sans titre",
@@ -111,8 +114,11 @@ export const fr: Messages = {
   "date.nextWeek": "Lundi prochain",
   "date.clear": "Effacer la date",
   "tips.open": "Raccourcis Markdown",
-  "tips.lines": "En début de ligne",
-  "tips.inline": "Autour des mots",
+  "tips.subtitle": "Tape-le, la mise en forme suit.",
+  "tips.blocks": "Blocs",
+  "tips.text": "Texte",
+  "tips.lines": "en début de ligne",
+  "tips.inline": "autour des mots",
   "tips.h1": "Titre",
   "tips.h2": "Sous-titre",
   "tips.bullet": "Liste à puces",

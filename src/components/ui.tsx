@@ -5,8 +5,8 @@ import { useI18n } from "../i18n";
 import type { Status } from "../lib/notes";
 
 /**
- * Escape normally hides the whole window (App). Overlays claim it first:
- * a capture listener runs before the window-level one and marks the event handled.
+ * Closes an overlay on Escape. A capture listener marks the event handled so
+ * nested overlays (a menu inside a dialog) close one at a time.
  */
 export function useEscape(onEscape: () => void, active = true) {
   const ref = useRef(onEscape);

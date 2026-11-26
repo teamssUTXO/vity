@@ -4,7 +4,9 @@ export const en = {
   // Window chrome
   "titlebar.minimize": "Minimize",
   "titlebar.maximize": "Maximize",
-  "titlebar.hide": "Hide (Esc)",
+  "titlebar.sidebarShow": "Show sidebar",
+  "titlebar.sidebarHide": "Hide sidebar",
+  "titlebar.hide": "Hide",
 
   // Navigation
   "nav.today": "Today",
@@ -17,7 +19,7 @@ export const en = {
 
   // Today
   "today.title": "Today",
-  "today.hint": "{esc} hides the window. vity stays in the notification area.",
+  "today.hint": "Closing the window keeps vity running in the notification area.",
   "today.nextSteps": "Next steps",
   "today.nextStepsEmpty": "Nothing due today.",
   "today.nextStepsHint": "Give a page a next step with a date and it shows up here on that day.",
@@ -66,6 +68,7 @@ export const en = {
 
   // Common
   "common.cancel": "Cancel",
+  "common.close": "Close",
   "common.delete": "Delete",
   "common.restore": "Restore",
   "common.untitled": "Untitled",
@@ -119,8 +122,11 @@ export const en = {
   "date.nextWeek": "Next Monday",
   "date.clear": "Clear date",
   "tips.open": "Markdown shortcuts",
-  "tips.lines": "At the start of a line",
-  "tips.inline": "Around words",
+  "tips.subtitle": "Type it, and it formats itself.",
+  "tips.blocks": "Blocks",
+  "tips.text": "Text",
+  "tips.lines": "at the start of a line",
+  "tips.inline": "around words",
   "tips.h1": "Heading",
   "tips.h2": "Subheading",
   "tips.bullet": "Bullet list",

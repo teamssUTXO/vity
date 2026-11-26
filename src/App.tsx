@@ -30,6 +30,27 @@ function useAppStatus() {
   return status;
 }
 
+const SIDEBAR_KEY = "vity.sidebarOpen";
+
+/** Sidebar visibility, remembered on this machine (a view preference, not data). */
+function useSidebarOpen() {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, open ? "1" : "0");
+    } catch {
+      // Storage unavailable: the choice just isn't remembered.
+    }
+  }, [open]);
+  return [open, setOpen] as const;
+}
+
 function Shell() {
   const { route, go, place } = useRoute();
   const bump = useBump();
@@ -38,16 +59,8 @@ function Shell() {
   const [palette, setPalette] = useState(false);
   const [creatingSpace, setCreatingSpace] = useState(false);
 
-  // Escape hides the window unless an overlay or field already handled it.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && isTauri()) {
-        api.hideMainWindow();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  const [sidebarOpen, setSidebarOpen] = useSidebarOpen();
+  const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
   // App-wide shortcuts. Capture phase so they also work while typing in the editor.
   useEffect(() => {
@@ -82,9 +95,23 @@ function Shell() {
 
   return (
     <div className="flex h-full flex-col">
-      <TitleBar />
+      <TitleBar sidebarOpen={sidebarOpen} onToggleSidebar={toggleSidebar} />
       <div className="flex min-h-0 flex-1">
-        <Sidebar onSearch={() => setPalette(true)} creating={creatingSpace} setCreating={setCreatingSpace} />
+        <div
+          inert={!sidebarOpen}
+          className={`flex shrink-0 overflow-hidden transition-[width] duration-200 ease-out ${
+            sidebarOpen ? "w-[232px]" : "w-0"
+          }`}
+        >
+          <Sidebar
+            onSearch={() => setPalette(true)}
+            creating={creatingSpace}
+            setCreating={(v) => {
+              if (v) setSidebarOpen(true);
+              setCreatingSpace(v);
+            }}
+          />
+        </div>
         <main className="min-w-0 flex-1 overflow-y-auto">
           {route.view === "today" && <Today status={status} />}
           {route.view === "calendar" && <Upcoming title={t("nav.calendar")} step={3} />}

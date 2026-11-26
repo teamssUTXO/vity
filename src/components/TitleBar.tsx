@@ -1,4 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { PanelLeft } from "lucide-react";
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 
@@ -31,8 +32,9 @@ function ControlButton({
   );
 }
 
-export function TitleBar() {
+export function TitleBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onToggleSidebar: () => void }) {
   const { t } = useI18n();
+  const sidebarLabel = sidebarOpen ? t("titlebar.sidebarHide") : t("titlebar.sidebarShow");
   return (
     <header
       data-tauri-drag-region
@@ -43,6 +45,16 @@ export function TitleBar() {
         <span data-tauri-drag-region className="font-head text-[13px] font-semibold text-ink">
           vity
         </span>
+        <button
+          type="button"
+          aria-label={sidebarLabel}
+          aria-pressed={!sidebarOpen}
+          title={sidebarLabel}
+          onClick={onToggleSidebar}
+          className="ml-1.5 grid size-6 place-items-center rounded-md text-muted transition-colors hover:bg-soft-2 hover:text-ink"
+        >
+          <PanelLeft aria-hidden className="size-[15px]" strokeWidth={1.8} />
+        </button>
       </div>
       <div className="flex h-full">
         <ControlButton label={t("titlebar.minimize")} onClick={() => win().minimize()}>

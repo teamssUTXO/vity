@@ -16,9 +16,9 @@ pub const DEFAULT_HOTKEY: &str = "Alt+Space";
 
 /// `%APPDATA%\vity`, created on demand.
 pub fn data_dir() -> Result<PathBuf, String> {
-    let base = dirs::data_dir().ok_or("Dossier AppData introuvable")?;
+    let base = dirs::data_dir().ok_or("AppData folder not found")?;
     let dir = base.join("vity");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Création de {}: {e}", dir.display()))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Creating {}: {e}", dir.display()))?;
     Ok(dir)
 }
 
@@ -28,7 +28,7 @@ pub fn db_path() -> Result<PathBuf, String> {
 
 pub fn open() -> Result<Connection, String> {
     let path = db_path()?;
-    let conn = Connection::open(&path).map_err(|e| format!("Ouverture de {}: {e}", path.display()))?;
+    let conn = Connection::open(&path).map_err(|e| format!("Opening {}: {e}", path.display()))?;
     conn.pragma_update(None, "journal_mode", "WAL").map_err(err)?;
     conn.pragma_update(None, "foreign_keys", "ON").map_err(err)?;
     conn.pragma_update(None, "busy_timeout", 5000).map_err(err)?;
@@ -112,6 +112,10 @@ const MIGRATIONS: &[&str] = &[
         ('autostart', '1'),
         ('carry_over_tasks', '1');
     "#,
+    // v2 — UI language. English by default, French available.
+    r#"
+    INSERT OR IGNORE INTO settings (key, value) VALUES ('locale', 'en');
+    "#,
 ];
 
 fn migrate(conn: &Connection) -> Result<(), String> {
@@ -132,6 +136,16 @@ pub fn get_setting(conn: &Connection, key: &str) -> Result<Option<String>, Strin
         .map_err(err)
 }
 
+pub fn set_setting(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )
+    .map(|_| ())
+    .map_err(err)
+}
+
 pub fn setting_enabled(conn: &Connection, key: &str) -> bool {
     matches!(get_setting(conn, key), Ok(Some(v)) if v == "1")
 }
@@ -148,7 +162,18 @@ mod tests {
         assert_eq!(v as usize, MIGRATIONS.len());
         assert_eq!(get_setting(&conn, "hotkey").unwrap().as_deref(), Some(DEFAULT_HOTKEY));
         assert!(setting_enabled(&conn, "carry_over_tasks"));
+        assert_eq!(get_setting(&conn, "locale").unwrap().as_deref(), Some("en"));
         // Running again is a no-op.
         migrate(&conn).unwrap();
+    }
+
+    #[test]
+    fn set_setting_upserts() {
+        let conn = Connection::open_in_memory().unwrap();
+        migrate(&conn).unwrap();
+        set_setting(&conn, "locale", "fr").unwrap();
+        set_setting(&conn, "new_key", "x").unwrap();
+        assert_eq!(get_setting(&conn, "locale").unwrap().as_deref(), Some("fr"));
+        assert_eq!(get_setting(&conn, "new_key").unwrap().as_deref(), Some("x"));
     }
 }

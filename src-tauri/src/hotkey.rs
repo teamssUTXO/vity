@@ -12,7 +12,7 @@ use crate::window;
 pub struct HotkeyStatus {
     pub shortcut: String,
     pub registered: bool,
-    /// Why registration failed, in plain French, for the UI.
+    /// Raw OS error when registration failed. The UI shows its own translated message.
     pub error: Option<String>,
 }
 
@@ -34,15 +34,8 @@ pub fn register(app: &AppHandle, shortcut: &str) -> HotkeyStatus {
     let status = match result {
         Ok(()) => HotkeyStatus { shortcut: shortcut.to_string(), registered: true, error: None },
         Err(e) => {
-            eprintln!("[vity] raccourci {shortcut} non enregistré : {e}");
-            HotkeyStatus {
-                shortcut: shortcut.to_string(),
-                registered: false,
-                error: Some(format!(
-                    "Le raccourci {} est déjà utilisé par une autre application. Ferme-la ou choisis un autre raccourci.",
-                    display(shortcut)
-                )),
-            }
+            eprintln!("[vity] could not register shortcut {shortcut}: {e}");
+            HotkeyStatus { shortcut: shortcut.to_string(), registered: false, error: Some(e.to_string()) }
         }
     };
 
@@ -50,18 +43,4 @@ pub fn register(app: &AppHandle, shortcut: &str) -> HotkeyStatus {
         *state.0.lock().unwrap() = status.clone();
     }
     status
-}
-
-/// "Alt+Space" -> "Alt + Espace" for messages shown to the user.
-pub fn display(shortcut: &str) -> String {
-    shortcut
-        .split('+')
-        .map(|k| match k.trim() {
-            "Space" => "Espace",
-            "CommandOrControl" | "Control" | "Ctrl" => "Ctrl",
-            "Shift" => "Maj",
-            other => other,
-        })
-        .collect::<Vec<_>>()
-        .join(" + ")
 }

@@ -1,4 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 
 // Resolved on click so the UI also renders outside Tauri (plain browser preview).
@@ -31,6 +32,7 @@ function ControlButton({
 }
 
 export function TitleBar() {
+  const { t } = useI18n();
   return (
     <header
       data-tauri-drag-region
@@ -43,13 +45,13 @@ export function TitleBar() {
         </span>
       </div>
       <div className="flex h-full">
-        <ControlButton label="Réduire" onClick={() => win().minimize()}>
+        <ControlButton label={t("titlebar.minimize")} onClick={() => win().minimize()}>
           <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" /></svg>
         </ControlButton>
-        <ControlButton label="Agrandir" onClick={() => win().toggleMaximize()}>
+        <ControlButton label={t("titlebar.maximize")} onClick={() => win().toggleMaximize()}>
           <svg width="10" height="10" viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" /></svg>
         </ControlButton>
-        <ControlButton label="Cacher (Échap)" onClick={() => api.hideMainWindow()} danger>
+        <ControlButton label={t("titlebar.hide")} onClick={() => api.hideMainWindow()} danger>
           <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" /></svg>
         </ControlButton>
       </div>

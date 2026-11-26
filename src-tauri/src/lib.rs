@@ -1,5 +1,6 @@
 mod db;
 mod hotkey;
+mod i18n;
 mod tray;
 mod window;
 
@@ -10,6 +11,7 @@ use tauri::{AppHandle, Manager, State, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
 
 use hotkey::{HotkeyState, HotkeyStatus};
+use i18n::Locale;
 
 /// Argument passed by the Windows "Run" entry so a login start stays in the tray.
 const HIDDEN_ARG: &str = "--hidden";
@@ -22,8 +24,12 @@ struct AppStatus {
     dev: bool,
     db_path: String,
     hotkey: HotkeyStatus,
-    hotkey_label: String,
     autostart_enabled: bool,
+}
+
+fn read_locale(db: &Db) -> Locale {
+    let conn = db.0.lock().unwrap();
+    db::get_setting(&conn, "locale").ok().flatten().map(|v| Locale::parse(&v)).unwrap_or_default()
 }
 
 #[tauri::command]
@@ -33,10 +39,26 @@ fn get_app_status(app: AppHandle, hotkey: State<HotkeyState>) -> AppStatus {
         version: app.package_info().version.to_string(),
         dev: cfg!(debug_assertions),
         db_path: db::db_path().map(|p| p.display().to_string()).unwrap_or_default(),
-        hotkey_label: hotkey::display(&hk.shortcut),
         hotkey: hk,
         autostart_enabled: app.autolaunch().is_enabled().unwrap_or(false),
     }
+}
+
+#[tauri::command]
+fn get_locale(db: State<Db>) -> Locale {
+    read_locale(&db)
+}
+
+/// Saves the UI language and re-labels the tray, which the frontend cannot reach.
+#[tauri::command]
+fn set_locale(app: AppHandle, db: State<Db>, hotkey: State<HotkeyState>, locale: Locale) -> Result<(), String> {
+    {
+        let conn = db.0.lock().unwrap();
+        db::set_setting(&conn, "locale", locale.code())?;
+    }
+    let shortcut = hotkey.0.lock().unwrap().shortcut.clone();
+    tray::apply_locale(&app, locale, &shortcut);
+    Ok(())
 }
 
 #[tauri::command]
@@ -61,14 +83,16 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().args([HIDDEN_ARG]).build())
         .manage(HotkeyState::default())
         .setup(|app| {
-            let conn = db::open().map_err(|e| format!("Base de données : {e}"))?;
+            let conn = db::open().map_err(|e| format!("Database: {e}"))?;
             let shortcut = db::get_setting(&conn, "hotkey")?.unwrap_or_else(|| db::DEFAULT_HOTKEY.into());
             let want_autostart = db::setting_enabled(&conn, "autostart");
-            app.manage(Db(Mutex::new(conn)));
+            let db = Db(Mutex::new(conn));
+            let locale = read_locale(&db);
+            app.manage(db);
 
             let handle = app.handle().clone();
             let status = hotkey::register(&handle, &shortcut);
-            tray::create(app, &hotkey::display(&status.shortcut))?;
+            tray::create(app, locale, &status.shortcut)?;
 
             // Only the installed build registers itself at login: a dev build would
             // leave a Run entry pointing at target/debug.
@@ -89,7 +113,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|win, event| {
-            // The close button sends the app back to the tray; "Quitter" lives in the tray menu.
+            // The close button sends the app back to the tray; "Quit" lives in the tray menu.
             if win.label() == window::MAIN {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
@@ -97,7 +121,13 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_app_status, hide_main_window, quit_app])
+        .invoke_handler(tauri::generate_handler![
+            get_app_status,
+            get_locale,
+            set_locale,
+            hide_main_window,
+            quit_app
+        ])
         .run(tauri::generate_context!())
         .expect("error while running vity");
 }

@@ -88,6 +88,7 @@ function useAutostart() {
 function General({ status }: { status: AppStatus | null }) {
   const { t, shortcut } = useI18n();
   const [autostart, setAutostart] = useAutostart();
+  const [folderError, setFolderError] = useState<string | null>(null);
   const hotkey = status?.hotkey;
 
   return (
@@ -133,9 +134,26 @@ function General({ status }: { status: AppStatus | null }) {
       <Section title={t("settings.sectionData")}>
         <Row
           label={t("settings.dataFolder")}
-          hint={status ? <span className="font-mono text-xs">{status.db_path}</span> : undefined}
+          hint={
+            status ? (
+              <>
+                <span className="font-mono text-xs">{status.db_path}</span>
+                {folderError && (
+                  <span role="alert" className="block text-warn">
+                    {t("settings.openFolderFailed", { error: folderError })}
+                  </span>
+                )}
+              </>
+            ) : undefined
+          }
           control={() => (
-            <Button disabled={!status} onClick={() => void api.openDataDir()}>
+            <Button
+              disabled={!status}
+              onClick={() => {
+                setFolderError(null);
+                api.openDataDir().catch((e) => setFolderError(String(e)));
+              }}
+            >
               <FolderOpen aria-hidden className="size-[14px]" />
               {t("settings.openFolder")}
             </Button>

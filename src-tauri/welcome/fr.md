@@ -1,34 +1,26 @@
-vity est ton bloc-notes, ton agenda du jour et ton pense-bête, à un raccourci de toi. Cette page montre ce que tu peux faire. Modifie-la, coche les cases, ou mets-la à la corbeille quand tu as fini.
+Cette page est à toi : coche les cases, modifie ce que tu veux, puis mets-la à la corbeille quand tu n'en as plus besoin.
 
-## Se repérer
+## Ta première minute
 
-- **Alt Espace** affiche et masque vity depuis n'importe où.
-- **Ctrl K** cherche dans toutes les pages et ouvre n'importe quelle vue.
-- **Ctrl N** crée une page dans l'espace en cours.
-- **Échap** masque la fenêtre. vity reste dans la zone de notification.
+- [x] Ouvrir vity avec **Alt Espace**
+- [ ] Créer un espace avec le **+** à côté de Espaces
+- [ ] Faire **Ctrl N** et noter une idée
+- [ ] Lui donner un statut et une prochaine étape, juste sous son titre
 
-## À essayer
+## Des idées qui avancent
 
-- [ ] Crée un espace avec le **+** à côté de Espaces
-- [ ] Fais **Ctrl N** et écris ta première idée
-- [ ] Donne-lui un statut et une prochaine étape, juste sous le titre
-- [ ] Cherche un mot avec **Ctrl K**
+> Une idée sans prochaine étape reste une idée.
 
-## Écrire en Markdown
+Chaque page peut avoir un **statut** (Idée, En cours, En pause, Fait) et une **prochaine étape** datée. Ce jour-là, elle apparaît dans **Aujourd'hui** : rien ne se perd.
 
-Tape ces signes en début de ligne, ils deviennent de la mise en forme pendant que tu écris :
+## Tout retrouver
 
-- `#` suivi d'un espace pour un grand titre, `##` pour un plus petit
-- `-` pour une liste à puces, `1.` pour une liste numérotée
-- `[ ]` pour une case à cocher
-- `>` pour une citation
-- trois accents graves pour un bloc de code
-- `---` pour un séparateur
+Fais **Ctrl K** et tape quelques lettres. Titres, texte et tags sont cherchés pendant la frappe, accents ou pas.
 
-Autour des mots : `**gras**` donne **gras**, `*italique*` donne *italique*, `~~barré~~` donne ~~barré~~ et les accents graves donnent du `code`.
+## Écrire sans lâcher le clavier
 
-> L'ampoule en haut de chaque page rappelle ces raccourcis quand tu les oublies.
+La mise en forme apparaît pendant la frappe : `#` pour un titre, `-` pour une liste, `[ ]` pour une case à cocher, `>` pour une citation, `**gras**` pour du **gras**. L'ampoule en bas à droite garde la liste complète.
 
 ---
 
-Les pages sont du Markdown simple : les assistants IA que tu connecteras plus tard pourront les lire et les écrire telles quelles.
+*Tes pages sont du Markdown simple, stocké uniquement sur cet ordinateur.*

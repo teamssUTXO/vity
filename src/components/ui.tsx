@@ -90,6 +90,7 @@ export function Popover({
   trigger,
   children,
   align = "right",
+  side = "bottom",
   role = "dialog",
   label,
   className = "",
@@ -97,6 +98,7 @@ export function Popover({
   trigger: (props: TriggerProps) => ReactNode;
   children: (close: () => void) => ReactNode;
   align?: "left" | "right";
+  side?: "top" | "bottom";
   role?: "dialog" | "menu";
   label?: string;
   className?: string;
@@ -119,7 +121,9 @@ export function Popover({
         <div
           role={role}
           aria-label={label}
-          className={`animate-pop absolute top-full z-30 mt-1 rounded-xl border border-line bg-white shadow-[0_8px_24px_rgba(0,0,0,0.08)] ${
+          className={`animate-pop absolute z-30 rounded-xl border border-line bg-white shadow-[0_8px_24px_rgba(0,0,0,0.08)] ${
+            side === "top" ? "bottom-full mb-2 origin-bottom" : "top-full mt-1"
+          } ${
             align === "right" ? "right-0" : "left-0"
           } ${className}`}
         >

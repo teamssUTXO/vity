@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Lightbulb } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { IconButton, Popover } from "./ui";
+import { Popover } from "./ui";
 
 type Tip = { key: MessageKey; type: string; sample: ReactNode };
 
@@ -46,26 +46,37 @@ function TipList({ title, tips }: { title: string; tips: Tip[] }) {
   );
 }
 
-/** Lightbulb button in the page bar: a cheat sheet of the Markdown shortcuts the editor understands. */
+/** Floating lightbulb at the bottom right of a page: a cheat sheet of the Markdown shortcuts. */
 export function MarkdownTips() {
   const { t } = useI18n();
   return (
-    <Popover
-      label={t("tips.open")}
-      className="w-[300px] p-1.5"
-      trigger={(p) => (
-        <IconButton label={t("tips.open")} {...p}>
-          <Lightbulb />
-        </IconButton>
-      )}
-    >
-      {() => (
-        <div className="flex flex-col gap-2">
-          <TipList title={t("tips.lines")} tips={lineTips} />
-          <TipList title={t("tips.inline")} tips={inlineTips} />
-          <p className="border-t border-line px-2 pt-2 pb-1 text-xs text-muted">{t("tips.footer")}</p>
-        </div>
-      )}
-    </Popover>
+    <div className="fixed right-6 bottom-6 z-20">
+      <Popover
+        label={t("tips.open")}
+        side="top"
+        className="w-[300px] p-1.5"
+        trigger={(p) => (
+          <button
+            type="button"
+            aria-label={t("tips.open")}
+            title={t("tips.open")}
+            {...p}
+            className={`grid size-10 place-items-center rounded-full border border-line bg-white text-muted shadow-[0_4px_14px_rgba(0,0,0,0.08)] transition-colors hover:text-ink ${
+              p["aria-expanded"] ? "text-ink" : ""
+            }`}
+          >
+            <Lightbulb aria-hidden className="size-[17px]" />
+          </button>
+        )}
+      >
+        {() => (
+          <div className="flex flex-col gap-2">
+            <TipList title={t("tips.lines")} tips={lineTips} />
+            <TipList title={t("tips.inline")} tips={inlineTips} />
+            <p className="border-t border-line px-2 pt-2 pb-1 text-xs text-muted">{t("tips.footer")}</p>
+          </div>
+        )}
+      </Popover>
+    </div>
   );
 }

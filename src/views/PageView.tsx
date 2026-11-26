@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
 import { MarkdownTips } from "../components/MarkdownTips";
+import { WelcomeHero } from "../components/WelcomeHero";
 import { IconButton, Menu, statusChipClass } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
@@ -312,7 +313,6 @@ function PageEditor({ page }: { page: Page }) {
         <ChevronRight aria-hidden className="size-3.5 shrink-0 text-faint" />
         <span className="min-w-0 flex-1 truncate px-1 text-[13px]">{title || t("common.untitled")}</span>
         <SaveIndicator state={state} />
-        <MarkdownTips />
         <Menu
           trigger={(p) => (
             <IconButton label={t("page.moveTo")} {...p}>
@@ -344,6 +344,7 @@ function PageEditor({ page }: { page: Page }) {
       </div>
 
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-5 px-10 pt-6 pb-24">
+        {page.source === "vity" && <WelcomeHero />}
         <textarea
           ref={titleRef}
           value={title}
@@ -370,6 +371,7 @@ function PageEditor({ page }: { page: Page }) {
         />
         <Properties props={props} onChange={changeProps} />
         <EditorContent editor={editor} className="flex-1 cursor-text" onClick={() => editor?.commands.focus()} />
+        <MarkdownTips />
       </div>
     </div>
   );

@@ -1,34 +1,26 @@
-vity is your notepad, day planner and reminder, one shortcut away. This page shows what you can do. Edit it, check the boxes, or move it to the trash when you are done.
+This page is yours: check the boxes, edit anything, then send it to the trash when you no longer need it.
 
-## Get around
+## Your first minute
 
-- **Alt Space** shows and hides vity from anywhere.
-- **Ctrl K** searches every page and jumps anywhere.
-- **Ctrl N** creates a new page in the current space.
-- **Esc** hides the window. vity keeps running in the notification area.
-
-## Try it
-
+- [x] Open vity with **Alt Space**
 - [ ] Create a space with the **+** next to Spaces
-- [ ] Press **Ctrl N** and write your first idea
-- [ ] Give it a status and a next step, just under the title
-- [ ] Search for a word with **Ctrl K**
+- [ ] Press **Ctrl N** and write down an idea
+- [ ] Give it a status and a next step, right under its title
 
-## Write with Markdown
+## Ideas that move forward
 
-Type these at the start of a line and they turn into formatting as you write:
+> An idea without a next step stays an idea.
 
-- `#` followed by a space for a big heading, `##` for a smaller one
-- `-` for a bullet list, `1.` for a numbered list
-- `[ ]` for a checkbox
-- `>` for a quote
-- three backticks for a code block
-- `---` for a divider
+Every page can carry a **status** (Idea, In progress, Paused, Done) and a **next step** with a date. On that day it shows up in **Today**, so nothing gets lost.
 
-Around words: `**bold**` gives **bold**, `*italic*` gives *italic*, `~~strike~~` gives ~~strike~~ and backticks give `code`.
+## Find anything
 
-> The lightbulb at the top of every page lists these shortcuts when you forget them.
+Press **Ctrl K** and type a few letters. Titles, text and tags are searched as you type, accents or not.
+
+## Write without lifting your hands
+
+Formatting appears as you type: `#` for a heading, `-` for a list, `[ ]` for a checkbox, `>` for a quote, `**bold**` for **bold**. The lightbulb at the bottom right keeps the full list.
 
 ---
 
-Pages are plain Markdown, so the AI assistants you connect later can read and write them as they are.
+*Your pages are plain Markdown, stored on this computer only.*

@@ -40,7 +40,7 @@ export function DatePicker({
     <Popover
       align="right"
       label={label}
-      className="w-[292px] p-2"
+      className="w-[300px] p-2"
       trigger={(p) => (
         <button
           type="button"
@@ -62,13 +62,13 @@ export function DatePicker({
         };
         return (
           <div className="flex flex-col gap-1">
-            <div className="flex gap-1 px-1 pt-1">
+            <div className="mb-1 flex gap-2 border-b border-line px-1 pt-1 pb-2.5">
               {quick.map((q) => (
                 <button
                   key={q.label}
                   type="button"
                   onClick={() => pick(toIsoDay(q.day))}
-                  className={`flex-1 rounded-md px-1.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                  className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                     value === toIsoDay(q.day) ? "bg-ink text-white" : "bg-soft text-muted hover:bg-soft-2 hover:text-ink"
                   }`}
                 >

@@ -61,6 +61,7 @@ export const en = {
   "settings.autostartDev": "Takes effect in the installed version.",
   "settings.dataFolder": "Data folder",
   "settings.openFolder": "Open folder",
+  "settings.openFolderFailed": "Could not open the folder: {error}",
   "settings.version": "Version",
 
   // Common
@@ -99,7 +100,7 @@ export const en = {
   "pageStatus.done": "Done",
 
   // Page editor
-  "page.bodyPlaceholder": "Write anything. The lightbulb above lists the Markdown shortcuts.",
+  "page.bodyPlaceholder": "Write anything. The lightbulb at the bottom right lists the Markdown shortcuts.",
   "page.status": "Status",
   "page.nextStep": "Next step",
   "page.nextStepPlaceholder": "The next concrete action",
@@ -141,6 +142,32 @@ export const en = {
   "page.notFound": "This page no longer exists.",
   "page.back": "Back",
   "page.more": "More actions",
+
+  // Welcome page cover
+  "welcome.headline": "Catch every idea.\nPlan your day.\nForget nothing.",
+  "welcome.tagline": "Notes, a day planner, reminders and sticky notes. Always one shortcut away.",
+  "welcome.keys": "{keys} opens vity from any app",
+  "welcome.inside": "What's inside",
+  "welcome.ready": "Ready",
+  "welcome.soon": "Soon",
+  "welcome.f.notes": "Pages & spaces",
+  "welcome.f.notes.desc": "Markdown pages sorted by project, with status and next steps.",
+  "welcome.f.search": "Instant search",
+  "welcome.f.search.desc": "Ctrl K finds any word in any page.",
+  "welcome.f.calendar": "Day planner",
+  "welcome.f.calendar.desc": "Tasks for each day. What's left moves to tomorrow.",
+  "welcome.f.alerts": "Full-screen alerts",
+  "welcome.f.alerts.desc": "Reminders you can't miss, on every screen.",
+  "welcome.f.sticky": "Sticky notes",
+  "welcome.f.sticky.desc": "Pin any page above your other windows.",
+  "welcome.f.ai": "AI assistants",
+  "welcome.f.ai.desc": "Let Claude capture ideas and plan for you, over MCP.",
+  "welcome.demoPage": "Launch the podcast",
+  "welcome.demoStep": "Record the first episode",
+  "welcome.demoToday": "Today",
+  "welcome.demoTask1": "Buy a microphone",
+  "welcome.demoTask2": "Write the intro",
+  "welcome.demoAlert": "15:00 · Call with Sam",
 
   // Command palette
   "palette.placeholder": "Search pages or jump to…",

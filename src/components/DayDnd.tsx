@@ -11,8 +11,9 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { useBump } from "../lib/data";
-import { moveItem, type DayItem } from "../lib/day";
-import { DayItemGhost } from "./DayList";
+import { plannedDay } from "../lib/day";
+import { notes, type PageSummary } from "../lib/notes";
+import { DayNoteGhost } from "./DayList";
 
 /**
  * Drop zones are plain DOM elements marked `data-drop-date="YYYY-MM-DD"` (the calendar
@@ -35,10 +36,10 @@ function pointer(e: DragMoveEvent | DragEndEvent) {
   return { x: start.clientX + e.delta.x, y: start.clientY + e.delta.y };
 }
 
-/** Drag day items (DayList rows with `draggable`) onto days to plan them there. */
+/** Drag notes (DayList rows with `draggable`) onto days to plan them there. */
 export function DayDnd({ children }: { children: ReactNode }) {
   const bump = useBump();
-  const [dragged, setDragged] = useState<DayItem | null>(null);
+  const [dragged, setDragged] = useState<PageSummary | null>(null);
   const hovered = useRef<HTMLElement | null>(null);
   // A small move is needed before a drag starts, so clicks keep opening the note.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -50,7 +51,7 @@ export function DayDnd({ children }: { children: ReactNode }) {
     hovered.current = zone;
   };
 
-  const onDragStart = (e: DragStartEvent) => setDragged((e.active.data.current as { item: DayItem }).item);
+  const onDragStart = (e: DragStartEvent) => setDragged((e.active.data.current as { page: PageSummary }).page);
 
   const onDragMove = (e: DragMoveEvent) => {
     const p = pointer(e);
@@ -58,14 +59,14 @@ export function DayDnd({ children }: { children: ReactNode }) {
   };
 
   const onDragEnd = async (e: DragEndEvent) => {
-    const item = (e.active.data.current as { item: DayItem }).item;
+    const page = (e.active.data.current as { page: PageSummary }).page;
     const p = pointer(e);
     const date = dropZoneAt(p.x, p.y)?.getAttribute(DROP_ATTR);
     hover(null);
     setDragged(null);
-    if (!date || date === item.date) return;
+    if (!date || date === plannedDay(page)) return;
     try {
-      await moveItem(item, date);
+      await notes.updatePage(page.id, { next_step_date: date });
     } finally {
       bump();
     }
@@ -83,7 +84,7 @@ export function DayDnd({ children }: { children: ReactNode }) {
       }}
     >
       {children}
-      <DragOverlay dropAnimation={null}>{dragged ? <DayItemGhost item={dragged} /> : null}</DragOverlay>
+      <DragOverlay dropAnimation={null}>{dragged ? <DayNoteGhost page={dragged} /> : null}</DragOverlay>
     </DndContext>
   );
 }

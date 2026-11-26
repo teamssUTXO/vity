@@ -1,6 +1,6 @@
 import { cleanup, day, expect, invoke, test } from "./fixtures";
 
-type Task = { id: number; title: string; date: string; done: boolean; done_at: string | null; page_id: number | null };
+type Note = { id: number; title: string; next_step_date: string | null };
 
 test.describe.configure({ mode: "serial" });
 
@@ -8,21 +8,21 @@ test.afterEach(async ({ app }) => {
   await cleanup(app);
 });
 
-test("add a task by typing, drag it onto another day, open its note", async ({ app }) => {
+test("add a note to a day by typing, drag it onto another day, open it", async ({ app }) => {
   const today = day(0);
   const other = day(new Date().getDate() > 20 ? -3 : 3);
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
   await app.locator(`td[data-date="${today}"]`).click();
 
-  const input = app.locator(`[data-task-input="${today}"]`);
-  await input.fill("e2e typed task");
+  const input = app.locator(`[data-day-input="${today}"]`);
+  await input.fill("e2e typed note");
   await input.press("Enter");
   // The row keeps its look and stays ready for the next one.
   await expect(input).toHaveValue("");
   await expect(input).toHaveAttribute("placeholder", /./);
   // The day list shows it as a note line: no checkbox anywhere.
-  const row = app.locator("main section [data-day-item=task]", { hasText: "e2e typed task" });
+  const row = app.locator("main section [data-day-item]", { hasText: "e2e typed note" });
   await expect(row).toBeVisible();
   await expect(app.locator("[role=checkbox]")).toHaveCount(0);
   // The day shows how much is planned on it.
@@ -36,14 +36,14 @@ test("add a task by typing, drag it onto another day, open its note", async ({ a
   await app.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 20 });
   await app.mouse.up();
   await expect
-    .poll(async () => (await invoke<Task[]>(app, "tasks_range", { from: other, to: other })).some((t) => t.title === "e2e typed task"))
+    .poll(async () => (await invoke<Note[]>(app, "pages_due", { from: other, to: other })).some((n) => n.title === "e2e typed note"))
     .toBe(true);
   await expect(row).toHaveCount(0);
 
   // On its new day, clicking the row opens its note, which has no checkbox.
   await app.locator(`td[data-date="${other}"]`).click();
   await row.click();
-  await expect(app.locator("textarea")).toHaveValue("e2e typed task");
+  await expect(app.locator("textarea")).toHaveValue("e2e typed note");
   await expect(app.locator("section[aria-label] [role=checkbox]")).toHaveCount(0);
 });
 
@@ -57,8 +57,8 @@ test("a note with a next-step date shows in the calendar", async ({ app }) => {
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
   await app.locator("[data-cal-today]").click();
-  // Same line as a task in the day list. Next step first; the note's text only shows when there is no next step.
-  const row = app.locator("main section [data-day-item=note]", { hasText: "e2e dated note" });
+  // Next step first; the note's text only shows when there is no next step.
+  const row = app.locator("main section [data-day-item]", { hasText: "e2e dated note" });
   await expect(row).toContainText("e2e call");
   await expect(row).not.toContainText("e2e first line of the note");
   await invoke(app, "page_update", { id: page.id, patch: { next_step: "" } });

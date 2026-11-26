@@ -9,7 +9,6 @@ import { api, type AppStatus } from "./lib/api";
 import { DataProvider, useBump } from "./lib/data";
 import { todayIso } from "./lib/dates";
 import { notes } from "./lib/notes";
-import { tasks } from "./lib/tasks";
 import { RouteProvider, useRoute } from "./lib/route";
 import { CalendarView } from "./views/CalendarView";
 import { Mcp } from "./views/Mcp";
@@ -85,14 +84,14 @@ function Shell() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [place, go, bump]);
 
-  // Carry unfinished tasks over to today: at start, when the window comes back,
+  // Carry unfinished notes of past days over to today: at start, when the window comes back,
   // and every few minutes so a window left open overnight catches up.
   useEffect(() => {
     let lastDay = "";
     const run = () => {
       const today = todayIso();
       if (today === lastDay) return;
-      tasks
+      notes
         .carryOver(today)
         .then((moved) => {
           lastDay = today;

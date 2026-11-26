@@ -25,7 +25,6 @@ import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, STATUSES, type Page, type PagePatch, type Place, type Status } from "../lib/notes";
 import { useRoute } from "../lib/route";
-import { tasks as tasksApi, type Task } from "../lib/tasks";
 
 const SAVE_DELAY = 500;
 
@@ -185,44 +184,10 @@ function StatusPicker({ status, onChange }: { status: Status | null; onChange: (
  * Optional properties of any page, always in one row and in the same order:
  * status, next step (with its date), tags. Empty ones show as faint prompts.
  */
-/** When this page is a task's note: the day of the task, editable here too. */
-function LinkedTask({ pageId }: { pageId: number }) {
-  const { t } = useI18n();
-  const bump = useBump();
-  const [task, setTask] = useState<Task | null>(null);
-  useEffect(() => {
-    let alive = true;
-    tasksApi
-      .forPage(pageId)
-      .then((x) => alive && setTask(x))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [pageId]);
-  if (!task) return null;
-  return (
-    <span className="inline-flex items-center" title={t("tasks.linkedHint")}>
-      <DatePicker
-        value={task.date}
-        clearable={false}
-        label={t("tasks.linked")}
-        onChange={async (date) => {
-          if (!date) return;
-          setTask(await tasksApi.update(task.id, { date }));
-          bump();
-        }}
-      />
-    </span>
-  );
-}
-
 function Properties({
-  pageId,
   props,
   onChange,
 }: {
-  pageId: number;
   props: Props;
   onChange: (patch: PagePatch) => void;
 }) {
@@ -239,7 +204,6 @@ function Properties({
 
   return (
     <section aria-label={t("page.properties")} className="-ml-2 flex flex-wrap items-center gap-1">
-      <LinkedTask pageId={pageId} />
       <StatusPicker status={props.status} onChange={(status) => onChange({ status })} />
       {showStep ? (
         <span className="inline-flex max-w-full items-center rounded-md">
@@ -418,7 +382,7 @@ function PageEditor({ page }: { page: Page }) {
           }}
           className="resize-none overflow-hidden bg-transparent font-head text-[30px] leading-tight font-semibold tracking-[-0.02em] outline-none placeholder:text-faint"
         />
-        <Properties pageId={page.id} props={props} onChange={changeProps} />
+        <Properties props={props} onChange={changeProps} />
         <EditorContent editor={editor} className="flex-1 cursor-text" onClick={() => editor?.commands.focus()} />
         <MarkdownTips />
       </div>

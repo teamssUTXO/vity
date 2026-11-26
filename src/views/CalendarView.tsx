@@ -13,10 +13,9 @@ import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { useData } from "../lib/data";
-import { dayItems } from "../lib/day";
+import { isDone, plannedDay } from "../lib/day";
 import { fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
 import { notes } from "../lib/notes";
-import { tasks } from "../lib/tasks";
 
 /** From widest to closest: Ctrl + wheel up zooms in (to the right), down zooms out. */
 const VIEWS = ["multiMonthYear", "dayGridMonth", "week", "workWeek"] as const;
@@ -138,34 +137,23 @@ export function CalendarView() {
 
   const api = () => cal.current?.getApi();
 
-  const { data: rangeTasks } = useData(
-    () => (range ? tasks.range(range.from, range.to) : Promise.resolve([])),
-    [range?.from, range?.to],
-  );
   const { data: rangePages } = useData(
     () => (range ? notes.due(range.from, range.to) : Promise.resolve([])),
     [range?.from, range?.to],
   );
-  const { data: dayTasks } = useData(() => tasks.day(selected), [selected]);
   const { data: dayPages } = useData(() => notes.due(selected, selected), [selected]);
 
-  const untitled = t("common.untitled");
-  const selectedItems = useMemo(
-    () => dayItems(dayTasks ?? [], dayPages ?? [], today, untitled),
-    [dayTasks, dayPages, today, untitled],
-  );
-
-  /** Per day: how many items are planned, and how many are still open. */
+  /** Per day: how many notes are planned, and how many are still open. */
   const counts = useMemo(() => {
     const m = new Map<string, { open: number; total: number }>();
-    for (const item of dayItems(rangeTasks ?? [], rangePages ?? [], today, untitled)) {
-      const c = m.get(item.date) ?? { open: 0, total: 0 };
+    for (const page of rangePages ?? []) {
+      const c = m.get(plannedDay(page)) ?? { open: 0, total: 0 };
       c.total += 1;
-      if (!item.done) c.open += 1;
-      m.set(item.date, c);
+      if (!isDone(page)) c.open += 1;
+      m.set(plannedDay(page), c);
     }
     return m;
-  }, [rangeTasks, rangePages, today, untitled]);
+  }, [rangePages]);
 
   const changeView = (next: View, date = selected) => {
     if (next === view) return;
@@ -358,7 +346,7 @@ export function CalendarView() {
           <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
             {selectedLabel}
           </h2>
-          <DayList date={selected} items={selectedItems} draggable />
+          <DayList date={selected} pages={dayPages ?? []} draggable />
         </section>
       </div>
       </DayDnd>

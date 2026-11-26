@@ -3,9 +3,10 @@
 use tauri::State;
 
 use crate::Db;
-use crate::notes::{self, Page, PagePatch, PageSummary, Result, Scope, SearchHit, Space};
+use crate::db;
+use crate::notes::{self, CARRY_OVER_KEY, Page, PagePatch, PageSummary, Result, Scope, SearchHit, Space};
 
-pub(crate) fn with<T>(db: &State<Db>, f: impl FnOnce(&rusqlite::Connection) -> Result<T>) -> Result<T> {
+fn with<T>(db: &State<Db>, f: impl FnOnce(&rusqlite::Connection) -> Result<T>) -> Result<T> {
     let conn = db.0.lock().map_err(|_| "Database lock poisoned".to_string())?;
     f(&conn)
 }
@@ -50,8 +51,27 @@ pub fn page_create(
     db: State<Db>,
     space_id: Option<i64>,
     title: Option<String>,
+    date: Option<String>,
 ) -> Result<Page> {
-    with(&db, |c| notes::create_page(c, space_id, title.as_deref().unwrap_or(""), "", "user"))
+    with(&db, |c| {
+        notes::create_page_on(c, space_id, title.as_deref().unwrap_or(""), "", "user", date.as_deref())
+    })
+}
+
+/// `today` is the user's local day, sent by the frontend.
+#[tauri::command]
+pub fn pages_carry_over(db: State<Db>, today: String) -> Result<usize> {
+    with(&db, |c| notes::carry_over(c, &today))
+}
+
+#[tauri::command]
+pub fn carry_over_get(db: State<Db>) -> Result<bool> {
+    with(&db, |c| Ok(db::setting_enabled(c, CARRY_OVER_KEY)))
+}
+
+#[tauri::command]
+pub fn carry_over_set(db: State<Db>, enabled: bool) -> Result<bool> {
+    with(&db, |c| db::set_setting(c, CARRY_OVER_KEY, if enabled { "1" } else { "0" }).map(|_| enabled))
 }
 
 #[tauri::command]

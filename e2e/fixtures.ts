@@ -22,8 +22,6 @@ export async function invoke<T = unknown>(page: Page, cmd: string, args: Record<
 
 /** Everything the tests create is named "e2e …" and removed here. */
 export async function cleanup(page: Page) {
-  const tasks = await invoke<{ id: number; title: string }[]>(page, "tasks_range", { from: "2000-01-01", to: "2099-12-31" });
-  for (const t of tasks.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "task_delete", { id: t.id });
   const pages = await invoke<{ id: number; title: string }[]>(page, "pages_list", { scope: "all" });
   for (const p of pages.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "page_trash", { id: p.id });
   const trash = await invoke<{ id: number; title: string }[]>(page, "trash_list");

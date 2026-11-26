@@ -19,6 +19,8 @@ export type PageSummary = {
   status: Status | null;
   next_step: string | null;
   next_step_date: string | null;
+  /** First day it was planned on, when carry-over moved it since. */
+  carried_from: string | null;
   tags: string[];
   excerpt: string;
   updated_at: string;
@@ -33,6 +35,7 @@ export type Page = {
   status: Status | null;
   next_step: string | null;
   next_step_date: string | null;
+  carried_from: string | null;
   tags: string[];
   source: string;
   created_at: string;
@@ -71,8 +74,9 @@ export const notes = {
   page: (id: number) => call<Page>("page_get", { id }),
   /** Pages whose next step falls between two days (YYYY-MM-DD), for the calendar. */
   due: (from: string, to: string) => call<PageSummary[]>("pages_due", { from, to }),
-  createPage: (place: Place, title?: string) =>
-    call<Page>("page_create", { spaceId: place === "inbox" ? null : place, title }),
+  /** `date` plans the new page on that day (its next-step date). */
+  createPage: (place: Place, title?: string, date?: string) =>
+    call<Page>("page_create", { spaceId: place === "inbox" ? null : place, title, date }),
   updatePage: (id: number, patch: PagePatch) => call<Page>("page_update", { id, patch }),
   movePage: (id: number, place: Place) =>
     call<void>("page_move", { id, spaceId: place === "inbox" ? null : place }),
@@ -83,6 +87,11 @@ export const notes = {
   purge: (id: number | null) => call<void>("trash_purge", { id }),
 
   search: (query: string, limit = 20) => call<SearchHit[]>("search", { query, limit }),
+
+  /** Moves unfinished notes of past days to `today` (when enabled); returns how many moved. */
+  carryOver: (today: string) => call<number>("pages_carry_over", { today }),
+  carryOverEnabled: () => call<boolean>("carry_over_get"),
+  setCarryOver: (enabled: boolean) => call<boolean>("carry_over_set", { enabled }),
 };
 
 /**

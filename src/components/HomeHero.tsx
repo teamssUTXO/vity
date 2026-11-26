@@ -36,7 +36,7 @@ function Key({ children }: { children: ReactNode }) {
   );
 }
 
-/** Three floating mini cards hinting at notes, day tasks and alerts. Decorative only. */
+/** Three floating mini cards hinting at notes, day planning and alerts. Decorative only. */
 function Preview() {
   const { t } = useI18n();
   return (

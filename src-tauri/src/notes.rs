@@ -45,6 +45,8 @@ pub struct PageSummary {
     pub status: Option<String>,
     pub next_step: Option<String>,
     pub next_step_date: Option<String>,
+    /// First day it was planned on, when carry-over moved it since.
+    pub carried_from: Option<String>,
     pub tags: Vec<String>,
     pub excerpt: String,
     pub updated_at: String,
@@ -60,6 +62,7 @@ pub struct Page {
     pub status: Option<String>,
     pub next_step: Option<String>,
     pub next_step_date: Option<String>,
+    pub carried_from: Option<String>,
     pub tags: Vec<String>,
     pub source: String,
     pub created_at: String,
@@ -158,7 +161,7 @@ fn tags_from_json(s: String) -> Vec<String> {
 }
 
 const SUMMARY_COLS: &str = "id, space_id, title, status, next_step, next_step_date, tags,
-                            substr(content, 1, 600), updated_at, deleted_at";
+                            substr(content, 1, 600), updated_at, deleted_at, carried_from";
 
 fn summary_from_row(r: &Row) -> rusqlite::Result<PageSummary> {
     let content: String = r.get(7)?;
@@ -173,6 +176,7 @@ fn summary_from_row(r: &Row) -> rusqlite::Result<PageSummary> {
         excerpt: excerpt(&content, 160),
         updated_at: r.get(8)?,
         deleted_at: r.get(9)?,
+        carried_from: r.get(10)?,
     })
 }
 
@@ -206,13 +210,37 @@ pub fn list_due(conn: &Connection, from: &str, to: &str) -> Result<Vec<PageSumma
     let sql = format!(
         "SELECT {SUMMARY_COLS} FROM pages
          WHERE deleted_at IS NULL AND next_step_date BETWEEN ?1 AND ?2
-         ORDER BY next_step_date, updated_at DESC"
+         ORDER BY next_step_date, id"
     );
     let mut stmt = conn.prepare(&sql).map_err(err)?;
     stmt.query_map(params![from, to], summary_from_row)
         .map_err(err)?
         .collect::<rusqlite::Result<_>>()
         .map_err(err)
+}
+
+pub const CARRY_OVER_KEY: &str = "carry_over";
+
+/// Moves every unfinished note planned on a past day to `today`, and remembers the
+/// day it was first planned on. Returns how many moved. Does nothing when the user
+/// turned carry-over off. `today` comes from the frontend, which knows the timezone.
+pub fn carry_over(conn: &Connection, today: &str) -> Result<usize> {
+    if !valid_date(today) {
+        return Err(format!("Invalid date '{today}', expected YYYY-MM-DD"));
+    }
+    if !crate::db::setting_enabled(conn, CARRY_OVER_KEY) {
+        return Ok(0);
+    }
+    conn.execute(
+        &format!(
+            "UPDATE pages SET carried_from = COALESCE(carried_from, next_step_date),
+                              next_step_date = ?1, updated_at = {NOW}
+             WHERE deleted_at IS NULL AND next_step_date < ?1
+               AND (status IS NULL OR status != 'done')"
+        ),
+        params![today],
+    )
+    .map_err(err)
 }
 
 pub fn list_trash(conn: &Connection) -> Result<Vec<PageSummary>> {
@@ -229,7 +257,7 @@ pub fn list_trash(conn: &Connection) -> Result<Vec<PageSummary>> {
 pub fn get_page(conn: &Connection, id: i64) -> Result<Page> {
     conn.query_row(
         "SELECT id, space_id, title, content, status, next_step, next_step_date, tags,
-                source, created_at, updated_at
+                source, created_at, updated_at, carried_from
          FROM pages WHERE id = ?1 AND deleted_at IS NULL",
         params![id],
         |r| {
@@ -245,6 +273,7 @@ pub fn get_page(conn: &Connection, id: i64) -> Result<Page> {
                 source: r.get(8)?,
                 created_at: r.get(9)?,
                 updated_at: r.get(10)?,
+                carried_from: r.get(11)?,
             })
         },
     )
@@ -272,10 +301,25 @@ pub fn create_page(
     content: &str,
     source: &str,
 ) -> Result<Page> {
+    create_page_on(conn, space_id, title, content, source, None)
+}
+
+/// Creates a page, planned on `date` (its next-step date) when given.
+pub fn create_page_on(
+    conn: &Connection,
+    space_id: Option<i64>,
+    title: &str,
+    content: &str,
+    source: &str,
+    date: Option<&str>,
+) -> Result<Page> {
     ensure_space(conn, space_id)?;
+    if let Some(d) = date.filter(|d| !valid_date(d)) {
+        return Err(format!("Invalid date '{d}', expected YYYY-MM-DD"));
+    }
     conn.execute(
-        "INSERT INTO pages (space_id, title, content, source) VALUES (?1, ?2, ?3, ?4)",
-        params![space_id, title.trim(), content, source],
+        "INSERT INTO pages (space_id, title, content, source, next_step_date) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![space_id, title.trim(), content, source, date],
     )
     .map_err(err)?;
     get_page(conn, conn.last_insert_rowid())
@@ -330,6 +374,8 @@ pub fn update_page(conn: &Connection, id: i64, patch: &PagePatch) -> Result<Page
             }
         }
         push("next_step_date", opt(d));
+        // Planned again by hand: no longer "carried over".
+        push("carried_from", Value::Null);
     }
     if let Some(tags) = &patch.tags {
         let mut clean: Vec<String> = Vec::new();
@@ -352,25 +398,6 @@ pub fn update_page(conn: &Connection, id: i64, patch: &PagePatch) -> Result<Page
         let n = conn.execute(&sql, rusqlite::params_from_iter(values)).map_err(err)?;
         if n == 0 {
             return Err(format!("Page {id} not found"));
-        }
-        if let Some(title) = patch.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-            conn.execute(
-                &format!("UPDATE tasks SET title = ?1, updated_at = {NOW} WHERE page_id = ?2"),
-                params![title, id],
-            )
-            .map_err(err)?;
-        }
-        // The linked task is done exactly when the page's status is "done".
-        if let Some(s) = &patch.status {
-            let done = empty_to_null(s) == Some("done");
-            conn.execute(
-                &format!(
-                    "UPDATE tasks SET done = ?1, done_at = CASE WHEN ?1 = 1 THEN {NOW} ELSE NULL END,
-                       updated_at = {NOW} WHERE page_id = ?2 AND done != ?1"
-                ),
-                params![done as i64, id],
-            )
-            .map_err(err)?;
         }
     }
     get_page(conn, id)
@@ -404,12 +431,6 @@ pub fn restore_page(conn: &Connection, id: i64) -> Result<()> {
 
 /// Permanently deletes one trashed page, or the whole trash when `id` is None.
 pub fn purge(conn: &Connection, id: Option<i64>) -> Result<()> {
-    conn.execute(
-        "DELETE FROM tasks WHERE page_id IN
-            (SELECT id FROM pages WHERE deleted_at IS NOT NULL AND (?1 IS NULL OR id = ?1))",
-        params![id],
-    )
-    .map_err(err)?;
     match id {
         Some(id) => conn.execute(
             "DELETE FROM pages WHERE id = ?1 AND deleted_at IS NOT NULL",
@@ -632,6 +653,38 @@ mod tests {
         assert_eq!(list_trash(&c).unwrap().len(), 1);
         purge(&c, None).unwrap();
         assert!(list_trash(&c).unwrap().is_empty());
+    }
+
+    #[test]
+    fn carry_over_moves_open_notes_to_today() {
+        let c = db();
+        let open = create_page_on(&c, None, "open", "", "user", Some("2026-11-20")).unwrap();
+        let done = create_page_on(&c, None, "done", "", "user", Some("2026-11-20")).unwrap();
+        update_page(&c, done.id, &PagePatch { status: Some("done".into()), ..Default::default() }).unwrap();
+        let future = create_page_on(&c, None, "future", "", "user", Some("2026-11-30")).unwrap();
+
+        assert_eq!(carry_over(&c, "2026-11-26").unwrap(), 1);
+        let p = get_page(&c, open.id).unwrap();
+        assert_eq!(p.next_step_date.as_deref(), Some("2026-11-26"));
+        assert_eq!(p.carried_from.as_deref(), Some("2026-11-20"));
+        assert_eq!(get_page(&c, done.id).unwrap().next_step_date.as_deref(), Some("2026-11-20"));
+        assert_eq!(get_page(&c, future.id).unwrap().carried_from, None);
+
+        // Carried again the next day: it keeps its first day.
+        carry_over(&c, "2026-11-27").unwrap();
+        assert_eq!(get_page(&c, open.id).unwrap().carried_from.as_deref(), Some("2026-11-20"));
+        // Planned by hand: no longer carried.
+        let moved = PagePatch { next_step_date: Some("2026-12-01".into()), ..Default::default() };
+        assert_eq!(update_page(&c, open.id, &moved).unwrap().carried_from, None);
+    }
+
+    #[test]
+    fn carry_over_respects_the_setting() {
+        let c = db();
+        let p = create_page_on(&c, None, "a", "", "user", Some("2026-11-20")).unwrap();
+        crate::db::set_setting(&c, CARRY_OVER_KEY, "0").unwrap();
+        assert_eq!(carry_over(&c, "2026-11-26").unwrap(), 0);
+        assert_eq!(get_page(&c, p.id).unwrap().next_step_date.as_deref(), Some("2026-11-20"));
     }
 
     #[test]

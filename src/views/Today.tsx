@@ -4,11 +4,9 @@ import { DayList } from "../components/DayList";
 import { useI18n } from "../i18n";
 import type { AppStatus } from "../lib/api";
 import { useData } from "../lib/data";
-import { dayItems } from "../lib/day";
 import { todayIso } from "../lib/dates";
 import { notes } from "../lib/notes";
 import { COVER_HIDDEN, useStoredFlag } from "../lib/prefs";
-import { tasks } from "../lib/tasks";
 import { useRoute } from "../lib/route";
 import { PageHeader } from "./PageHeader";
 
@@ -18,12 +16,10 @@ export function Today({ status }: { status: AppStatus | null }) {
   const today = todayIso();
   const { go } = useRoute();
   const { data: pages } = useData(() => notes.pages("all"), []);
-  const { data: todayTasks } = useData(() => tasks.day(today), [today]);
-  // Notes due today, and late ones not done yet: they wait here like carried tasks.
-  const due = (pages ?? [])
-    .filter((p) => p.next_step_date && p.next_step_date <= today && p.status !== "done")
-    .sort((a, b) => a.next_step_date!.localeCompare(b.next_step_date!));
-  const items = dayItems(todayTasks ?? [], due, today, t("common.untitled"));
+  // Notes planned today, and older ones not done yet (when carry-over is off).
+  const planned = (pages ?? [])
+    .filter((p) => p.next_step_date && (p.next_step_date === today || (p.next_step_date < today && p.status !== "done")))
+    .sort((a, b) => a.next_step_date!.localeCompare(b.next_step_date!) || a.id - b.id);
 
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-8 px-10 py-10">
@@ -50,7 +46,7 @@ export function Today({ status }: { status: AppStatus | null }) {
       <section className="flex flex-col gap-2.5">
         <div className="flex items-center gap-3">
           <h2 className="text-[13px] font-medium text-muted">
-            {t("tasks.title")}
+            {t("day.today")}
           </h2>
           <button
             type="button"
@@ -63,7 +59,7 @@ export function Today({ status }: { status: AppStatus | null }) {
         </div>
         <div className="rounded-2xl border border-line p-1.5">
           {/* No drag here: Today is for doing, the calendar is for planning. */}
-          <DayList date={today} items={items} />
+          <DayList date={today} pages={planned} />
         </div>
       </section>
 

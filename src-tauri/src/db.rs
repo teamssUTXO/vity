@@ -151,6 +151,23 @@ const MIGRATIONS: &[&str] = &[
     UPDATE tasks SET done = 1, done_at = COALESCE(done_at, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
      WHERE done = 0 AND page_id IN (SELECT id FROM pages WHERE status = 'done');
     "#,
+    // v6 — no more tasks: something planned on a day is a note with a date (its
+    // next-step date). Each task becomes its note, dated, done and carried like it was.
+    r#"
+    ALTER TABLE pages ADD COLUMN carried_from TEXT;
+    INSERT INTO pages (title, source, next_step_date, status, created_at, updated_at)
+        SELECT title, 'task', date, CASE WHEN done = 1 THEN 'done' END, created_at, updated_at
+        FROM tasks WHERE page_id IS NULL;
+    UPDATE pages SET
+        next_step_date = (SELECT t.date FROM tasks t WHERE t.page_id = pages.id ORDER BY t.id LIMIT 1),
+        carried_from = (SELECT t.carried_from FROM tasks t WHERE t.page_id = pages.id ORDER BY t.id LIMIT 1),
+        status = CASE
+            WHEN (SELECT t.done FROM tasks t WHERE t.page_id = pages.id ORDER BY t.id LIMIT 1) = 1 THEN 'done'
+            ELSE status END
+        WHERE id IN (SELECT page_id FROM tasks WHERE page_id IS NOT NULL);
+    DROP TABLE tasks;
+    UPDATE settings SET key = 'carry_over' WHERE key = 'carry_over_tasks';
+    "#,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
@@ -196,9 +213,42 @@ mod tests {
         let v: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
         assert_eq!(v as usize, MIGRATIONS.len());
         assert_eq!(get_setting(&conn, "hotkey").unwrap().as_deref(), Some(DEFAULT_HOTKEY));
-        assert!(setting_enabled(&conn, "carry_over_tasks"));
+        assert!(setting_enabled(&conn, "carry_over"));
         assert_eq!(get_setting(&conn, "locale").unwrap().as_deref(), Some("en"));
         // Running again is a no-op.
         migrate(&conn).unwrap();
+    }
+
+    #[test]
+    fn v6_turns_tasks_into_dated_notes() {
+        let conn = Connection::open_in_memory().unwrap();
+        // The database as it was before v6.
+        for (i, sql) in MIGRATIONS.iter().take(5).enumerate() {
+            conn.execute_batch(&format!("BEGIN; {sql}\nPRAGMA user_version = {}; COMMIT;", i + 1)).unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO pages (id, title) VALUES (1, 'with page');
+             INSERT INTO tasks (title, date, done, page_id, carried_from) VALUES
+                ('with page', '2026-11-26', 0, 1, '2026-11-20'),
+                ('no page', '2026-11-27', 1, NULL, NULL);",
+        )
+        .unwrap();
+        migrate(&conn).unwrap();
+
+        let row = |title: &str| {
+            conn.query_row(
+                "SELECT next_step_date, carried_from, status FROM pages WHERE title = ?1",
+                params![title],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?)),
+            )
+            .unwrap()
+        };
+        assert_eq!(row("with page"), ("2026-11-26".into(), Some("2026-11-20".into()), None));
+        assert_eq!(row("no page"), ("2026-11-27".into(), None, Some("done".into())));
+        let tasks: i64 = conn
+            .query_row("SELECT count(*) FROM sqlite_master WHERE name = 'tasks'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tasks, 0);
+        assert!(setting_enabled(&conn, "carry_over"));
     }
 }

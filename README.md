@@ -1,6 +1,6 @@
 # vity
 
-Small Windows app to capture ideas, plan tasks by day, get full-screen alerts and pin sticky notes. Drivable by AI over MCP.
+Small Windows app to capture ideas, plan notes by day, get full-screen alerts and pin sticky notes. Drivable by AI over MCP.
 
 - `Alt + Space` shows and hides the window (configurable later in settings).
 - Starts with Windows in the installed build and lives in the notification area.
@@ -34,8 +34,8 @@ Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusq
 
 ## Testing
 
-- `cargo test` in `src-tauri`: database, notes and task logic. Runs in CI with `pnpm build` (type check + frontend build), see `.github/workflows/ci.yml`.
-- `pnpm e2e` (local only, not in CI): two Playwright checks of what unit tests can't see, dragging a task in the calendar and dated notes showing in it. Playwright attaches to the app's WebView2 over remote debugging (no browser download): it starts `pnpm tauri dev` with the debug port itself, or reuses an app already started like this:
+- `cargo test` in `src-tauri`: database and notes logic (planning, carry-over). Runs in CI with `pnpm build` (type check + frontend build), see `.github/workflows/ci.yml`.
+- `pnpm e2e` (local only, not in CI): two Playwright checks of what unit tests can't see, dragging a note onto a calendar day and how planned notes show. Playwright attaches to the app's WebView2 over remote debugging (no browser download): it starts `pnpm tauri dev` with the debug port itself, or reuses an app already started like this:
 
   ```powershell
   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222"; pnpm tauri dev
@@ -47,14 +47,14 @@ Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusq
 
 1. Shell: window, global hotkey, tray, autostart, SQLite
 2. Notepad: spaces, Markdown pages with optional status, next step and tags, search
-3. Calendar: day tasks, automatic carry-over (can be disabled)
+3. Calendar: notes planned by day, automatic carry-over (can be disabled)
 4. Full-screen alerts
 5. Always-on-top sticky notes
 6. MCP server + skill
 7. First-run onboarding: a short animated intro shown once after install. It sets the app up and gets the user using it right away:
    - pick the language (preselected from Windows)
    - try the shortcut live: press it to move to the next screen, or choose another one
-   - start with Windows, carry unfinished tasks over to the next day
+   - start with Windows, carry unfinished notes over to the next day
    - create a first space and capture a first idea
    - optionally connect an AI client over MCP
 8. Windows installer (NSIS) and release

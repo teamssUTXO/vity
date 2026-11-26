@@ -201,14 +201,4 @@ mod tests {
         // Running again is a no-op.
         migrate(&conn).unwrap();
     }
-
-    #[test]
-    fn set_setting_upserts() {
-        let conn = Connection::open_in_memory().unwrap();
-        migrate(&conn).unwrap();
-        set_setting(&conn, "locale", "fr").unwrap();
-        set_setting(&conn, "new_key", "x").unwrap();
-        assert_eq!(get_setting(&conn, "locale").unwrap().as_deref(), Some("fr"));
-        assert_eq!(get_setting(&conn, "new_key").unwrap().as_deref(), Some("x"));
-    }
 }

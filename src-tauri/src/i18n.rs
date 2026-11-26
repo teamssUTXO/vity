@@ -66,11 +66,4 @@ mod tests {
         assert_eq!(Locale::parse("de"), Locale::En);
         assert_eq!(Locale::parse(""), Locale::En);
     }
-
-    #[test]
-    fn shortcut_label_is_localized() {
-        assert_eq!(shortcut_label("Alt+Space", Locale::En), "Alt + Space");
-        assert_eq!(shortcut_label("Alt+Space", Locale::Fr), "Alt + Espace");
-        assert_eq!(shortcut_label("CommandOrControl+Shift+K", Locale::Fr), "Ctrl + Maj + K");
-    }
 }

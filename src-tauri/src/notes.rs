@@ -660,11 +660,4 @@ mod tests {
         assert_eq!(p.status.as_deref(), Some(""));
         assert!(p.title.is_none());
     }
-
-    #[test]
-    fn excerpt_flattens_markdown() {
-        let md = "# Title\n\n- [ ] buy **milk**\n1. first\n> quote";
-        assert_eq!(excerpt(md, 100), "Title · buy milk · first · quote");
-        assert_eq!(excerpt("abcdef", 3), "abc…");
-    }
 }

@@ -187,6 +187,10 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
           .sort(byUpdated)
           .map(summary);
       }
+      case "pages_due":
+        return live()
+          .filter((p) => p.next_step_date && p.next_step_date >= String(a.from) && p.next_step_date <= String(a.to))
+          .map(summary);
       case "page_get":
         return { ...find(id) };
       case "page_create": {

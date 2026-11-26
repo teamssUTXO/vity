@@ -196,6 +196,25 @@ pub fn list_pages(conn: &Connection, scope: Scope) -> Result<Vec<PageSummary>> {
     rows.collect::<rusqlite::Result<_>>().map_err(err)
 }
 
+/// Pages whose next step falls between two days included, for the calendar.
+pub fn list_due(conn: &Connection, from: &str, to: &str) -> Result<Vec<PageSummary>> {
+    for d in [from, to] {
+        if !valid_date(d) {
+            return Err(format!("Invalid date '{d}', expected YYYY-MM-DD"));
+        }
+    }
+    let sql = format!(
+        "SELECT {SUMMARY_COLS} FROM pages
+         WHERE deleted_at IS NULL AND next_step_date BETWEEN ?1 AND ?2
+         ORDER BY next_step_date, updated_at DESC"
+    );
+    let mut stmt = conn.prepare(&sql).map_err(err)?;
+    stmt.query_map(params![from, to], summary_from_row)
+        .map_err(err)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(err)
+}
+
 pub fn list_trash(conn: &Connection) -> Result<Vec<PageSummary>> {
     let sql = format!(
         "SELECT {SUMMARY_COLS} FROM pages WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC"
@@ -601,6 +620,21 @@ mod tests {
         assert_eq!(list_trash(&c).unwrap().len(), 1);
         purge(&c, None).unwrap();
         assert!(list_trash(&c).unwrap().is_empty());
+    }
+
+    #[test]
+    fn due_pages_by_next_step_date() {
+        let c = db();
+        let a = create_page(&c, None, "a", "", "user").unwrap();
+        let b = create_page(&c, None, "b", "", "user").unwrap();
+        create_page(&c, None, "no date", "", "user").unwrap();
+        update_page(&c, a.id, &PagePatch { next_step_date: Some("2026-11-26".into()), ..Default::default() }).unwrap();
+        update_page(&c, b.id, &PagePatch { next_step_date: Some("2026-12-02".into()), ..Default::default() }).unwrap();
+        let due = list_due(&c, "2026-11-01", "2026-11-30").unwrap();
+        assert_eq!(due.iter().map(|p| p.id).collect::<Vec<_>>(), vec![a.id]);
+        trash_page(&c, a.id).unwrap();
+        assert!(list_due(&c, "2026-11-01", "2026-11-30").unwrap().is_empty());
+        assert!(list_due(&c, "bad", "2026-11-30").is_err());
     }
 
     #[test]

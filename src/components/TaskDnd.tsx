@@ -17,13 +17,10 @@ import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useBump } from "../lib/data";
 import { tasks as api, type Task } from "../lib/tasks";
 
-/** Ids used by drag and drop: a task in a list, a task chip in a calendar cell, a day cell. */
+/** Drag id of a task in a list. */
 export const taskDragId = (id: number) => `task:${id}`;
-export const chipDragId = (id: number) => `chip:${id}`;
-export const dayDropId = (iso: string) => `day:${iso}`;
 
 export type TaskDragData = { task: Task };
-export type DayDropData = { day: string };
 
 /** The target is what the pointer is over (not the ghost's center); nearest item otherwise. */
 const underPointer: CollisionDetection = (args) => {
@@ -36,8 +33,8 @@ const PendingOrder = createContext<Record<string, number[]>>({});
 export const usePendingOrder = (date: string) => useContext(PendingOrder)[date];
 
 /**
- * Drag and drop for tasks: reorder within a day, drop on another day's task list,
- * or drop on a calendar day cell to move it there.
+ * Drag and drop for the task list of a day: reorder by dragging.
+ * (The calendar grid uses FullCalendar's own drag and drop.)
  */
 export function TaskDnd({ children, overlay }: { children: ReactNode; overlay: (task: Task) => ReactNode }) {
   const bump = useBump();
@@ -64,11 +61,6 @@ export function TaskDnd({ children, overlay }: { children: ReactNode; overlay: (
     setDragged(null);
     const task = (active.data.current as TaskDragData | undefined)?.task;
     if (!task || !over) return;
-    const day = (over.data.current as DayDropData | undefined)?.day;
-    if (day) {
-      if (day !== task.date) void save(api.update(task.id, { date: day }));
-      return;
-    }
     const target = (over.data.current as TaskDragData | undefined)?.task;
     if (!target) return;
     if (target.date !== task.date) {

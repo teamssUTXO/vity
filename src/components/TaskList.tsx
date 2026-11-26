@@ -147,11 +147,10 @@ function TaskRow({ task }: { task: Task }) {
   );
 }
 
-/** Quiet "+ Add a task" line that turns into an inline row while typing. */
+/** Quiet "+ Add a task" line: a plain input that looks like text until you type. */
 function AddTask({ date }: { date: string }) {
   const { t } = useI18n();
   const bump = useBump();
-  const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const ref = useRef<HTMLInputElement>(null);
 
@@ -164,46 +163,26 @@ function AddTask({ date }: { date: string }) {
     ref.current?.focus();
   };
 
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        data-task-add={date}
-        className="flex h-9 w-full items-center gap-3 rounded-lg px-2 text-left text-[13px] text-faint transition-colors hover:text-muted"
-      >
-        <Plus aria-hidden className="size-[18px] shrink-0" strokeWidth={1.6} />
-        {t("tasks.add")}
-      </button>
-    );
-  }
   return (
-    <div className="flex min-h-10 items-center gap-3 rounded-lg px-2">
-      <span
-        aria-hidden
-        className="size-[18px] shrink-0 rounded-full border-[1.5px] border-dashed border-line-strong"
-      />
+    <label className="flex h-10 cursor-text items-center gap-3 rounded-lg px-2 text-faint transition-colors hover:text-muted">
+      <Plus aria-hidden className="size-[18px] shrink-0" strokeWidth={1.6} />
       <input
         ref={ref}
-        autoFocus
-        data-task-input={date}
         value={draft}
-        placeholder={t("tasks.addPlaceholder")}
+        data-task-input={date}
+        placeholder={t("tasks.add")}
         aria-label={t("tasks.add")}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => !draft.trim() && setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === "Enter") void add();
-          if (e.key === "Escape") {
+          if (e.key === "Escape" && draft) {
             e.preventDefault();
             setDraft("");
-            setOpen(false);
           }
         }}
-        className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-faint focus-visible:outline-none"
+        className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-[13px] placeholder:text-faint focus-visible:outline-none"
       />
-      <span className="shrink-0 text-[11px] text-faint">{t("key.enter")}</span>
-    </div>
+    </label>
   );
 }
 

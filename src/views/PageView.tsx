@@ -20,13 +20,12 @@ import {
 } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
 import { MarkdownTips } from "../components/MarkdownTips";
-import { TaskCheckbox } from "../components/TaskList";
 import { IconButton, Menu, statusChipClass } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, STATUSES, type Page, type PagePatch, type Place, type Status } from "../lib/notes";
 import { useRoute } from "../lib/route";
-import { tasks as tasksApi, type Task, type TaskPatch } from "../lib/tasks";
+import { tasks as tasksApi, type Task } from "../lib/tasks";
 
 const SAVE_DELAY = 500;
 
@@ -186,7 +185,7 @@ function StatusPicker({ status, onChange }: { status: Status | null; onChange: (
  * Optional properties of any page, always in one row and in the same order:
  * status, next step (with its date), tags. Empty ones show as faint prompts.
  */
-/** When this page is a task's note: its checkbox and day, editable here too. */
+/** When this page is a task's note: the day of the task, editable here too. */
 function LinkedTask({ pageId }: { pageId: number }) {
   const { t } = useI18n();
   const bump = useBump();
@@ -202,19 +201,17 @@ function LinkedTask({ pageId }: { pageId: number }) {
     };
   }, [pageId]);
   if (!task) return null;
-  const update = async (patch: TaskPatch) => {
-    setTask(await tasksApi.update(task.id, patch));
-    bump();
-  };
   return (
-    <span className="inline-flex h-7 items-center gap-1 rounded-md bg-soft pr-0.5 pl-2 text-[13px]">
-      <TaskCheckbox task={task} onToggle={() => update({ done: !task.done })} />
-      <span className="pl-1 text-muted">{t("tasks.linked")}</span>
+    <span className="inline-flex items-center" title={t("tasks.linkedHint")}>
       <DatePicker
         value={task.date}
         clearable={false}
-        label={t("tasks.move")}
-        onChange={(date) => date && update({ date })}
+        label={t("tasks.linked")}
+        onChange={async (date) => {
+          if (!date) return;
+          setTask(await tasksApi.update(task.id, { date }));
+          bump();
+        }}
       />
     </span>
   );

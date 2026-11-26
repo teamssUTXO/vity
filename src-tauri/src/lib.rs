@@ -183,6 +183,7 @@ pub fn run() {
             notes_cmd::space_rename,
             notes_cmd::space_delete,
             notes_cmd::pages_list,
+            notes_cmd::pages_due,
             notes_cmd::page_get,
             notes_cmd::page_create,
             notes_cmd::page_update,

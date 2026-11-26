@@ -259,6 +259,211 @@ mark {
   outline-offset: 1px;
 }
 
+/* Calendar (FullCalendar), restyled to the vity tokens. */
+.vity-cal-body {
+  --fc-border-color: var(--color-line);
+  --fc-today-bg-color: transparent;
+  --fc-page-bg-color: #fff;
+  --fc-neutral-bg-color: var(--color-side);
+  --fc-event-bg-color: transparent;
+  --fc-event-border-color: transparent;
+  --fc-event-text-color: var(--color-ink);
+  --fc-highlight-color: var(--color-info-bg);
+  --fc-small-font-size: 11px;
+  font-size: 13px;
+  view-transition-name: vity-calendar;
+}
+.vity-cal-body .fc-daygrid,
+.vity-cal-body .fc-multimonth {
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.vity-cal-body .fc-scrollgrid,
+.vity-cal-body .fc-multimonth-daygrid-table {
+  border: none;
+}
+.vity-cal-body .fc-col-header-cell {
+  background: var(--color-side);
+  text-align: left;
+}
+.vity-cal-body .fc-col-header-cell-cushion {
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-faint);
+  text-transform: capitalize;
+}
+.vity-cal-body .fc-daygrid-day {
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+.vity-cal-body .fc-daygrid-day:hover {
+  background: var(--color-side);
+}
+.vity-cal-body .fc-daygrid-day.vity-selected {
+  background: var(--color-soft);
+}
+.vity-cal-body .fc-daygrid-day-frame {
+  min-height: 96px;
+}
+.vity-cal-body[data-cal-view="week"] .fc-daygrid-day-frame,
+.vity-cal-body[data-cal-view="workWeek"] .fc-daygrid-day-frame {
+  min-height: 440px;
+}
+.vity-cal-body .fc-daygrid-day-top {
+  flex-direction: row;
+}
+.vity-cal-body .fc-daygrid-day-number {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  margin: 5px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--color-ink);
+}
+.vity-cal-body .fc-day-other .fc-daygrid-day-number {
+  color: var(--color-faint);
+}
+.vity-cal-body .fc-day-today .fc-daygrid-day-number {
+  background: var(--color-ink);
+  color: #fff;
+  font-weight: 600;
+}
+.vity-cal-body .fc-daygrid-event {
+  margin: 1px 5px 2px;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--color-line);
+  cursor: grab;
+  transition: box-shadow 120ms;
+}
+.vity-cal-body .fc-daygrid-event:hover {
+  box-shadow: 0 0 0 1px var(--color-line-strong), 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+.vity-cal-body .fc-event-dragging,
+.vity-cal-body .fc-event-mirror {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14) !important;
+  cursor: grabbing;
+}
+.vity-cal-body .fc-daygrid-more-link {
+  margin-left: 5px;
+  font-size: 11px;
+  color: var(--color-muted);
+}
+.vity-cal-body .fc-popover {
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.1);
+}
+.vity-cal-body .fc-popover-header {
+  background: var(--color-side);
+  font-size: 12px;
+  padding: 6px 10px;
+}
+/* Year: compact mini months, a dot on busy days. */
+.vity-cal-body .fc-multimonth {
+  padding: 8px;
+}
+.vity-cal-body .fc-multimonth .fc-daygrid {
+  border: none;
+  border-radius: 0;
+}
+.vity-cal-body .fc-multimonth .fc-day-disabled {
+  background: transparent;
+}
+.vity-cal-body .fc-multimonth-month {
+  padding: 8px 10px 12px;
+}
+.vity-cal-body .fc-multimonth-title {
+  padding: 4px 4px 8px;
+  text-align: left;
+  font-family: var(--font-head);
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.vity-cal-body .fc-multimonth-header-table th {
+  background: transparent;
+}
+.vity-cal-body .fc-multimonth .fc-col-header-cell-cushion {
+  padding: 2px 0;
+  font-size: 10px;
+  text-align: center;
+  display: block;
+}
+.vity-cal-body .fc-multimonth .fc-daygrid-day,
+.vity-cal-body .fc-multimonth .fc-col-header-cell {
+  border: none;
+}
+.vity-cal-body .fc-multimonth .fc-daygrid-day-frame {
+  min-height: 30px;
+}
+.vity-cal-body .fc-multimonth .fc-daygrid-day-top {
+  justify-content: center;
+}
+.vity-cal-body .fc-multimonth .fc-daygrid-day-number {
+  margin: 3px auto;
+}
+.vity-mini-day {
+  position: relative;
+}
+.vity-mini-day i {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--color-ink);
+}
+.vity-mini-day i.is-done {
+  background: var(--color-faint);
+}
+.fc-day-today .vity-mini-day i {
+  background: #fff;
+}
+
+/* View transitions between calendar views and periods. The page itself stays still. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+.vity-cal-title {
+  view-transition-name: vity-cal-title;
+}
+::view-transition-old(vity-calendar),
+::view-transition-new(vity-calendar) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation-fill-mode: both;
+}
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-zoom-in-old { to { opacity: 0; transform: scale(1.05); } }
+@keyframes vt-zoom-in-new { from { opacity: 0; transform: scale(0.95); } }
+@keyframes vt-zoom-out-old { to { opacity: 0; transform: scale(0.95); } }
+@keyframes vt-zoom-out-new { from { opacity: 0; transform: scale(1.05); } }
+@keyframes vt-next-old { to { opacity: 0; transform: translateX(-28px); } }
+@keyframes vt-next-new { from { opacity: 0; transform: translateX(28px); } }
+@keyframes vt-prev-old { to { opacity: 0; transform: translateX(28px); } }
+@keyframes vt-prev-new { from { opacity: 0; transform: translateX(-28px); } }
+html[data-vt="in"]::view-transition-old(vity-calendar) { animation-name: vt-zoom-in-old; }
+html[data-vt="in"]::view-transition-new(vity-calendar) { animation-name: vt-zoom-in-new; }
+html[data-vt="out"]::view-transition-old(vity-calendar) { animation-name: vt-zoom-out-old; }
+html[data-vt="out"]::view-transition-new(vity-calendar) { animation-name: vt-zoom-out-new; }
+html[data-vt="next"]::view-transition-old(vity-calendar) { animation-name: vt-next-old; }
+html[data-vt="next"]::view-transition-new(vity-calendar) { animation-name: vt-next-new; }
+html[data-vt="prev"]::view-transition-old(vity-calendar) { animation-name: vt-prev-old; }
+html[data-vt="prev"]::view-transition-new(vity-calendar) { animation-name: vt-prev-new; }
+::view-transition-group(vity-calendar) {
+  animation-duration: 260ms;
+}
+
 /* Today cover: a dotted field with a soft glow that fades into the page. */
 .vity-hero-bg {
   position: absolute;

@@ -36,6 +36,11 @@ pub fn pages_list(db: State<Db>, scope: Scope) -> Result<Vec<PageSummary>> {
 }
 
 #[tauri::command]
+pub fn pages_due(db: State<Db>, from: String, to: String) -> Result<Vec<PageSummary>> {
+    with(&db, |c| notes::list_due(c, &from, &to))
+}
+
+#[tauri::command]
 pub fn page_get(db: State<Db>, id: i64) -> Result<Page> {
     with(&db, |c| notes::get_page(c, id))
 }

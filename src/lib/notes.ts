@@ -69,6 +69,8 @@ export const notes = {
 
   pages: (scope: Scope) => call<PageSummary[]>("pages_list", { scope }),
   page: (id: number) => call<Page>("page_get", { id }),
+  /** Pages whose next step falls between two days (YYYY-MM-DD), for the calendar. */
+  due: (from: string, to: string) => call<PageSummary[]>("pages_due", { from, to }),
   createPage: (place: Place, title?: string) =>
     call<Page>("page_create", { spaceId: place === "inbox" ? null : place, title }),
   updatePage: (id: number, patch: PagePatch) => call<Page>("page_update", { id, patch }),

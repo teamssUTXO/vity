@@ -93,7 +93,7 @@ pub fn run() {
             if win.label() == window::MAIN {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
-                    let _ = win.hide();
+                    window::hide(win.app_handle());
                 }
             }
         })

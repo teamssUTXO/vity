@@ -1,21 +1,54 @@
 //! Showing, hiding and placing the main window.
 
-use tauri::{AppHandle, Manager, PhysicalPosition, WebviewWindow};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use tauri::{AppHandle, Manager, PhysicalPosition, Webview, WebviewWindow};
 
 pub const MAIN: &str = "main";
+
+/// Presses closer than this are treated as one (fat-finger double taps).
+const DEBOUNCE: Duration = Duration::from_millis(120);
+/// Right after we show the window, Windows may not report it as focused yet.
+/// Within this grace period a press always hides instead of re-showing.
+const FOCUS_GRACE: Duration = Duration::from_millis(600);
+
+#[derive(Default)]
+struct ToggleClock {
+    last_toggle: Option<Instant>,
+    last_show: Option<Instant>,
+}
+
+static CLOCK: Mutex<ToggleClock> = Mutex::new(ToggleClock { last_toggle: None, last_show: None });
 
 fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window(MAIN)
 }
 
+fn within(t: Option<Instant>, d: Duration) -> bool {
+    t.is_some_and(|t| t.elapsed() < d)
+}
+
 /// Hotkey / tray behaviour: hide when in front, otherwise bring to front.
+///
+/// `is_focused` lags behind `set_focus` on Windows, so a fast second press used to
+/// see "visible but not focused" and show again instead of hiding. We trust our own
+/// recent show over the reported focus state.
 pub fn toggle(app: &AppHandle) {
     let Some(w) = main_window(app) else { return };
-    let in_front = w.is_visible().unwrap_or(false)
-        && w.is_focused().unwrap_or(false)
-        && !w.is_minimized().unwrap_or(false);
+    let recently_shown = {
+        let mut clock = CLOCK.lock().unwrap();
+        if within(clock.last_toggle, DEBOUNCE) {
+            return;
+        }
+        clock.last_toggle = Some(Instant::now());
+        within(clock.last_show, FOCUS_GRACE)
+    };
+
+    let visible = w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false);
+    let in_front = visible && (recently_shown || w.is_focused().unwrap_or(false));
     if in_front {
-        let _ = w.hide();
+        hide(app);
     } else {
         show(app);
     }
@@ -30,12 +63,17 @@ pub fn show(app: &AppHandle) {
     }
     let _ = w.show();
     let _ = w.set_focus();
+    // Window focus alone can leave keyboard focus outside WebView2, which made
+    // Escape and typing ignored until the user clicked inside.
+    let _ = AsRef::<Webview>::as_ref(&w).set_focus();
+    CLOCK.lock().unwrap().last_show = Some(Instant::now());
 }
 
 pub fn hide(app: &AppHandle) {
     if let Some(w) = main_window(app) {
         let _ = w.hide();
     }
+    CLOCK.lock().unwrap().last_show = None;
 }
 
 /// Opens the window on the screen the user is working on, centered in its work area.

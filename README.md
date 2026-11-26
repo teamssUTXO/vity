@@ -5,6 +5,7 @@ Small Windows app to capture ideas, plan tasks by day, get full-screen alerts an
 - `Alt + Space` shows and hides the window (configurable later in settings).
 - Starts with Windows in the installed build and lives in the notification area.
 - Local data: `%APPDATA%\vity\vity.db` (development builds use `vity-dev.db`).
+- English by default, French available in Settings.
 
 ## Development
 
@@ -39,3 +40,10 @@ Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusq
 4. Full-screen alerts
 5. Always-on-top sticky notes
 6. MCP server + skill
+7. First-run onboarding: a short animated intro shown once after install. It sets the app up and gets the user using it right away:
+   - pick the language (preselected from Windows)
+   - try the shortcut live: press it to move to the next screen, or choose another one
+   - start with Windows, carry unfinished tasks over to the next day
+   - create a first space and capture a first idea card
+   - optionally connect an AI client over MCP
+8. Windows installer (NSIS) and release

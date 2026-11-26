@@ -54,9 +54,9 @@ const day = (offset: number) => {
 };
 const taskRows: Task[] = [];
 let carryOver = true;
-function addTask(title: string, date: string, extra: Partial<Task> = {}) {
+function addTask(title: string, date: string, extra: Partial<Task> = {}, body = "") {
   const position = taskRows.filter((t) => t.date === date).length;
-  seed(null, title, "");
+  seed(null, title, body);
   const page_id = pages[pages.length - 1].id;
   const t: Task = {
     id: nextId++,
@@ -69,15 +69,17 @@ function addTask(title: string, date: string, extra: Partial<Task> = {}) {
     position,
     source: "user",
     created_at: now(),
+    excerpt: "",
+    next_step: null,
     ...extra,
   };
   taskRows.push(t);
   return t;
 }
-addTask("Reply to the printer", day(-2));
+addTask("Reply to the printer", day(-2), {}, "Ask for the October invoice and the price of the new toner.");
 addTask("Send the invoice", day(-1), { done: true, done_at: now() });
 pages[pages.length - 1].status = "done";
-addTask("Review the MCP tool list", day(0));
+addTask("Review the MCP tool list", day(0), {}, "Check names and descriptions. Remove the tools nobody uses.");
 addTask("Book the dentist", day(0));
 addTask("Write the release notes", day(2));
 addTask("Team lunch", day(5));
@@ -98,6 +100,11 @@ const strip = (md: string) =>
 const excerpt = (md: string) => {
   const s = strip(md);
   return s.length > 160 ? s.slice(0, 160).trimEnd() + "…" : s;
+};
+/** A task as the backend returns it: with its note's preview. */
+const withNote = (t: Task): Task => {
+  const p = pages.find((p) => p.id === t.page_id);
+  return { ...t, excerpt: p ? excerpt(p.content) : "", next_step: p?.next_step ?? null };
 };
 const summary = (p: Row): PageSummary => ({
   id: p.id,
@@ -239,11 +246,11 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
           .filter((t) => t.date >= String(a.from) && t.date <= String(a.to))
           .filter((t) => !pages.find((p) => p.id === t.page_id)?.deleted_at)
           .sort(taskOrder)
-          .map((t) => ({ ...t }));
+          .map(withNote);
       case "task_create": {
         const title = String(a.title).trim();
         if (!title) throw new Error("Task title is empty");
-        return { ...addTask(title, String(a.date)) };
+        return withNote(addTask(title, String(a.date)));
       }
       case "task_update": {
         const t = findTask(id);
@@ -264,7 +271,7 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
           const p = pages.find((p) => p.id === t.page_id);
           if (p) p.status = patch.done ? "done" : p.status === "done" ? null : p.status;
         }
-        return { ...t };
+        return withNote(t);
       }
       case "task_delete": {
         const t = findTask(id);

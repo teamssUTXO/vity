@@ -13,6 +13,9 @@ export type Task = {
   position: number;
   source: string;
   created_at: string;
+  /** From the task's note: start of its text and its next step. */
+  excerpt: string;
+  next_step: string | null;
 };
 
 export type TaskPatch = Partial<{ title: string; date: string; done: boolean }>;

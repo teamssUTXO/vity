@@ -32,6 +32,9 @@ pub struct Task {
     pub position: i64,
     pub source: String,
     pub created_at: String,
+    /// From the task's note: the start of its text and its next step, for previews.
+    pub excerpt: String,
+    pub next_step: Option<String>,
 }
 
 /// Fields to change; absent ones are left alone.
@@ -42,7 +45,8 @@ pub struct TaskPatch {
     pub done: Option<bool>,
 }
 
-const COLS: &str = "t.id, t.title, t.date, t.done, t.done_at, t.page_id, t.carried_from, t.position, t.source, t.created_at";
+const COLS: &str = "t.id, t.title, t.date, t.done, t.done_at, t.page_id, t.carried_from, t.position, t.source, t.created_at,
+                    COALESCE(p.content, ''), p.next_step";
 /// Tasks whose page is in the trash are hidden until it is restored.
 const VISIBLE: &str = "FROM tasks t LEFT JOIN pages p ON p.id = t.page_id
                        WHERE (t.page_id IS NULL OR p.deleted_at IS NULL)";
@@ -59,6 +63,8 @@ fn from_row(r: &Row) -> rusqlite::Result<Task> {
         position: r.get(7)?,
         source: r.get(8)?,
         created_at: r.get(9)?,
+        excerpt: notes::excerpt(&r.get::<_, String>(10)?, 160),
+        next_step: r.get(11)?,
     })
 }
 
@@ -82,7 +88,7 @@ fn next_position(conn: &Connection, date: &str) -> Result<i64> {
 }
 
 pub fn get_task(conn: &Connection, id: i64) -> Result<Task> {
-    conn.query_row(&format!("SELECT {COLS} FROM tasks t WHERE t.id = ?1"), params![id], from_row)
+    conn.query_row(&format!("SELECT {COLS} FROM tasks t LEFT JOIN pages p ON p.id = t.page_id WHERE t.id = ?1"), params![id], from_row)
         .optional()
         .map_err(err)?
         .ok_or_else(|| format!("Task {id} not found"))
@@ -307,6 +313,22 @@ mod tests {
         assert!(get_task(&c, t.id).unwrap().done);
         notes::update_page(&c, pid, &patch("active")).unwrap();
         assert!(!get_task(&c, t.id).unwrap().done);
+    }
+
+    #[test]
+    fn tasks_carry_their_note_preview() {
+        let c = db();
+        let t = create_task(&c, "a", "2026-11-26", None, "user").unwrap();
+        let patch = notes::PagePatch {
+            content: Some("# Plan
+Call **Sam**".into()),
+            next_step: Some("Book the room".into()),
+            ..Default::default()
+        };
+        notes::update_page(&c, t.page_id.unwrap(), &patch).unwrap();
+        let t = &list_range(&c, "2026-11-26", "2026-11-26").unwrap()[0];
+        assert_eq!(t.excerpt, "Plan · Call Sam");
+        assert_eq!(t.next_step.as_deref(), Some("Book the room"));
     }
 
     #[test]

@@ -20,10 +20,6 @@ export const en = {
   // Today
   "today.title": "Today",
   "today.hint": "Closing the window keeps vity running in the notification area.",
-  "today.nextSteps": "Next steps",
-  "today.nextStepsEmpty": "Nothing due today.",
-  "today.nextStepsHint": "Give a page a next step with a date and it shows up here on that day.",
-  "today.overdue": "Late",
   "today.hotkeyConflict": "{key} is already used by another app, so it can't open vity. Close that app or restart vity.",
   "status.hotkeyConflict":
     "{key} is already used by another app. Close it or pick another shortcut.",
@@ -175,8 +171,8 @@ export const en = {
   "home.f.ai.desc": "Let Claude capture ideas and plan for you, over MCP.",
 
   // Tasks and calendar
-  "tasks.title": "Tasks",
-  "tasks.add": "Add a task",
+  "tasks.title": "Planned for today",
+  "tasks.add": "Add a note for this day",
   "tasks.openNote": "Open the note",
   "tasks.linked": "Task day",
   "tasks.linkedHint": "This note belongs to a task planned on this day",

@@ -105,6 +105,50 @@ function useYearFit(body: React.RefObject<HTMLDivElement | null>) {
   return fit;
 }
 
+/**
+ * The calendar sits small next to the day's list and grows while the pointer (or
+ * focus) is on it, to pick a day or drag something. Picking a day shrinks it back.
+ * `wide` drives the width; `detail` (full chips instead of dots) follows once the
+ * width has settled, so chips never squeeze into a narrow grid.
+ */
+function useCalendarZoom() {
+  const [wide, setWide] = useState(false);
+  const [detail, setDetail] = useState(false);
+  const timer = useRef<number>(undefined);
+  const dragging = useRef(false);
+  const later = (fn: () => void, ms: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(fn, ms);
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const open = () => later(() => setWide(true), 120);
+  const close = (now = false) => {
+    if (dragging.current) return;
+    later(
+      () => {
+        setDetail(false);
+        setWide(false);
+      },
+      now ? 0 : 260,
+    );
+  };
+  return {
+    wide,
+    detail,
+    open,
+    close,
+    /** Width transition finished: show full chips when wide. */
+    settled: () => setDetail(wide),
+    dragStart: () => {
+      dragging.current = true;
+      window.clearTimeout(timer.current);
+    },
+    dragStop: () => {
+      dragging.current = false;
+    },
+  };
+}
+
 function useStoredView() {
   const [view, setView] = useState<View>(() => {
     try {
@@ -154,6 +198,7 @@ export function CalendarView() {
   const [selected, setSelected] = useState(today);
   const [title, setTitle] = useState("");
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  const zoom = useCalendarZoom();
 
   const api = () => cal.current?.getApi();
 
@@ -340,11 +385,27 @@ export function CalendarView() {
         </div>
       </div>
 
-      <div className="flex min-w-0 items-start gap-6">
+      <div className="flex min-w-0 items-start gap-8">
+        <div
+          className="vity-cal-col shrink-0"
+          data-wide={zoom.wide || undefined}
+          onPointerEnter={zoom.open}
+          onPointerLeave={() => zoom.close()}
+          onFocus={zoom.open}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) zoom.close();
+          }}
+          onTransitionEnd={(e) => {
+            if (e.target !== e.currentTarget || e.propertyName !== "width") return;
+            zoom.settled();
+            api()?.updateSize();
+          }}
+        >
         <div
           ref={body}
-          className="vity-cal-body min-w-0 flex-1"
+          className="vity-cal-body"
           data-cal-view={view}
+          data-compact={!zoom.detail || undefined}
           style={{ "--vity-year-row": `${yearFit.row}px` } as React.CSSProperties}
         >
           <FullCalendar
@@ -366,7 +427,8 @@ export function CalendarView() {
                 dayMaxEvents: false,
                 fixedWeekCount: false,
               },
-              dayGridMonth: { dayMaxEvents: 3, fixedWeekCount: true },
+              // Small calendar: every item is a dot, so none is hidden behind "+ more".
+              dayGridMonth: { dayMaxEvents: zoom.detail ? 3 : false, fixedWeekCount: true },
               // Year: the twelve months fit on one screen, four by three.
               multiMonthYear: {
                 multiMonthMaxColumns: yearFit.cols,
@@ -385,20 +447,34 @@ export function CalendarView() {
               if (ext.kind === "task") void openTask(ext.task);
               else go({ view: "page", id: ext.page.id, place: ext.page.space_id ?? "inbox" });
             }}
+            eventClassNames={(arg) => {
+              const ext = arg.event.extendedProps as Extended;
+              const done = ext.kind === "task" ? ext.task.done : ext.page.status === "done";
+              return done ? ["is-done"] : [];
+            }}
             eventDrop={onDrop}
-            dateClick={(arg) => setSelected(toIsoDay(arg.date))}
+            eventDragStart={zoom.dragStart}
+            eventDragStop={zoom.dragStop}
+            dateClick={(arg) => {
+              setSelected(toIsoDay(arg.date));
+              zoom.close(true);
+            }}
             dayCellContent={dayCell}
             dayCellClassNames={(arg) => (toIsoDay(arg.date) === selected ? ["vity-selected"] : [])}
             datesSet={onDatesSet}
           />
         </div>
 
-        <aside className="sticky top-6 flex w-[320px] shrink-0 flex-col gap-3 rounded-2xl border border-line p-3">
-          <span className="px-2 pt-1 font-head text-[17px] font-semibold first-letter:uppercase">{selectedLabel}</span>
+        </div>
+
+        <section className="flex min-w-[220px] flex-1 flex-col gap-2">
+          <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
+            {selectedLabel}
+          </h2>
           <TaskDnd overlay={(task) => <TaskGhost task={task} />}>
             <TaskList date={selected} items={dayTasks} pages={dayPages} />
           </TaskDnd>
-        </aside>
+        </section>
       </div>
       <p className="text-xs text-faint">{t("calendar.zoomHint")}</p>
     </div>

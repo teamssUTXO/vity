@@ -18,10 +18,6 @@ export const fr: Messages = {
 
   "today.title": "Aujourd'hui",
   "today.hint": "Fermer la fenêtre laisse vity tourner dans la zone de notification.",
-  "today.nextSteps": "Prochaines étapes",
-  "today.nextStepsEmpty": "Rien de prévu aujourd'hui.",
-  "today.nextStepsHint": "Donne une prochaine étape datée à une page : elle apparaîtra ici ce jour-là.",
-  "today.overdue": "En retard",
   "today.hotkeyConflict": "{key} est déjà pris par une autre application et ne peut pas ouvrir vity. Ferme-la ou redémarre vity.",
   "status.hotkeyConflict":
     "{key} est déjà utilisé par une autre application. Ferme-la ou choisis un autre raccourci.",
@@ -165,8 +161,8 @@ export const fr: Messages = {
   "home.f.ai": "Assistants IA",
   "home.f.ai.desc": "Claude capture tes idées et planifie pour toi, via MCP.",
 
-  "tasks.title": "Tâches",
-  "tasks.add": "Ajouter une tâche",
+  "tasks.title": "Prévu aujourd'hui",
+  "tasks.add": "Ajouter une note pour ce jour",
   "tasks.openNote": "Ouvrir la note",
   "tasks.linked": "Jour de la tâche",
   "tasks.linkedHint": "Cette note appartient à une tâche prévue ce jour-là",

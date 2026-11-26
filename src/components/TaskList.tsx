@@ -5,7 +5,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { CornerDownRight, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "../i18n";
 import { useBump } from "../lib/data";
-import { formatDay } from "../lib/dates";
+import { formatDay, todayIso } from "../lib/dates";
 import { notes, type PageSummary } from "../lib/notes";
 import { useRoute } from "../lib/route";
 import { tasks as api, type Task } from "../lib/tasks";
@@ -16,9 +16,9 @@ import { IconButton, PageIcon } from "./ui";
 /** What follows the pointer while a task is dragged. */
 export function TaskGhost({ task }: { task: Task }) {
   return (
-    <div className="flex h-10 w-[280px] cursor-grabbing items-center gap-3 rounded-lg border border-line bg-white px-2 shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
+    <div className="flex h-11 w-[320px] cursor-grabbing items-center gap-3 rounded-xl border border-line bg-white px-3 shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
       <PageIcon className="text-faint" />
-      <span className="truncate text-[14px]">{task.title}</span>
+      <span className="truncate font-medium">{task.title}</span>
     </div>
   );
 }
@@ -40,61 +40,60 @@ const stop = {
 
 /**
  * One line of a day, the same for a task and for a dated note: both are notes.
- * Done (the note's "Done" status) is struck through; there is no checkbox.
+ * Shows the start of the note like the inbox does. Done (the note's "Done" status)
+ * is struck through; there is no checkbox.
  */
 function DayRow({
   title,
   done,
-  sub,
+  excerpt,
+  nextStep,
+  badge,
   onOpen,
   date,
   onMove,
   onDelete,
-  deleteLabel,
 }: {
   title: string;
   done: boolean;
-  sub?: ReactNode;
+  excerpt?: string;
+  nextStep?: string | null;
+  badge?: ReactNode;
   onOpen: () => void;
   date: string;
   onMove: (date: string) => void;
   onDelete: () => void;
-  deleteLabel: string;
 }) {
   const { t } = useI18n();
   return (
     <>
-      <PageIcon className="text-faint" />
-      <span className="flex min-w-0 flex-1 flex-col py-1.5">
-        <button
-          type="button"
-          // The title still starts a drag; only its click and keys stay its own.
-          onKeyDown={stop.onKeyDown}
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpen();
-          }}
-          title={t("tasks.openNote")}
-          className={`w-fit max-w-full cursor-pointer truncate text-left text-[14px] hover:underline hover:decoration-line-strong hover:underline-offset-4 ${
-            done ? "text-faint line-through" : ""
-          }`}
-        >
-          {title}
-        </button>
-        {sub}
+      <PageIcon className="mt-[3px] text-faint" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 pr-16">
+        <span className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            // The title still starts a drag; only its click and keys stay its own.
+            onKeyDown={stop.onKeyDown}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen();
+            }}
+            title={t("tasks.openNote")}
+            className={`min-w-0 cursor-pointer truncate text-left font-medium ${done ? "text-faint line-through" : ""}`}
+          >
+            {title}
+          </button>
+          {badge}
+        </span>
+        {excerpt && <span className={`truncate text-[13px] ${done ? "text-faint" : "text-muted"}`}>{excerpt}</span>}
+        {nextStep && <span className="truncate text-[13px] text-faint">→ {nextStep}</span>}
       </span>
       <span
         {...stop}
-        className="flex shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+        className="absolute top-1.5 right-1.5 flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
       >
-        <DatePicker
-          iconOnly
-          clearable={false}
-          label={t("tasks.move")}
-          value={date}
-          onChange={(d) => d && onMove(d)}
-        />
-        <IconButton label={deleteLabel} onClick={onDelete}>
+        <DatePicker iconOnly clearable={false} label={t("tasks.move")} value={date} onChange={(d) => d && onMove(d)} />
+        <IconButton label={t("page.trash")} onClick={onDelete}>
           <Trash2 />
         </IconButton>
       </span>
@@ -102,7 +101,17 @@ function DayRow({
   );
 }
 
-const ROW = "group flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 outline-offset-0 hover:bg-side";
+function Badge({ children, title }: { children: ReactNode; title?: string }) {
+  return (
+    <span title={title} className="flex shrink-0 items-center gap-1 text-xs text-warn">
+      <CornerDownRight aria-hidden className="size-3" />
+      {children}
+    </span>
+  );
+}
+
+const ROW =
+  "group relative flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5 outline-offset-0 transition-colors hover:bg-soft";
 
 function TaskRow({ task }: { task: Task }) {
   const { t, intl } = useI18n();
@@ -118,6 +127,7 @@ function TaskRow({ task }: { task: Task }) {
     await p;
     bump();
   };
+  const from = task.carried_from && formatDay(task.carried_from, intl);
 
   return (
     <li
@@ -132,22 +142,15 @@ function TaskRow({ task }: { task: Task }) {
       <DayRow
         title={task.title}
         done={task.done}
+        excerpt={task.excerpt}
+        nextStep={task.next_step}
         onOpen={() => open(task)}
         date={task.date}
         onMove={(date) => run(api.update(task.id, { date }))}
         onDelete={() => run(api.remove(task.id))}
-        deleteLabel={t("page.trash")}
-        sub={
-          task.carried_from &&
-          !task.done && (
-            <span
-              className="flex items-center gap-1 text-xs text-warn"
-              title={t("tasks.carriedHint", { day: formatDay(task.carried_from, intl) })}
-            >
-              <CornerDownRight aria-hidden className="size-3" />
-              {t("tasks.carried", { day: formatDay(task.carried_from, intl) })}
-            </span>
-          )
+        badge={
+          from &&
+          !task.done && <Badge title={t("tasks.carriedHint", { day: from })}>{t("tasks.carried", { day: from })}</Badge>
         }
       />
     </li>
@@ -155,7 +158,7 @@ function TaskRow({ task }: { task: Task }) {
 }
 
 function NoteRow({ page }: { page: PageSummary }) {
-  const { t } = useI18n();
+  const { t, intl } = useI18n();
   const { go } = useRoute();
   const bump = useBump();
   const open = () => go({ view: "page", id: page.id, place: page.space_id ?? "inbox" });
@@ -163,23 +166,26 @@ function NoteRow({ page }: { page: PageSummary }) {
     await p;
     bump();
   };
+  const done = page.status === "done";
+  const late = !done && page.next_step_date! < todayIso();
   return (
     <li data-day-item="note" onClick={open} className={ROW}>
       <DayRow
         title={page.title || t("common.untitled")}
-        done={page.status === "done"}
+        done={done}
+        excerpt={page.excerpt}
+        nextStep={page.next_step}
         onOpen={open}
         date={page.next_step_date!}
         onMove={(date) => run(notes.updatePage(page.id, { next_step_date: date }))}
         onDelete={() => run(notes.trashPage(page.id))}
-        deleteLabel={t("page.trash")}
-        sub={page.next_step && <span className="truncate text-xs text-muted">→ {page.next_step}</span>}
+        badge={late && <Badge>{t("tasks.carried", { day: formatDay(page.next_step_date!, intl) })}</Badge>}
       />
     </li>
   );
 }
 
-/** Quiet "+ Add a task" line: a plain input that looks like text until you type. */
+/** Quiet "+ Add a note" line: a plain input that looks like text until you type. */
 function AddTask({ date }: { date: string }) {
   const { t } = useI18n();
   const bump = useBump();
@@ -196,7 +202,7 @@ function AddTask({ date }: { date: string }) {
   };
 
   return (
-    <label className="flex h-10 cursor-text items-center gap-3 rounded-lg px-2 text-faint transition-colors hover:text-muted">
+    <label className="flex h-10 cursor-text items-center gap-3 rounded-xl px-3 text-faint transition-colors hover:text-muted">
       <Plus aria-hidden className="size-[15px] shrink-0" strokeWidth={1.8} />
       <input
         ref={ref}

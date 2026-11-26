@@ -1,98 +1,260 @@
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import {
+  Bell,
+  CalendarDays,
+  Ellipsis,
+  Hash,
+  Inbox,
+  Pencil,
+  Plug,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Sun,
+  Trash2,
+} from "lucide-react";
 import { useI18n } from "../i18n";
-import type { MessageKey } from "../i18n/en";
+import { useBump, useData } from "../lib/data";
+import { notes, type Space } from "../lib/notes";
+import { useRoute, type Route } from "../lib/route";
+import { ConfirmDialog, Menu } from "./ui";
 
-export type View = "today" | "calendar" | "alerts" | "mcp" | "settings";
-
-type Item = { id: View; label: MessageKey; icon: ReactNode };
-
-const svg = (path: ReactNode) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    {path}
-  </svg>
-);
-
-const mainItems: Item[] = [
-  {
-    id: "today",
-    label: "nav.today",
-    icon: svg(
-      <>
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2v2M12 20v2M2 12h2M20 12h2" />
-      </>,
-    ),
-  },
-  {
-    id: "calendar",
-    label: "nav.calendar",
-    icon: svg(
-      <>
-        <rect x="3" y="5" width="18" height="16" rx="3" />
-        <path d="M3 10h18M8 3v4M16 3v4" />
-      </>,
-    ),
-  },
-  {
-    id: "alerts",
-    label: "nav.alerts",
-    icon: svg(<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" />),
-  },
-];
-
-const footerItems: Item[] = [
-  {
-    id: "mcp",
-    label: "nav.mcp",
-    icon: svg(<path d="M9 7V3M15 7V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4" />),
-  },
-  {
-    id: "settings",
-    label: "nav.settings",
-    icon: svg(
-      <>
-        <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-        <circle cx="16" cy="7" r="2" />
-        <circle cx="10" cy="17" r="2" />
-      </>,
-    ),
-  },
-];
-
-function NavButton({ it, active, onClick }: { it: Item; active: boolean; onClick: () => void }) {
-  const { t } = useI18n();
+function NavButton({
+  icon,
+  label,
+  active,
+  onClick,
+  trailing,
+}: {
+  icon: ReactNode;
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  trailing?: ReactNode;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-current={active ? "page" : undefined}
-      className={`flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-colors ${
+      className={`group flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-colors ${
         active ? "bg-soft-2 text-ink" : "text-muted hover:bg-soft hover:text-ink"
       }`}
     >
-      <span className="size-[15px] shrink-0 [&>svg]:size-full">{it.icon}</span>
-      {t(it.label)}
+      <span className="grid size-[15px] shrink-0 place-items-center [&>svg]:size-full">{icon}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {trailing}
     </button>
   );
 }
 
-export function Sidebar({ view, onChange }: { view: View; onChange: (v: View) => void }) {
+const Count = ({ n }: { n: number }) =>
+  n > 0 ? <span className="text-xs text-faint tabular-nums">{n}</span> : null;
+
+/** Inline text field used to create or rename a space. */
+function NameInput({
+  initial = "",
+  onSubmit,
+  onCancel,
+}: {
+  initial?: string;
+  onSubmit: (name: string) => void;
+  onCancel: () => void;
+}) {
   const { t } = useI18n();
+  const [value, setValue] = useState(initial);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const done = () => (value.trim() && value.trim() !== initial ? onSubmit(value.trim()) : onCancel());
   return (
-    <aside className="chrome flex w-[220px] shrink-0 flex-col gap-0.5 border-r border-line bg-side px-2.5 py-3">
+    <div className="flex items-center gap-2.5 rounded-lg bg-white px-2.5 py-1 ring-1 ring-line">
+      <Hash aria-hidden className="size-[15px] shrink-0 text-faint" />
+      <input
+        ref={ref}
+        value={value}
+        maxLength={80}
+        aria-label={t("nav.spaceNamePlaceholder")}
+        placeholder={t("nav.spaceNamePlaceholder")}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={done}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") done();
+          if (e.key === "Escape") {
+            e.preventDefault();
+            onCancel();
+          }
+        }}
+        className="min-w-0 flex-1 bg-transparent py-0.5 text-[13.5px] outline-none placeholder:text-faint"
+      />
+    </div>
+  );
+}
+
+function SpaceItem({ space }: { space: Space }) {
+  const { t } = useI18n();
+  const { route, go } = useRoute();
+  const bump = useBump();
+  const [renaming, setRenaming] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const active =
+    (route.view === "place" || route.view === "page") && route.place === space.id;
+
+  if (renaming) {
+    return (
+      <NameInput
+        initial={space.name}
+        onCancel={() => setRenaming(false)}
+        onSubmit={async (name) => {
+          setRenaming(false);
+          await notes.renameSpace(space.id, name);
+          bump();
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="group/space relative">
+      <NavButton
+        icon={<Hash />}
+        label={space.name}
+        active={active}
+        onClick={() => go({ view: "place", place: space.id })}
+        trailing={
+          <span className="group-hover/space:invisible group-focus-within/space:invisible">
+            <Count n={space.page_count} />
+          </span>
+        }
+      />
+      <div className="invisible absolute top-1/2 right-1 -translate-y-1/2 group-hover/space:visible group-focus-within/space:visible has-[[aria-expanded=true]]:visible">
+        <Menu
+          trigger={(p) => (
+            <button
+              type="button"
+              {...p}
+              aria-label={t("space.options", { name: space.name })}
+              className="grid size-6 place-items-center rounded-md text-muted hover:bg-soft-2 hover:text-ink"
+            >
+              <Ellipsis className="size-[14px]" />
+            </button>
+          )}
+          items={[
+            { label: t("space.rename"), icon: <Pencil />, onSelect: () => setRenaming(true) },
+            { label: t("space.delete"), icon: <Trash2 />, danger: true, onSelect: () => setConfirm(true) },
+          ]}
+        />
+      </div>
+      {confirm && (
+        <ConfirmDialog
+          title={t("space.deleteTitle", { name: space.name })}
+          body={t("space.deleteBody")}
+          confirmLabel={t("common.delete")}
+          onClose={() => setConfirm(false)}
+          onConfirm={async () => {
+            await notes.deleteSpace(space.id);
+            if (active) go({ view: "place", place: "inbox" });
+            bump();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export function Sidebar({
+  onSearch,
+  creating,
+  setCreating,
+}: {
+  onSearch: () => void;
+  creating: boolean;
+  setCreating: (v: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const { route, go } = useRoute();
+  const bump = useBump();
+  const { data: spaces = [] } = useData(notes.spaces, []);
+  const { data: inbox = [] } = useData(() => notes.pages("inbox"), []);
+
+  const is = (view: Route["view"]) => route.view === view;
+  const inInbox = (route.view === "place" || route.view === "page") && route.place === "inbox";
+
+  return (
+    <aside className="chrome flex w-[232px] shrink-0 flex-col border-r border-line bg-side px-2.5 py-3">
+      <button
+        type="button"
+        onClick={onSearch}
+        className="mb-2 flex items-center gap-2.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-left text-[13px] text-faint transition-colors hover:border-faint hover:text-muted"
+      >
+        <Search aria-hidden className="size-[14px]" />
+        <span className="flex-1">{t("nav.search")}</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+
       <nav className="flex flex-col gap-0.5">
-        {mainItems.map((it) => (
-          <NavButton key={it.id} it={it} active={view === it.id} onClick={() => onChange(it.id)} />
-        ))}
+        <NavButton icon={<Sun />} label={t("nav.today")} active={is("today")} onClick={() => go({ view: "today" })} />
+        <NavButton
+          icon={<CalendarDays />}
+          label={t("nav.calendar")}
+          active={is("calendar")}
+          onClick={() => go({ view: "calendar" })}
+        />
+        <NavButton icon={<Bell />} label={t("nav.alerts")} active={is("alerts")} onClick={() => go({ view: "alerts" })} />
       </nav>
 
-      <div className="px-2.5 pt-5 pb-1 text-xs font-medium text-faint">{t("nav.spaces")}</div>
-      <p className="px-2.5 text-[13px] leading-snug text-faint">{t("nav.spacesEmpty")}</p>
+      <div className="mt-5 mb-1 flex items-center justify-between pr-1 pl-2.5">
+        <span className="text-xs font-medium text-faint">{t("nav.spaces")}</span>
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
+          aria-label={t("nav.newSpace")}
+          title={t("nav.newSpace")}
+          className="grid size-6 place-items-center rounded-md text-faint hover:bg-soft-2 hover:text-ink"
+        >
+          <Plus className="size-[14px]" />
+        </button>
+      </div>
 
-      <nav className="mt-auto flex flex-col gap-0.5 border-t border-line pt-2">
-        {footerItems.map((it) => (
-          <NavButton key={it.id} it={it} active={view === it.id} onClick={() => onChange(it.id)} />
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1">
+        <NavButton
+          icon={<Inbox />}
+          label={t("nav.inbox")}
+          active={inInbox}
+          onClick={() => go({ view: "place", place: "inbox" })}
+          trailing={<Count n={inbox.length} />}
+        />
+        {spaces.map((s) => (
+          <SpaceItem key={s.id} space={s} />
         ))}
+        {creating && (
+          <NameInput
+            onCancel={() => setCreating(false)}
+            onSubmit={async (name) => {
+              setCreating(false);
+              const s = await notes.createSpace(name);
+              bump();
+              go({ view: "place", place: s.id });
+            }}
+          />
+        )}
+        {!creating && spaces.length === 0 && (
+          <p className="px-2.5 pt-1 text-[13px] leading-snug text-faint">{t("nav.spacesEmpty")}</p>
+        )}
+      </div>
+
+      <nav className="mt-2 flex flex-col gap-0.5 border-t border-line pt-2">
+        <NavButton icon={<Trash2 />} label={t("nav.trash")} active={is("trash")} onClick={() => go({ view: "trash" })} />
+        <NavButton icon={<Plug />} label={t("nav.mcp")} active={is("mcp")} onClick={() => go({ view: "mcp" })} />
+        <NavButton
+          icon={<SlidersHorizontal />}
+          label={t("nav.settings")}
+          active={is("settings")}
+          onClick={() => go({ view: "settings" })}
+        />
       </nav>
     </aside>
   );

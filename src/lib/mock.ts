@@ -1,0 +1,187 @@
+// In-memory stand-in for the Rust commands, used only by `pnpm dev` in a plain browser.
+// It mirrors notes.rs closely enough to build and check the UI; it is not the source of truth.
+import type { Page, PagePatch, PageSummary, Scope, SearchHit, Space } from "./notes";
+import { MARK_END, MARK_START } from "./notes";
+
+const now = () => new Date().toISOString();
+let nextId = 100;
+
+const spaces: Space[] = [
+  { id: 1, name: "vity", position: 0, page_count: 0 },
+  { id: 2, name: "Garden", position: 1, page_count: 0 },
+];
+
+type Row = Page & { deleted_at: string | null };
+const pages: Row[] = [];
+
+function seed(space_id: number | null, kind: Page["kind"], title: string, content: string, extra: Partial<Row> = {}) {
+  pages.push({
+    id: nextId++,
+    space_id,
+    kind,
+    title,
+    content,
+    status: kind === "card" ? "idea" : null,
+    next_step: null,
+    next_step_date: null,
+    tags: [],
+    source: "user",
+    created_at: now(),
+    updated_at: now(),
+    deleted_at: null,
+    ...extra,
+  });
+}
+seed(1, "card", "MCP server", "Expose **spaces**, pages and tasks to Claude.\n\n- [ ] list tools\n- [ ] write skill", {
+  status: "active",
+  next_step: "Draft the tool list",
+  next_step_date: "2026-12-02",
+  tags: ["ai", "mcp"],
+});
+seed(1, "note", "Release checklist", "# Before release\n\n1. Bump version\n2. Build NSIS installer");
+seed(2, "note", "Tomatoes", "Plant in **May**, water every evening.");
+seed(null, "card", "Idea: weekly review", "Every Friday, look back at done tasks.", { tags: ["habit"] });
+
+const strip = (md: string) =>
+  md
+    .split("\n")
+    .map((l) => l.replace(/^\s*(#+|>|[-*] \[[ xX]\]|[-*]|\d+\.)\s*/, "").replace(/\*\*|__|`/g, ""))
+    .filter(Boolean)
+    .join(" · ");
+const excerpt = (md: string) => {
+  const s = strip(md);
+  return s.length > 160 ? s.slice(0, 160).trimEnd() + "…" : s;
+};
+const summary = (p: Row): PageSummary => ({
+  id: p.id,
+  space_id: p.space_id,
+  kind: p.kind,
+  title: p.title,
+  status: p.status,
+  next_step: p.next_step,
+  next_step_date: p.next_step_date,
+  tags: p.tags,
+  excerpt: excerpt(p.content),
+  updated_at: p.updated_at,
+  deleted_at: p.deleted_at,
+});
+const live = () => pages.filter((p) => !p.deleted_at);
+const byUpdated = (a: Row, b: Row) => b.updated_at.localeCompare(a.updated_at);
+const find = (id: number) => {
+  const p = live().find((p) => p.id === id);
+  if (!p) throw new Error(`Page ${id} not found`);
+  return p;
+};
+const withCounts = () =>
+  spaces.map((s) => ({ ...s, page_count: live().filter((p) => p.space_id === s.id).length }));
+const strip_accents = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+function search(query: string, limit: number): SearchHit[] {
+  const words = query.split(/\s+/).filter(Boolean).map(strip_accents);
+  const hit = (p: Row, snippet: string): SearchHit => ({
+    id: p.id,
+    kind: p.kind,
+    title: p.title,
+    space_id: p.space_id,
+    space_name: spaces.find((s) => s.id === p.space_id)?.name ?? null,
+    snippet,
+  });
+  if (!words.length) return live().sort(byUpdated).slice(0, limit).map((p) => hit(p, ""));
+  return live()
+    .filter((p) => {
+      const hay = strip_accents([p.title, p.content, p.tags.join(" ")].join(" "));
+      return words.every((w) => hay.includes(w));
+    })
+    .slice(0, limit)
+    .map((p) => {
+      const text = strip(p.content);
+      const i = strip_accents(text).indexOf(words[0]);
+      if (i < 0) return hit(p, "");
+      const start = Math.max(0, i - 40);
+      const end = i + words[0].length;
+      return hit(
+        p,
+        (start > 0 ? "…" : "") +
+          text.slice(start, i) +
+          MARK_START +
+          text.slice(i, end) +
+          MARK_END +
+          text.slice(end, end + 60),
+      );
+    });
+}
+
+export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Promise<T> {
+  await new Promise((r) => setTimeout(r, 30));
+  const id = a.id as number;
+  const result = ((): unknown => {
+    switch (cmd) {
+      case "spaces_list":
+        return withCounts();
+      case "space_create": {
+        const s = { id: nextId++, name: String(a.name).trim(), position: spaces.length, page_count: 0 };
+        if (!s.name) throw new Error("Space name is empty");
+        spaces.push(s);
+        return s;
+      }
+      case "space_rename":
+        spaces.find((s) => s.id === id)!.name = String(a.name).trim();
+        return null;
+      case "space_delete":
+        for (const p of pages.filter((p) => p.space_id === id)) {
+          p.deleted_at ??= now();
+          p.space_id = null;
+        }
+        spaces.splice(spaces.findIndex((s) => s.id === id), 1);
+        return null;
+      case "pages_list": {
+        const scope = a.scope as Scope;
+        return live()
+          .filter((p) =>
+            scope === "all" ? true : scope === "inbox" ? p.space_id === null : p.space_id === scope.space,
+          )
+          .sort(byUpdated)
+          .map(summary);
+      }
+      case "page_get":
+        return { ...find(id) };
+      case "page_create": {
+        const kind = a.kind as Page["kind"];
+        seed((a.spaceId as number | null) ?? null, kind, String(a.title ?? ""), "");
+        return { ...pages[pages.length - 1] };
+      }
+      case "page_update": {
+        const p = find(id);
+        const patch = a.patch as PagePatch;
+        for (const [k, v] of Object.entries(patch)) {
+          (p as Record<string, unknown>)[k] = v === "" && k !== "title" && k !== "content" ? null : v;
+        }
+        p.updated_at = now();
+        return { ...p };
+      }
+      case "page_move":
+        find(id).space_id = (a.spaceId as number | null) ?? null;
+        return null;
+      case "page_trash":
+        find(id).deleted_at = now();
+        return null;
+      case "page_restore": {
+        const p = pages.find((p) => p.id === id)!;
+        p.deleted_at = null;
+        return null;
+      }
+      case "trash_list":
+        return pages.filter((p) => p.deleted_at).map(summary);
+      case "trash_purge": {
+        const keep = pages.filter((p) => !p.deleted_at || (a.id != null && p.id !== a.id));
+        pages.splice(0, pages.length, ...keep);
+        return null;
+      }
+      case "search":
+        return search(String(a.query), Number(a.limit ?? 20));
+      default:
+        throw new Error(`mock: unknown command ${cmd}`);
+    }
+  })();
+  return result as T;
+}

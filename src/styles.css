@@ -16,6 +16,8 @@
   --color-warn-bg: #fef3c7;
   --color-danger: #b91c1c;
   --color-danger-bg: #fee2e2;
+  --color-info: #1d4ed8;
+  --color-info-bg: #dbeafe;
 
   --font-sans: "Inter Variable", system-ui, "Segoe UI", sans-serif;
   --font-head: "Outfit", "Inter Variable", system-ui, sans-serif;
@@ -44,9 +46,12 @@ body {
   -webkit-user-select: none;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-ink);
-  outline-offset: 2px;
+/* In the base layer so utilities (e.g. focus-visible:outline-none) can override it. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
 }
 
 kbd {
@@ -59,6 +64,111 @@ kbd {
   background: #fff;
   box-shadow: 0 1px 0 var(--color-line);
   white-space: nowrap;
+}
+
+/* Editor content (TipTap). Kept close to the body text: no "document" look. */
+.prose-vity {
+  font-size: 15px;
+  line-height: 1.65;
+  outline: none;
+  min-height: 240px;
+}
+.prose-vity > * + * {
+  margin-top: 0.6em;
+}
+.prose-vity h1,
+.prose-vity h2,
+.prose-vity h3 {
+  font-family: var(--font-head);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  margin-top: 1.3em;
+}
+.prose-vity h1 { font-size: 22px; }
+.prose-vity h2 { font-size: 18px; }
+.prose-vity h3 { font-size: 16px; }
+.prose-vity ul,
+.prose-vity ol {
+  padding-left: 1.4em;
+}
+.prose-vity ul { list-style: disc; }
+.prose-vity ol { list-style: decimal; }
+.prose-vity li > p { margin: 0; }
+.prose-vity ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0.1em;
+}
+.prose-vity ul[data-type="taskList"] li {
+  display: flex;
+  gap: 0.5em;
+  align-items: flex-start;
+}
+.prose-vity ul[data-type="taskList"] li > label {
+  margin-top: 0.3em;
+}
+.prose-vity ul[data-type="taskList"] input[type="checkbox"] {
+  accent-color: var(--color-ink);
+  width: 14px;
+  height: 14px;
+}
+.prose-vity ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--color-faint);
+  text-decoration: line-through;
+}
+.prose-vity blockquote {
+  border-left: 2px solid var(--color-line);
+  padding-left: 0.9em;
+  color: var(--color-muted);
+}
+.prose-vity code {
+  font-size: 0.88em;
+  background: var(--color-soft);
+  border-radius: 5px;
+  padding: 0.1em 0.35em;
+}
+.prose-vity pre {
+  background: var(--color-soft);
+  border-radius: 10px;
+  padding: 0.8em 1em;
+  font-size: 13px;
+  overflow-x: auto;
+}
+.prose-vity pre code {
+  background: none;
+  padding: 0;
+}
+.prose-vity a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose-vity hr {
+  border: none;
+  border-top: 1px solid var(--color-line);
+  margin: 1.4em 0;
+}
+.prose-vity p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--color-faint);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Search matches inside snippets. */
+mark {
+  background: #fef08a;
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+@keyframes vity-pop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.animate-pop {
+  animation: vity-pop 140ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

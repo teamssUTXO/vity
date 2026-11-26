@@ -41,7 +41,20 @@ type I18n = {
   shortcut: (accelerator: string) => string;
   /** BCP 47 tag for Intl formatters. */
   intl: string;
+  /** "3 min ago" / "il y a 3 min" from an ISO timestamp. */
+  ago: (iso: string) => string;
+  /** "1 page" / "4 pages". */
+  pageCount: (n: number) => string;
 };
+
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 365 * 86400],
+  ["month", 30 * 86400],
+  ["week", 7 * 86400],
+  ["day", 86400],
+  ["hour", 3600],
+  ["minute", 60],
+];
 
 const I18nContext = createContext<I18n | null>(null);
 
@@ -86,6 +99,15 @@ export function I18nProvider({ children }: { children: ReactNode }) {
           })
           .join(" + "),
       intl: locale === "fr" ? "fr-FR" : "en-US",
+      ago: (iso) => {
+        const secs = (Date.parse(iso) - Date.now()) / 1000;
+        const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
+        for (const [unit, size] of UNITS) {
+          if (Math.abs(secs) >= size) return rtf.format(Math.round(secs / size), unit);
+        }
+        return t("common.justNow");
+      },
+      pageCount: (n) => (n === 1 ? t("common.pagesOne") : t("common.pagesOther", { count: n })),
     };
   }, [locale, setLocale]);
 

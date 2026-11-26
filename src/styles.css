@@ -259,6 +259,17 @@ mark {
   outline-offset: 1px;
 }
 
+/* Today cover: a dotted field with a soft glow that fades into the page. */
+.vity-hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 45% 60% at 78% 42%, rgba(10, 10, 10, 0.045), transparent 70%),
+    radial-gradient(var(--color-line-strong) 1px, transparent 1px) 0 0 / 18px 18px;
+  mask-image: radial-gradient(ellipse 85% 90% at 60% 35%, #000 35%, transparent 80%);
+}
+
 /* Welcome page cover. */
 .vity-dots {
   background-image: radial-gradient(var(--color-line) 1px, transparent 1px);

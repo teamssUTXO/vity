@@ -1,13 +1,16 @@
 //! Day tasks: a title on a calendar day (`YYYY-MM-DD`, local), no time.
 //! Plain functions over a SQLite connection, shared with the future `--mcp` mode.
 //!
+//! Every task has its own page (a note) for details: created with the task, titles kept
+//! in sync both ways. Trashing that page hides the task; deleting the task trashes the page.
+//!
 //! The local "today" always comes from the caller: the frontend knows the user's
 //! timezone, and keeping it a parameter makes carry-over testable.
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
-use crate::notes::{NOW, Result, valid_date};
+use crate::notes::{self, NOW, Result, valid_date};
 
 pub const CARRY_OVER_KEY: &str = "carry_over_tasks";
 const MAX_TITLE: usize = 500;
@@ -39,7 +42,10 @@ pub struct TaskPatch {
     pub done: Option<bool>,
 }
 
-const COLS: &str = "id, title, date, done, done_at, page_id, carried_from, position, source, created_at";
+const COLS: &str = "t.id, t.title, t.date, t.done, t.done_at, t.page_id, t.carried_from, t.position, t.source, t.created_at";
+/// Tasks whose page is in the trash are hidden until it is restored.
+const VISIBLE: &str = "FROM tasks t LEFT JOIN pages p ON p.id = t.page_id
+                       WHERE (t.page_id IS NULL OR p.deleted_at IS NULL)";
 
 fn from_row(r: &Row) -> rusqlite::Result<Task> {
     Ok(Task {
@@ -76,7 +82,7 @@ fn next_position(conn: &Connection, date: &str) -> Result<i64> {
 }
 
 pub fn get_task(conn: &Connection, id: i64) -> Result<Task> {
-    conn.query_row(&format!("SELECT {COLS} FROM tasks WHERE id = ?1"), params![id], from_row)
+    conn.query_row(&format!("SELECT {COLS} FROM tasks t WHERE t.id = ?1"), params![id], from_row)
         .optional()
         .map_err(err)?
         .ok_or_else(|| format!("Task {id} not found"))
@@ -88,8 +94,8 @@ pub fn list_range(conn: &Connection, from: &str, to: &str) -> Result<Vec<Task>> 
     check_date(to)?;
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT {COLS} FROM tasks WHERE date BETWEEN ?1 AND ?2
-             ORDER BY date, done, position, id"
+            "SELECT {COLS} {VISIBLE} AND t.date BETWEEN ?1 AND ?2
+             ORDER BY t.date, t.done, t.position, t.id"
         ))
         .map_err(err)?;
     stmt.query_map(params![from, to], from_row)
@@ -98,22 +104,60 @@ pub fn list_range(conn: &Connection, from: &str, to: &str) -> Result<Vec<Task>> 
         .map_err(err)
 }
 
+/// Creates the task and its page. An existing page can be given instead (MCP capture).
 pub fn create_task(conn: &Connection, title: &str, date: &str, page_id: Option<i64>, source: &str) -> Result<Task> {
     check_date(date)?;
     let title = clean_title(title)?;
-    let position = next_position(conn, date)?;
-    conn.execute(
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    let page_id = match page_id {
+        Some(id) => id,
+        None => notes::create_page(&tx, None, &title, "", source)?.id,
+    };
+    let position = next_position(&tx, date)?;
+    tx.execute(
         "INSERT INTO tasks (title, date, page_id, position, source) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![title, date, page_id, position, source],
     )
     .map_err(err)?;
-    get_task(conn, conn.last_insert_rowid())
+    let id = tx.last_insert_rowid();
+    tx.commit().map_err(err)?;
+    get_task(conn, id)
+}
+
+/// The page of a task, created on the spot for tasks that predate pages.
+pub fn ensure_page(conn: &Connection, id: i64) -> Result<i64> {
+    let task = get_task(conn, id)?;
+    if let Some(pid) = task.page_id {
+        let live: bool = conn
+            .query_row("SELECT EXISTS(SELECT 1 FROM pages WHERE id = ?1 AND deleted_at IS NULL)", params![pid], |r| {
+                r.get(0)
+            })
+            .map_err(err)?;
+        if live {
+            return Ok(pid);
+        }
+    }
+    let page = notes::create_page(conn, None, &task.title, "", "task")?;
+    conn.execute("UPDATE tasks SET page_id = ?1 WHERE id = ?2", params![page.id, id]).map_err(err)?;
+    Ok(page.id)
+}
+
+/// The task a page belongs to, if any (and if the page is not in the trash).
+pub fn task_for_page(conn: &Connection, page_id: i64) -> Result<Option<Task>> {
+    conn.query_row(&format!("SELECT {COLS} {VISIBLE} AND t.page_id = ?1 LIMIT 1"), params![page_id], from_row)
+        .optional()
+        .map_err(err)
 }
 
 pub fn update_task(conn: &Connection, id: i64, patch: &TaskPatch) -> Result<Task> {
     let current = get_task(conn, id)?;
     if let Some(t) = &patch.title {
-        conn.execute("UPDATE tasks SET title = ?1 WHERE id = ?2", params![clean_title(t)?, id]).map_err(err)?;
+        let title = clean_title(t)?;
+        conn.execute("UPDATE tasks SET title = ?1 WHERE id = ?2", params![title, id]).map_err(err)?;
+        if let Some(pid) = current.page_id {
+            conn.execute(&format!("UPDATE pages SET title = ?1, updated_at = {NOW} WHERE id = ?2"), params![title, pid])
+                .map_err(err)?;
+        }
     }
     if let Some(d) = &patch.date {
         check_date(d)?;
@@ -137,8 +181,16 @@ pub fn update_task(conn: &Connection, id: i64, patch: &TaskPatch) -> Result<Task
     get_task(conn, id)
 }
 
+/// Deletes the task and moves its page to the trash, where it can still be restored as a note.
 pub fn delete_task(conn: &Connection, id: i64) -> Result<()> {
-    conn.execute("DELETE FROM tasks WHERE id = ?1", params![id]).map(|_| ()).map_err(err)
+    let task = get_task(conn, id)?;
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    tx.execute("DELETE FROM tasks WHERE id = ?1", params![id]).map_err(err)?;
+    if let Some(pid) = task.page_id {
+        tx.execute(&format!("UPDATE pages SET deleted_at = {NOW} WHERE id = ?1 AND deleted_at IS NULL"), params![pid])
+            .map_err(err)?;
+    }
+    tx.commit().map_err(err)
 }
 
 /// Sets the list order of one day from the given ids (first = top).
@@ -274,6 +326,50 @@ mod tests {
         crate::db::set_setting(&c, CARRY_OVER_KEY, "0").unwrap();
         assert_eq!(carry_over(&c, "2026-11-26").unwrap(), 0);
         assert_eq!(titles(&c, "2026-11-20"), vec!["old"]);
+    }
+
+    #[test]
+    fn each_task_has_a_linked_page() {
+        let c = db();
+        let t = create_task(&c, "Call the bank", "2026-11-26", None, "user").unwrap();
+        let pid = t.page_id.expect("page created with the task");
+        assert_eq!(notes::get_page(&c, pid).unwrap().title, "Call the bank");
+        assert_eq!(task_for_page(&c, pid).unwrap().unwrap().id, t.id);
+        assert_eq!(ensure_page(&c, t.id).unwrap(), pid);
+
+        // Titles stay in sync both ways.
+        update_task(&c, t.id, &TaskPatch { title: Some("Call the bank at 9".into()), ..Default::default() })
+            .unwrap();
+        assert_eq!(notes::get_page(&c, pid).unwrap().title, "Call the bank at 9");
+        notes::update_page(&c, pid, &notes::PagePatch { title: Some("Bank: loan".into()), ..Default::default() })
+            .unwrap();
+        assert_eq!(get_task(&c, t.id).unwrap().title, "Bank: loan");
+
+        // Trashing the page hides the task; restoring brings it back.
+        notes::trash_page(&c, pid).unwrap();
+        assert!(titles(&c, "2026-11-26").is_empty());
+        assert!(task_for_page(&c, pid).unwrap().is_none());
+        notes::restore_page(&c, pid).unwrap();
+        assert_eq!(titles(&c, "2026-11-26"), vec!["Bank: loan"]);
+
+        // Deleting the task trashes its page; purging the trash leaves nothing behind.
+        delete_task(&c, t.id).unwrap();
+        assert!(notes::get_page(&c, pid).is_err());
+        assert_eq!(notes::list_trash(&c).unwrap().len(), 1);
+        let u = create_task(&c, "Other", "2026-11-26", None, "user").unwrap();
+        notes::trash_page(&c, u.page_id.unwrap()).unwrap();
+        notes::purge(&c, None).unwrap();
+        assert!(get_task(&c, u.id).is_err(), "purging the page removes its task");
+    }
+
+    #[test]
+    fn old_tasks_get_a_page_on_demand() {
+        let c = db();
+        c.execute("INSERT INTO tasks (title, date) VALUES ('legacy', '2026-11-26')", []).unwrap();
+        let id = c.last_insert_rowid();
+        let pid = ensure_page(&c, id).unwrap();
+        assert_eq!(notes::get_page(&c, pid).unwrap().title, "legacy");
+        assert_eq!(get_task(&c, id).unwrap().page_id, Some(pid));
     }
 
     #[test]

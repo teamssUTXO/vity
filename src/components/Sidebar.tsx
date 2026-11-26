@@ -26,17 +26,21 @@ function NavButton({
   active,
   onClick,
   trailing,
+  nav,
 }: {
   icon: ReactNode;
   label: string;
   active: boolean;
   onClick: () => void;
   trailing?: ReactNode;
+  /** Stable hook for end-to-end tests. */
+  nav?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      data-nav={nav}
       aria-current={active ? "page" : undefined}
       className={`group flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-colors ${
         active ? "bg-soft-2 text-ink" : "text-muted hover:bg-soft hover:text-ink"
@@ -196,8 +200,9 @@ export function Sidebar({
       </button>
 
       <nav className="flex flex-col gap-0.5">
-        <NavButton icon={<Sun />} label={t("nav.today")} active={is("today")} onClick={() => go({ view: "today" })} />
+        <NavButton nav="today" icon={<Sun />} label={t("nav.today")} active={is("today")} onClick={() => go({ view: "today" })} />
         <NavButton
+          nav="calendar"
           icon={<CalendarDays />}
           label={t("nav.calendar")}
           active={is("calendar")}

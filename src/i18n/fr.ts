@@ -167,6 +167,9 @@ export const fr: Messages = {
 
   "tasks.title": "Tâches",
   "tasks.add": "Ajouter une tâche",
+  "tasks.addPlaceholder": "Qu'est-ce qu'il y a à faire ?",
+  "tasks.openNote": "Ouvrir la note de la tâche",
+  "tasks.linked": "Tâche",
   "tasks.empty": "Rien de prévu.",
   "tasks.carried": "Du {day}",
   "tasks.carriedHint": "Pas faite le {day}, reportée",

@@ -1,7 +1,18 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Bell, CalendarDays, Check, FileText, Plug, Search, StickyNote, X } from "lucide-react";
+import {
+  Bell,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  FileText,
+  Plug,
+  Search,
+  StickyNote,
+  X,
+} from "lucide-react";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
+import { MODULES_OPEN, useStoredFlag } from "../lib/prefs";
 import { IconButton } from "./ui";
 
 type Feature = { id: string; icon: ReactNode; ready: boolean };
@@ -29,20 +40,29 @@ function Key({ children }: { children: ReactNode }) {
 function Preview() {
   const { t } = useI18n();
   return (
-    <div aria-hidden className="relative h-[224px] w-[230px] shrink-0 select-none">
+    <div
+      aria-hidden
+      className="relative h-[224px] w-[230px] shrink-0 select-none"
+    >
       <div
         className="vity-float absolute top-1 left-0 w-[200px] rotate-[-5deg] rounded-xl border border-line bg-white p-3 shadow-[0_10px_30px_rgba(0,0,0,0.08)]"
         style={delay(0)}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-[13px] font-semibold">{t("home.demoPage")}</span>
+          <span className="truncate text-[13px] font-semibold">
+            {t("home.demoPage")}
+          </span>
           <span className="rounded-full bg-info-bg px-2 py-px text-[10px] font-medium text-info">
             {t("pageStatus.idea")}
           </span>
         </div>
-        <div className="mt-1.5 truncate text-[11px] text-muted">→ {t("home.demoStep")}</div>
+        <div className="mt-1.5 truncate text-[11px] text-muted">
+          → {t("home.demoStep")}
+        </div>
         <div className="mt-2 flex gap-1">
-          <span className="rounded bg-soft px-1.5 text-[10px] text-muted">#side-project</span>
+          <span className="rounded bg-soft px-1.5 text-[10px] text-muted">
+            #side-project
+          </span>
         </div>
       </div>
 
@@ -50,7 +70,9 @@ function Preview() {
         className="vity-float absolute top-[100px] left-8 w-[190px] rotate-[4deg] rounded-xl border border-line bg-white p-3 shadow-[0_10px_30px_rgba(0,0,0,0.08)]"
         style={delay(1200)}
       >
-        <div className="text-[10px] font-medium text-faint uppercase">{t("home.demoToday")}</div>
+        <div className="text-[10px] font-medium text-faint uppercase">
+          {t("home.demoToday")}
+        </div>
         <div className="mt-1.5 flex items-center gap-2 text-[12px] text-faint line-through">
           <span className="grid size-3.5 place-items-center rounded-[4px] bg-ink text-white">
             <Check className="size-2.5" strokeWidth={3} />
@@ -68,26 +90,44 @@ function Preview() {
         style={delay(2400)}
       >
         <Bell className="size-3.5 shrink-0" />
-        <span className="truncate text-[12px] font-medium">{t("home.demoAlert")}</span>
+        <span className="truncate text-[12px] font-medium">
+          {t("home.demoAlert")}
+        </span>
       </div>
     </div>
   );
 }
 
 /** Top of Today: the date, what vity is about, and a glimpse of it. The user can hide it. */
-export function HomeCover({ date, onHide }: { date: string; onHide: () => void }) {
+export function HomeCover({
+  date,
+  onHide,
+}: {
+  date: string;
+  onHide: () => void;
+}) {
   const { t, rich } = useI18n();
   return (
-    <section className="vity-rise vity-dots relative flex items-center justify-between gap-8 overflow-hidden rounded-3xl border border-line bg-side px-10 py-10">
-      <IconButton label={t("home.hideCover")} onClick={onHide} className="absolute top-3 right-3">
+    <section className="vity-rise relative isolate -mx-10 -mt-10 flex items-center justify-between gap-8 px-10 pt-14 pb-6">
+      {/* Background effect: a dotted field that fades into the page, no box around it. */}
+      <div aria-hidden className="vity-hero-bg" />
+      <IconButton
+        label={t("home.hideCover")}
+        onClick={onHide}
+        className="absolute top-4 right-4"
+      >
         <X />
       </IconButton>
       <div className="flex min-w-0 flex-col">
-        <span className="text-[13px] text-muted first-letter:uppercase">{date}</span>
-        <h1 className="mt-3 font-head text-[38px] leading-[1.08] font-semibold tracking-[-0.03em] whitespace-pre-line">
+        <span className="text-[13px] text-muted first-letter:uppercase">
+          {date}
+        </span>
+        <h1 className="mt-3 font-head text-[44px] leading-[1.04] font-semibold tracking-[-0.03em] whitespace-pre-line">
           {t("home.headline")}
         </h1>
-        <p className="mt-3 max-w-[360px] text-[15px] text-muted">{t("home.tagline")}</p>
+        <p className="mt-3 max-w-[360px] text-[15px] text-muted">
+          {t("home.tagline")}
+        </p>
         <div className="mt-6 flex flex-wrap items-center gap-2 text-[13px] text-muted">
           {rich("home.keys", {
             keys: (
@@ -108,33 +148,52 @@ export function HomeCover({ date, onHide }: { date: string; onHide: () => void }
 /** Each module of vity, marked ready or coming in a later step. */
 export function ModuleTiles() {
   const { t } = useI18n();
+  const [open, setOpen] = useStoredFlag(MODULES_OPEN);
   return (
     <section className="flex flex-col gap-2.5">
-      <h2 className="text-[13px] font-medium text-muted">{t("home.inside")}</h2>
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {features.map((f, i) => (
-          <li
-            key={f.id}
-            className="vity-rise flex flex-col gap-1.5 rounded-2xl border border-line px-4 py-3.5"
-            style={delay(120 + i * 60)}
-          >
-            <span className="flex items-center justify-between">
-              <span className="grid size-7 place-items-center rounded-lg bg-soft text-ink [&>svg]:size-[15px]">
-                {f.icon}
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="vity-modules"
+        onClick={() => setOpen(!open)}
+        className="flex w-fit items-center gap-1.5 text-[13px] font-medium text-muted hover:text-ink"
+      >
+        <ChevronRight
+          aria-hidden
+          className={`size-3.5 transition-transform ${open ? "rotate-90" : ""}`}
+        />
+        {t("home.inside")}
+      </button>
+      {open && (
+        <ul id="vity-modules" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {features.map((f, i) => (
+            <li
+              key={f.id}
+              className="vity-rise flex flex-col gap-1.5 rounded-2xl border border-line px-4 py-3.5"
+              style={delay(120 + i * 60)}
+            >
+              <span className="flex items-center justify-between">
+                <span className="grid size-7 place-items-center rounded-lg bg-soft text-ink [&>svg]:size-[15px]">
+                  {f.icon}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-px text-[11px] font-medium ${
+                    f.ready ? "bg-ok-bg text-ok" : "bg-soft text-muted"
+                  }`}
+                >
+                  {f.ready ? t("home.ready") : t("home.soon")}
+                </span>
               </span>
-              <span
-                className={`rounded-full px-2 py-px text-[11px] font-medium ${
-                  f.ready ? "bg-ok-bg text-ok" : "bg-soft text-muted"
-                }`}
-              >
-                {f.ready ? t("home.ready") : t("home.soon")}
+              <span className="font-medium">
+                {t(`home.f.${f.id}` as MessageKey)}
               </span>
-            </span>
-            <span className="font-medium">{t(`home.f.${f.id}` as MessageKey)}</span>
-            <span className="text-[13px] leading-snug text-muted">{t(`home.f.${f.id}.desc` as MessageKey)}</span>
-          </li>
-        ))}
-      </ul>
+              <span className="text-[13px] leading-snug text-muted">
+                {t(`home.f.${f.id}.desc` as MessageKey)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

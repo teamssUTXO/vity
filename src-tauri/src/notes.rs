@@ -334,6 +334,13 @@ pub fn update_page(conn: &Connection, id: i64, patch: &PagePatch) -> Result<Page
         if n == 0 {
             return Err(format!("Page {id} not found"));
         }
+        if let Some(title) = patch.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+            conn.execute(
+                &format!("UPDATE tasks SET title = ?1, updated_at = {NOW} WHERE page_id = ?2"),
+                params![title, id],
+            )
+            .map_err(err)?;
+        }
     }
     get_page(conn, id)
 }
@@ -366,6 +373,12 @@ pub fn restore_page(conn: &Connection, id: i64) -> Result<()> {
 
 /// Permanently deletes one trashed page, or the whole trash when `id` is None.
 pub fn purge(conn: &Connection, id: Option<i64>) -> Result<()> {
+    conn.execute(
+        "DELETE FROM tasks WHERE page_id IN
+            (SELECT id FROM pages WHERE deleted_at IS NOT NULL AND (?1 IS NULL OR id = ?1))",
+        params![id],
+    )
+    .map_err(err)?;
     match id {
         Some(id) => conn.execute(
             "DELETE FROM pages WHERE id = ?1 AND deleted_at IS NOT NULL",

@@ -32,6 +32,19 @@ pnpm tauri build
 
 Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusqlite, WAL).
 
+## Testing
+
+- `cargo test` in `src-tauri`: database and task logic.
+- `pnpm e2e`: drives the real desktop app. Start it with remote debugging first, then run the checks (they only touch tasks named `e2e …` and clean up after themselves):
+
+  ```powershell
+  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222"; pnpm tauri dev
+  ```
+
+  ```powershell
+  pnpm e2e
+  ```
+
 ## Roadmap
 
 1. Shell: window, global hotkey, tray, autostart, SQLite

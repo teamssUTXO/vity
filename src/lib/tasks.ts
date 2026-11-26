@@ -21,6 +21,9 @@ export const tasks = {
   range: (from: string, to: string) => call<Task[]>("tasks_range", { from, to }),
   day: (date: string) => call<Task[]>("tasks_range", { from: date, to: date }),
   create: (title: string, date: string) => call<Task>("task_create", { title, date }),
+  /** Id of the task's note, created on the spot for older tasks. */
+  open: (id: number) => call<number>("task_open", { id }),
+  forPage: (pageId: number) => call<Task | null>("task_for_page", { pageId }),
   update: (id: number, patch: TaskPatch) => call<Task>("task_update", { id, patch }),
   remove: (id: number) => call<void>("task_delete", { id }),
   reorder: (date: string, ids: number[]) => call<void>("tasks_reorder", { date, ids }),

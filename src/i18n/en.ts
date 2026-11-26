@@ -177,6 +177,9 @@ export const en = {
   // Tasks and calendar
   "tasks.title": "Tasks",
   "tasks.add": "Add a task",
+  "tasks.addPlaceholder": "What needs doing?",
+  "tasks.openNote": "Open the task's note",
+  "tasks.linked": "Task",
   "tasks.empty": "Nothing planned.",
   "tasks.carried": "From {day}",
   "tasks.carriedHint": "Not done on {day}, carried over",

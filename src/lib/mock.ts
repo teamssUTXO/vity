@@ -56,13 +56,15 @@ const taskRows: Task[] = [];
 let carryOver = true;
 function addTask(title: string, date: string, extra: Partial<Task> = {}) {
   const position = taskRows.filter((t) => t.date === date).length;
+  seed(null, title, "");
+  const page_id = pages[pages.length - 1].id;
   const t: Task = {
     id: nextId++,
     title,
     date,
     done: false,
     done_at: null,
-    page_id: null,
+    page_id,
     carried_from: null,
     position,
     source: "user",
@@ -198,6 +200,7 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
           (p as Record<string, unknown>)[k] = v === "" && k !== "title" && k !== "content" ? null : v;
         }
         p.updated_at = now();
+        if (patch.title?.trim()) for (const t of taskRows.filter((t) => t.page_id === p.id)) t.title = patch.title.trim();
         return { ...p };
       }
       case "page_move":
@@ -223,6 +226,7 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       case "tasks_range":
         return taskRows
           .filter((t) => t.date >= String(a.from) && t.date <= String(a.to))
+          .filter((t) => !pages.find((p) => p.id === t.page_id)?.deleted_at)
           .sort(taskOrder)
           .map((t) => ({ ...t }));
       case "task_create": {
@@ -233,7 +237,11 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       case "task_update": {
         const t = findTask(id);
         const patch = a.patch as TaskPatch;
-        if (patch.title !== undefined) t.title = patch.title.trim();
+        if (patch.title !== undefined) {
+          t.title = patch.title.trim();
+          const p = pages.find((p) => p.id === t.page_id);
+          if (p) p.title = t.title;
+        }
         if (patch.date !== undefined && patch.date !== t.date) {
           t.position = taskRows.filter((x) => x.date === patch.date).length;
           t.date = patch.date;
@@ -245,9 +253,23 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
         }
         return { ...t };
       }
-      case "task_delete":
-        taskRows.splice(taskRows.indexOf(findTask(id)), 1);
+      case "task_delete": {
+        const t = findTask(id);
+        taskRows.splice(taskRows.indexOf(t), 1);
+        const p = pages.find((p) => p.id === t.page_id);
+        if (p) p.deleted_at ??= now();
         return null;
+      }
+      case "task_open": {
+        const t = findTask(id);
+        if (!live().some((p) => p.id === t.page_id)) {
+          seed(null, t.title, "");
+          t.page_id = pages[pages.length - 1].id;
+        }
+        return t.page_id;
+      }
+      case "task_for_page":
+        return taskRows.find((t) => t.page_id === a.pageId && !pages.find((p) => p.id === t.page_id)?.deleted_at) ?? null;
       case "tasks_reorder":
         (a.ids as number[]).forEach((tid, i) => (findTask(tid).position = i));
         return null;

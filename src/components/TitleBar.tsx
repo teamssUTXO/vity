@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PanelLeft } from "lucide-react";
 import { useI18n } from "../i18n";
@@ -55,6 +56,7 @@ export function TitleBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolea
         >
           <PanelLeft aria-hidden className="size-[15px]" strokeWidth={1.8} />
         </button>
+        <Clock />
       </div>
       <div className="flex h-full">
         <ControlButton label={t("titlebar.minimize")} onClick={() => win().minimize()}>
@@ -68,6 +70,33 @@ export function TitleBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolea
         </ControlButton>
       </div>
     </header>
+  );
+}
+
+/** Current time from the system clock, ticking on each second. */
+function Clock() {
+  const { intl } = useI18n();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let timer: number;
+    const tick = () => {
+      const d = new Date();
+      setNow(d);
+      // Wake right after the next second starts, so the display never lags.
+      timer = window.setTimeout(tick, 1000 - d.getMilliseconds() + 5);
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, []);
+  const time = new Intl.DateTimeFormat(intl, { hour: "numeric", minute: "2-digit", second: "2-digit" }).format(now);
+  return (
+    <time
+      data-tauri-drag-region
+      dateTime={now.toISOString()}
+      className="ml-1 text-xs text-muted tabular-nums"
+    >
+      {time}
+    </time>
   );
 }
 

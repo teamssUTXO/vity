@@ -170,6 +170,8 @@ pub fn run() {
             quit_app,
             tasks_cmd::tasks_range,
             tasks_cmd::task_create,
+            tasks_cmd::task_open,
+            tasks_cmd::task_for_page,
             tasks_cmd::task_update,
             tasks_cmd::task_delete,
             tasks_cmd::tasks_reorder,

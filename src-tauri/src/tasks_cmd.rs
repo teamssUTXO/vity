@@ -18,6 +18,17 @@ pub fn task_create(db: State<Db>, title: String, date: String) -> Result<Task> {
     with(&db, |c| tasks::create_task(c, &title, &date, None, "user"))
 }
 
+/// Returns the id of the task's page, creating it if needed.
+#[tauri::command]
+pub fn task_open(db: State<Db>, id: i64) -> Result<i64> {
+    with(&db, |c| tasks::ensure_page(c, id))
+}
+
+#[tauri::command]
+pub fn task_for_page(db: State<Db>, page_id: i64) -> Result<Option<Task>> {
+    with(&db, |c| tasks::task_for_page(c, page_id))
+}
+
 #[tauri::command]
 pub fn task_update(db: State<Db>, id: i64, patch: TaskPatch) -> Result<Task> {
     with(&db, |c| tasks::update_task(c, id, &patch))

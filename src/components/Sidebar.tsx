@@ -1,6 +1,8 @@
-export type View = "today" | "calendar" | "alerts";
+export type View = "today" | "calendar" | "alerts" | "mcp";
 
-const items: { id: View; label: string; icon: React.ReactNode }[] = [
+type Item = { id: View; label: string; icon: React.ReactNode };
+
+const items: Item[] = [
   {
     id: "today",
     label: "Aujourd'hui",
@@ -32,23 +34,38 @@ const items: { id: View; label: string; icon: React.ReactNode }[] = [
   },
 ];
 
+const mcpItem: Item = {
+  id: "mcp",
+  label: "MCP",
+  icon: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M9 7V3M15 7V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4" />
+    </svg>
+  ),
+};
+
+function NavButton({ it, active, onClick }: { it: Item; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      className={`flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-colors ${
+        active ? "bg-soft-2 text-ink" : "text-muted hover:bg-soft hover:text-ink"
+      }`}
+    >
+      <span className="size-[15px] shrink-0 [&>svg]:size-full">{it.icon}</span>
+      {it.label}
+    </button>
+  );
+}
+
 export function Sidebar({ view, onChange }: { view: View; onChange: (v: View) => void }) {
   return (
     <aside className="chrome flex w-[220px] shrink-0 flex-col gap-0.5 border-r border-line bg-side px-2.5 py-3">
       <nav className="flex flex-col gap-0.5">
         {items.map((it) => (
-          <button
-            key={it.id}
-            type="button"
-            onClick={() => onChange(it.id)}
-            aria-current={view === it.id ? "page" : undefined}
-            className={`flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-colors ${
-              view === it.id ? "bg-soft-2 text-ink" : "text-muted hover:bg-soft hover:text-ink"
-            }`}
-          >
-            <span className="size-[15px] shrink-0 [&>svg]:size-full">{it.icon}</span>
-            {it.label}
-          </button>
+          <NavButton key={it.id} it={it} active={view === it.id} onClick={() => onChange(it.id)} />
         ))}
       </nav>
 
@@ -56,6 +73,10 @@ export function Sidebar({ view, onChange }: { view: View; onChange: (v: View) =>
       <p className="px-2.5 text-[13px] leading-snug text-faint">
         Tes espaces projets apparaîtront ici.
       </p>
+
+      <div className="mt-auto border-t border-line pt-2">
+        <NavButton it={mcpItem} active={view === "mcp"} onClick={() => onChange("mcp")} />
+      </div>
     </aside>
   );
 }

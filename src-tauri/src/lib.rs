@@ -99,5 +99,5 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![get_app_status, hide_main_window, quit_app])
         .run(tauri::generate_context!())
-        .expect("error while running prod-vity");
+        .expect("error while running vity");
 }

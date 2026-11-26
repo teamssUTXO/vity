@@ -39,7 +39,7 @@ export function TitleBar() {
       <div data-tauri-drag-region className="flex items-center gap-2 text-xs text-muted">
         <Logo />
         <span data-tauri-drag-region className="font-head text-[13px] font-semibold text-ink">
-          prod-vity
+          vity
         </span>
       </div>
       <div className="flex h-full">

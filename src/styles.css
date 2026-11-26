@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* prod-vity design tokens: light only, monochrome, color reserved for state. */
+/* vity design tokens: light only, monochrome, color reserved for state. */
 @theme {
   --color-ink: #0a0a0a;
   --color-ink-hover: #262626;

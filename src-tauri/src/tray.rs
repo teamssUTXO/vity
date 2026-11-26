@@ -9,12 +9,12 @@ use tauri::{
 use crate::window;
 
 pub fn create(app: &App, shortcut_label: &str) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Ouvrir prod-vity", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Ouvrir vity", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("main")
-        .tooltip(format!("prod-vity ({shortcut_label})"))
+        .tooltip(format!("vity ({shortcut_label})"))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

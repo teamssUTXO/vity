@@ -56,7 +56,7 @@ function Today({ status }: { status: AppStatus | null }) {
             <StatusRow label="Raccourci" state={status.hotkey.registered ? "ok" : "warn"}>
               {status.hotkey.registered ? (
                 <>
-                  <kbd>{status.hotkey_label}</kbd> ouvre et cache prod-vity
+                  <kbd>{status.hotkey_label}</kbd> ouvre et cache vity
                 </>
               ) : (
                 status.hotkey.error
@@ -67,7 +67,7 @@ function Today({ status }: { status: AppStatus | null }) {
               state={status.autostart_enabled ? "ok" : "neutral"}
             >
               {status.autostart_enabled
-                ? "prod-vity se lance à l'ouverture de session"
+                ? "vity se lance à l'ouverture de session"
                 : status.dev
                   ? "S'active dans la version installée"
                   : "Désactivé"}
@@ -82,7 +82,7 @@ function Today({ status }: { status: AppStatus | null }) {
       </section>
 
       <p className="text-[13px] text-faint">
-        <kbd>Échap</kbd> cache la fenêtre. prod-vity reste dans la zone de notification.
+        <kbd>Échap</kbd> cache la fenêtre. vity reste dans la zone de notification.
       </p>
     </div>
   );

@@ -1,27 +1,27 @@
-# prod-vity
+# vity
 
-Petite app Windows pour noter ses idées, planifier ses tâches au jour, recevoir des alertes plein écran et épingler des post-its. Pilotable par IA via MCP.
+Small Windows app to capture ideas, plan tasks by day, get full-screen alerts and pin sticky notes. Drivable by AI over MCP.
 
-- `Alt + Espace` ouvre et cache la fenêtre (modifiable plus tard dans les paramètres).
-- Démarre avec Windows dans la version installée, reste dans la zone de notification.
-- Données locales : `%APPDATA%\prod-vity\prod-vity.db` (en développement : `prod-vity-dev.db`).
+- `Alt + Space` shows and hides the window (configurable later in settings).
+- Starts with Windows in the installed build and lives in the notification area.
+- Local data: `%APPDATA%\vity\vity.db` (development builds use `vity-dev.db`).
 
-## Développement
+## Development
 
-Prérequis : Rust stable (MSVC), Visual Studio Build Tools 2022, Node 20+, pnpm, WebView2.
+Requirements: Rust stable (MSVC), Visual Studio Build Tools 2022, Node 20+, pnpm, WebView2.
 
 ```powershell
 pnpm install
 pnpm tauri dev
 ```
 
-Tests du cœur Rust :
+Rust core tests:
 
 ```powershell
 cd src-tauri; cargo test
 ```
 
-Installeur Windows (NSIS) :
+Windows installer (NSIS):
 
 ```powershell
 pnpm tauri build
@@ -31,11 +31,11 @@ pnpm tauri build
 
 Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusqlite, WAL).
 
-## Plan
+## Roadmap
 
-1. Socle : fenêtre, raccourci global, zone de notification, démarrage auto, base SQLite
-2. Bloc-notes : espaces, pages, fiches, recherche
-3. Calendrier : tâches au jour, report automatique (désactivable)
-4. Alertes plein écran
-5. Post-its toujours au-dessus
-6. Serveur MCP + skill
+1. Shell: window, global hotkey, tray, autostart, SQLite
+2. Notepad: spaces, pages, idea cards, search
+3. Calendar: day tasks, automatic carry-over (can be disabled)
+4. Full-screen alerts
+5. Always-on-top sticky notes
+6. MCP server + skill

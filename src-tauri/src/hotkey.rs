@@ -34,7 +34,7 @@ pub fn register(app: &AppHandle, shortcut: &str) -> HotkeyStatus {
     let status = match result {
         Ok(()) => HotkeyStatus { shortcut: shortcut.to_string(), registered: true, error: None },
         Err(e) => {
-            eprintln!("[prod-vity] raccourci {shortcut} non enregistré : {e}");
+            eprintln!("[vity] raccourci {shortcut} non enregistré : {e}");
             HotkeyStatus {
                 shortcut: shortcut.to_string(),
                 registered: false,

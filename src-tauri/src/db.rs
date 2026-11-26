@@ -7,17 +7,17 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 /// File name differs between debug and release so development never touches real data.
 const DB_FILE: &str = if cfg!(debug_assertions) {
-    "prod-vity-dev.db"
+    "vity-dev.db"
 } else {
-    "prod-vity.db"
+    "vity.db"
 };
 
 pub const DEFAULT_HOTKEY: &str = "Alt+Space";
 
-/// `%APPDATA%\prod-vity`, created on demand.
+/// `%APPDATA%\vity`, created on demand.
 pub fn data_dir() -> Result<PathBuf, String> {
     let base = dirs::data_dir().ok_or("Dossier AppData introuvable")?;
-    let dir = base.join("prod-vity");
+    let dir = base.join("vity");
     std::fs::create_dir_all(&dir).map_err(|e| format!("Création de {}: {e}", dir.display()))?;
     Ok(dir)
 }

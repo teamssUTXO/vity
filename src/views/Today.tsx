@@ -54,12 +54,7 @@ function DueRow({ page, today }: { page: PageSummary; today: string }) {
 }
 
 export function Today({ status }: { status: AppStatus | null }) {
-  const { t, rich, shortcut, intl } = useI18n();
-  const date = new Intl.DateTimeFormat(intl, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(new Date());
+  const { t, rich, shortcut } = useI18n();
   const [coverHidden, setCoverHidden] = useStoredFlag(COVER_HIDDEN);
   const today = todayIso();
   const { go } = useRoute();
@@ -75,9 +70,9 @@ export function Today({ status }: { status: AppStatus | null }) {
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-8 px-10 py-10">
       {coverHidden ? (
-        <PageHeader eyebrow={date} title={t("today.title")} />
+        <PageHeader title={t("today.title")} />
       ) : (
-        <HomeCover date={date} onHide={() => setCoverHidden(true)} />
+        <HomeCover onHide={() => setCoverHidden(true)} />
       )}
 
       {status && !status.hotkey.registered && (

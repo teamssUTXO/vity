@@ -73,7 +73,7 @@ export function TitleBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolea
   );
 }
 
-/** Current time from the system clock, ticking on each second. */
+/** Today's date and the time from the system clock, ticking on each second. */
 function Clock() {
   const { intl } = useI18n();
   const [now, setNow] = useState(() => new Date());
@@ -88,6 +88,7 @@ function Clock() {
     tick();
     return () => window.clearTimeout(timer);
   }, []);
+  const date = new Intl.DateTimeFormat(intl, { weekday: "long", day: "numeric", month: "long" }).format(now);
   const time = new Intl.DateTimeFormat(intl, { hour: "numeric", minute: "2-digit", second: "2-digit" }).format(now);
   return (
     <time
@@ -95,6 +96,8 @@ function Clock() {
       dateTime={now.toISOString()}
       className="ml-1 text-xs text-muted tabular-nums"
     >
+      <span className="inline-block first-letter:uppercase">{date}</span>
+      <span className="px-1.5 text-faint">·</span>
       {time}
     </time>
   );

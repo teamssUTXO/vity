@@ -98,14 +98,8 @@ function Preview() {
   );
 }
 
-/** Top of Today: the date, what vity is about, and a glimpse of it. The user can hide it. */
-export function HomeCover({
-  date,
-  onHide,
-}: {
-  date: string;
-  onHide: () => void;
-}) {
+/** Top of Today: what vity is about, and a glimpse of it. The user can hide it. */
+export function HomeCover({ onHide }: { onHide: () => void }) {
   const { t, rich } = useI18n();
   return (
     <section className="vity-rise relative isolate -mx-10 -mt-10 flex items-center justify-between gap-8 px-10 pt-14 pb-6">
@@ -119,10 +113,7 @@ export function HomeCover({
         <X />
       </IconButton>
       <div className="flex min-w-0 flex-col">
-        <span className="text-[13px] text-muted first-letter:uppercase">
-          {date}
-        </span>
-        <h1 className="mt-3 font-head text-[44px] leading-[1.04] font-semibold tracking-[-0.03em] whitespace-pre-line">
+        <h1 className="font-head text-[44px] leading-[1.04] font-semibold tracking-[-0.03em] whitespace-pre-line">
           {t("home.headline")}
         </h1>
         <p className="mt-3 max-w-[360px] text-[15px] text-muted">

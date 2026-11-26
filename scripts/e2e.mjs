@@ -60,6 +60,8 @@ async function shot(name) {
   const r = await send("Page.captureScreenshot", { format: "png" });
   writeFileSync(join(shotsDir, `${name}.png`), Buffer.from(r.result.data, "base64"));
 }
+const center = (sel) =>
+  evaluate(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
 async function click(selector, text) {
   const ok = await evaluate(`(() => {
     const els = [...document.querySelectorAll(${JSON.stringify(selector)})];
@@ -114,10 +116,37 @@ try {
   // ---- UI: Today, then the calendar
   await click('[data-nav="today"]');
   await shot("today");
+  check(
+    "title bar shows the date and time",
+    /\d{1,2}:\d{2}:\d{2}/.test((await evaluate(`document.querySelector("header time")?.textContent`)) ?? ""),
+  );
   await click('[data-nav="calendar"]');
+  await click('[data-view="month"]');
   const hasGrid = await evaluate(`document.querySelectorAll("[data-day]").length`);
   check("calendar shows 42 days", hasGrid === 42, String(hasGrid));
   await shot("calendar");
+
+  // ---- Calendar views: Ctrl + real mouse wheel zooms out to the year, then back in
+  const viewNow = () => evaluate(`document.querySelector('[role=radio][aria-checked=true]')?.dataset.view`);
+  const wheelAt = await center("[data-day]");
+  const ratioBefore = await evaluate(`window.devicePixelRatio`);
+  const wheel = async (deltaY) => {
+    await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: wheelAt.x, y: wheelAt.y, deltaX: 0, deltaY, modifiers: 2 });
+    await sleep(350);
+  };
+  await wheel(120);
+  check("Ctrl + wheel down zooms out to the year", (await viewNow()) === "year");
+  check("year view shows every day of the year", (await evaluate(`document.querySelectorAll("[data-day]").length`)) >= 365);
+  await shot("calendar-year");
+  await wheel(-120);
+  await wheel(-120);
+  check("Ctrl + wheel up zooms in to the week", (await viewNow()) === "week");
+  check("week view shows 7 days", (await evaluate(`document.querySelectorAll("[data-day]").length`)) === 7);
+  await wheel(-120);
+  check("then to the work week (5 days)", (await evaluate(`document.querySelectorAll("[data-day]").length`)) === 5);
+  await shot("calendar-workweek");
+  check("Ctrl + wheel does not zoom the whole window", ratioBefore === (await evaluate(`window.devicePixelRatio`)));
+  await click('[data-view="month"]');
 
   // ---- UI: add a task by typing, then drag it to another day in the calendar
   const today = await evaluate(`(() => { const d = new Date(); return d.toISOString().slice(0, 10) && [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); })()`);
@@ -139,8 +168,6 @@ try {
   await evaluate(`document.activeElement?.blur()`);
   await sleep(300);
 
-  const center = (sel) =>
-    evaluate(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   const from = await evaluate(`(() => {
     const el = [...document.querySelectorAll("[data-day] span[role=button]")].find((e) => e.textContent === "e2e typed task");
     if (!el) return null;

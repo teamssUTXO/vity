@@ -5,7 +5,7 @@ use tauri::State;
 use crate::Db;
 use crate::notes::{self, Page, PagePatch, PageSummary, Result, Scope, SearchHit, Space};
 
-fn with<T>(db: &State<Db>, f: impl FnOnce(&rusqlite::Connection) -> Result<T>) -> Result<T> {
+pub(crate) fn with<T>(db: &State<Db>, f: impl FnOnce(&rusqlite::Connection) -> Result<T>) -> Result<T> {
     let conn = db.0.lock().map_err(|_| "Database lock poisoned".to_string())?;
     f(&conn)
 }

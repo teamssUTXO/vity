@@ -2,6 +2,8 @@
 // It mirrors notes.rs closely enough to build and check the UI; it is not the source of truth.
 import type { Page, PagePatch, PageSummary, Scope, SearchHit, Space } from "./notes";
 import { MARK_END, MARK_START } from "./notes";
+import type { Task, TaskPatch } from "./tasks";
+import { toIsoDay } from "./dates";
 // Same welcome page the Rust side seeds on first launch.
 import welcome from "../../src-tauri/welcome/en.md?raw";
 
@@ -43,6 +45,46 @@ seed(1, "MCP server", "Expose **spaces**, pages and tasks to Claude.\n\n- [ ] li
 seed(1, "Release checklist", "# Before release\n\n1. Bump version\n2. Build NSIS installer");
 seed(2, "Tomatoes", "Plant in **May**, water every evening.");
 seed(null, "Idea: weekly review", "Every Friday, look back at done tasks.", { status: "idea", tags: ["habit"] });
+
+// Day tasks around today, so the calendar has something to show.
+const day = (offset: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return toIsoDay(d);
+};
+const taskRows: Task[] = [];
+let carryOver = true;
+function addTask(title: string, date: string, extra: Partial<Task> = {}) {
+  const position = taskRows.filter((t) => t.date === date).length;
+  const t: Task = {
+    id: nextId++,
+    title,
+    date,
+    done: false,
+    done_at: null,
+    page_id: null,
+    carried_from: null,
+    position,
+    source: "user",
+    created_at: now(),
+    ...extra,
+  };
+  taskRows.push(t);
+  return t;
+}
+addTask("Reply to the printer", day(-2));
+addTask("Send the invoice", day(-1), { done: true, done_at: now() });
+addTask("Review the MCP tool list", day(0));
+addTask("Book the dentist", day(0));
+addTask("Write the release notes", day(2));
+addTask("Team lunch", day(5));
+const taskOrder = (a: Task, b: Task) =>
+  a.date.localeCompare(b.date) || Number(a.done) - Number(b.done) || a.position - b.position || a.id - b.id;
+const findTask = (id: number) => {
+  const t = taskRows.find((t) => t.id === id);
+  if (!t) throw new Error(`Task ${id} not found`);
+  return t;
+};
 
 const strip = (md: string) =>
   md
@@ -178,6 +220,54 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       }
       case "search":
         return search(String(a.query), Number(a.limit ?? 20));
+      case "tasks_range":
+        return taskRows
+          .filter((t) => t.date >= String(a.from) && t.date <= String(a.to))
+          .sort(taskOrder)
+          .map((t) => ({ ...t }));
+      case "task_create": {
+        const title = String(a.title).trim();
+        if (!title) throw new Error("Task title is empty");
+        return { ...addTask(title, String(a.date)) };
+      }
+      case "task_update": {
+        const t = findTask(id);
+        const patch = a.patch as TaskPatch;
+        if (patch.title !== undefined) t.title = patch.title.trim();
+        if (patch.date !== undefined && patch.date !== t.date) {
+          t.position = taskRows.filter((x) => x.date === patch.date).length;
+          t.date = patch.date;
+          t.carried_from = null;
+        }
+        if (patch.done !== undefined) {
+          t.done = patch.done;
+          t.done_at = patch.done ? now() : null;
+        }
+        return { ...t };
+      }
+      case "task_delete":
+        taskRows.splice(taskRows.indexOf(findTask(id)), 1);
+        return null;
+      case "tasks_reorder":
+        (a.ids as number[]).forEach((tid, i) => (findTask(tid).position = i));
+        return null;
+      case "tasks_carry_over": {
+        if (!carryOver) return 0;
+        const today = String(a.today);
+        const late = taskRows.filter((t) => !t.done && t.date < today).sort(taskOrder);
+        for (const t of taskRows.filter((t) => t.date === today)) t.position += late.length;
+        late.forEach((t, i) => {
+          t.carried_from ??= t.date;
+          t.date = today;
+          t.position = i;
+        });
+        return late.length;
+      }
+      case "carry_over_get":
+        return carryOver;
+      case "carry_over_set":
+        carryOver = Boolean(a.enabled);
+        return carryOver;
       default:
         throw new Error(`mock: unknown command ${cmd}`);
     }

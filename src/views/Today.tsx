@@ -1,5 +1,6 @@
-import { ArrowRight, TriangleAlert } from "lucide-react";
+import { ArrowRight, CalendarDays, TriangleAlert } from "lucide-react";
 import { HomeCover, ModuleTiles } from "../components/HomeHero";
+import { TaskList, TaskProgress } from "../components/TaskList";
 import { PageIcon, StatusChip } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { AppStatus } from "../lib/api";
@@ -7,6 +8,7 @@ import { useData } from "../lib/data";
 import { formatDay, todayIso } from "../lib/dates";
 import { notes, type PageSummary } from "../lib/notes";
 import { COVER_HIDDEN, useStoredFlag } from "../lib/prefs";
+import { tasks } from "../lib/tasks";
 import { useRoute } from "../lib/route";
 import { PageHeader } from "./PageHeader";
 
@@ -49,7 +51,9 @@ export function Today({ status }: { status: AppStatus | null }) {
   );
   const [coverHidden, setCoverHidden] = useStoredFlag(COVER_HIDDEN);
   const today = todayIso();
+  const { go } = useRoute();
   const { data: pages } = useData(() => notes.pages("all"), []);
+  const { data: todayTasks } = useData(() => tasks.day(today), [today]);
   const due = (pages ?? [])
     .filter((p) => p.next_step_date && p.next_step_date <= today && p.status !== "done")
     .sort((a, b) => a.next_step_date!.localeCompare(b.next_step_date!));
@@ -70,6 +74,24 @@ export function Today({ status }: { status: AppStatus | null }) {
       )}
 
       <section className="flex flex-col gap-2.5">
+        <div className="flex items-center gap-3">
+          <h2 className="text-[13px] font-medium text-muted">{t("tasks.title")}</h2>
+          <TaskProgress items={todayTasks} />
+          <button
+            type="button"
+            onClick={() => go({ view: "calendar" })}
+            className="ml-auto flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted hover:bg-soft hover:text-ink"
+          >
+            <CalendarDays aria-hidden className="size-3.5" />
+            {t("today.openCalendar")}
+          </button>
+        </div>
+        <div className="rounded-2xl border border-line p-1.5">
+          <TaskList date={today} items={todayTasks} />
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-2.5">
         <h2 className="text-[13px] font-medium text-muted">{t("today.nextSteps")}</h2>
         {pages && due.length === 0 ? (
           <div className="flex flex-col gap-0.5 rounded-2xl border border-dashed border-line px-4 py-6 text-center">
@@ -88,7 +110,7 @@ export function Today({ status }: { status: AppStatus | null }) {
       <ModuleTiles />
 
       <p className="text-[13px] text-faint">
-        {t("today.calendarSoon")} {t("today.hint")}
+        {t("today.hint")}
       </p>
     </div>
   );

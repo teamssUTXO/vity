@@ -24,7 +24,6 @@ export const en = {
   "today.nextStepsEmpty": "Nothing due today.",
   "today.nextStepsHint": "Give a page a next step with a date and it shows up here on that day.",
   "today.overdue": "Late",
-  "today.calendarSoon": "Day tasks and carry-over arrive with the calendar.",
   "today.hotkeyConflict": "{key} is already used by another app, so it can't open vity. Close that app or restart vity.",
   "status.hotkeyConflict":
     "{key} is already used by another app. Close it or pick another shortcut.",
@@ -174,6 +173,26 @@ export const en = {
   "home.f.sticky.desc": "Pin any page above your other windows.",
   "home.f.ai": "AI assistants",
   "home.f.ai.desc": "Let Claude capture ideas and plan for you, over MCP.",
+
+  // Tasks and calendar
+  "tasks.title": "Tasks",
+  "tasks.add": "Add a task",
+  "tasks.empty": "Nothing planned.",
+  "tasks.carried": "From {day}",
+  "tasks.carriedHint": "Not done on {day}, carried over",
+  "tasks.delete": "Delete task",
+  "tasks.move": "Move to another day",
+  "tasks.edit": "Edit task",
+  "tasks.progress": "{done} of {total} done",
+  "calendar.today": "Today",
+  "calendar.prev": "Previous month",
+  "calendar.next": "Next month",
+  "calendar.more": "+{count} more",
+  "calendar.openDay": "Open {day}",
+  "settings.sectionTasks": "Tasks",
+  "settings.carryOver": "Carry over unfinished tasks",
+  "settings.carryOverHint": "Each morning, tasks left undone move to today, marked with the day they were planned.",
+  "today.openCalendar": "Calendar",
 
   // Command palette
   "palette.placeholder": "Search pages or jump to…",

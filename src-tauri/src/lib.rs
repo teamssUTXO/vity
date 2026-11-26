@@ -4,6 +4,8 @@ mod hotkey;
 mod i18n;
 mod notes;
 mod notes_cmd;
+mod tasks;
+mod tasks_cmd;
 mod tray;
 mod window;
 
@@ -166,6 +168,14 @@ pub fn run() {
             open_data_dir,
             hide_main_window,
             quit_app,
+            tasks_cmd::tasks_range,
+            tasks_cmd::task_create,
+            tasks_cmd::task_update,
+            tasks_cmd::task_delete,
+            tasks_cmd::tasks_reorder,
+            tasks_cmd::tasks_carry_over,
+            tasks_cmd::carry_over_get,
+            tasks_cmd::carry_over_set,
             notes_cmd::spaces_list,
             notes_cmd::space_create,
             notes_cmd::space_rename,

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 pub type Result<T> = std::result::Result<T, String>;
 
-const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+pub(crate) const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
 pub const STATUSES: &[&str] = &["idea", "active", "paused", "done"];
 
@@ -267,7 +267,7 @@ fn empty_to_null(v: &str) -> Option<&str> {
     (!v.is_empty()).then_some(v)
 }
 
-fn valid_date(d: &str) -> bool {
+pub(crate) fn valid_date(d: &str) -> bool {
     let b = d.as_bytes();
     b.len() == 10
         && b[4] == b'-'

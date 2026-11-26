@@ -9,7 +9,7 @@ type Feature = { id: string; icon: ReactNode; ready: boolean };
 const features: Feature[] = [
   { id: "notes", icon: <FileText />, ready: true },
   { id: "search", icon: <Search />, ready: true },
-  { id: "calendar", icon: <CalendarDays />, ready: false },
+  { id: "calendar", icon: <CalendarDays />, ready: true },
   { id: "alerts", icon: <Bell />, ready: false },
   { id: "sticky", icon: <StickyNote />, ready: false },
   { id: "ai", icon: <Plug />, ready: false },

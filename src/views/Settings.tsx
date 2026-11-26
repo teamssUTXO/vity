@@ -6,6 +6,9 @@ import { Button, Menu, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import { api, type AppStatus } from "../lib/api";
 import { COVER_HIDDEN, useStoredFlag } from "../lib/prefs";
+import { tasks } from "../lib/tasks";
+import { useBump } from "../lib/data";
+import { todayIso } from "../lib/dates";
 import { McpTools } from "./Mcp";
 
 type Tab = "general" | "ai";
@@ -86,11 +89,31 @@ function useAutostart() {
   return [enabled, change] as const;
 }
 
+function useCarryOver() {
+  const bump = useBump();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    tasks.carryOverEnabled().then(setEnabled).catch(() => setEnabled(null));
+  }, []);
+  const change = async (v: boolean) => {
+    setEnabled(v);
+    try {
+      setEnabled(await tasks.setCarryOver(v));
+      // Turning it on applies right away rather than on the next start.
+      if (v && (await tasks.carryOver(todayIso())) > 0) bump();
+    } catch {
+      setEnabled(!v);
+    }
+  };
+  return [enabled, change] as const;
+}
+
 function General({ status }: { status: AppStatus | null }) {
   const { t, shortcut } = useI18n();
   const [autostart, setAutostart] = useAutostart();
   const [folderError, setFolderError] = useState<string | null>(null);
   const [coverHidden, setCoverHidden] = useStoredFlag(COVER_HIDDEN);
+  const [carryOver, setCarryOver] = useCarryOver();
   const hotkey = status?.hotkey;
 
   return (
@@ -126,6 +149,22 @@ function General({ status }: { status: AppStatus | null }) {
             )
           }
           control={() => <kbd className="text-[13px]">{shortcut(hotkey?.shortcut ?? "Alt+Space")}</kbd>}
+        />
+      </Section>
+
+      <Section title={t("settings.sectionTasks")}>
+        <Row
+          label={t("settings.carryOver")}
+          hint={t("settings.carryOverHint")}
+          control={({ labelId, hintId }) => (
+            <Switch
+              checked={!!carryOver}
+              disabled={carryOver === null}
+              onChange={setCarryOver}
+              aria-labelledby={labelId}
+              aria-describedby={hintId}
+            />
+          )}
         />
       </Section>
 

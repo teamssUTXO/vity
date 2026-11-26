@@ -7,8 +7,11 @@ import { TitleBar } from "./components/TitleBar";
 import { useI18n } from "./i18n";
 import { api, type AppStatus } from "./lib/api";
 import { DataProvider, useBump } from "./lib/data";
+import { todayIso } from "./lib/dates";
 import { notes } from "./lib/notes";
+import { tasks } from "./lib/tasks";
 import { RouteProvider, useRoute } from "./lib/route";
+import { CalendarView } from "./views/CalendarView";
 import { Mcp } from "./views/Mcp";
 import { PageView } from "./views/PageView";
 import { PlaceView } from "./views/PlaceView";
@@ -82,6 +85,30 @@ function Shell() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [place, go, bump]);
 
+  // Carry unfinished tasks over to today: at start, when the window comes back,
+  // and every few minutes so a window left open overnight catches up.
+  useEffect(() => {
+    let lastDay = "";
+    const run = () => {
+      const today = todayIso();
+      if (today === lastDay) return;
+      tasks
+        .carryOver(today)
+        .then((moved) => {
+          lastDay = today;
+          if (moved > 0) bump();
+        })
+        .catch(() => {});
+    };
+    run();
+    const timer = window.setInterval(run, 5 * 60_000);
+    window.addEventListener("focus", run);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", run);
+    };
+  }, [bump]);
+
   // The tray menu asks for a view ("MCP" entry).
   useEffect(() => {
     if (!isTauri()) return;
@@ -114,7 +141,7 @@ function Shell() {
         </div>
         <main className="min-w-0 flex-1 overflow-y-auto">
           {route.view === "today" && <Today status={status} />}
-          {route.view === "calendar" && <Upcoming title={t("nav.calendar")} step={3} />}
+          {route.view === "calendar" && <CalendarView />}
           {route.view === "alerts" && <Upcoming title={t("nav.alerts")} step={4} />}
           {route.view === "mcp" && <Mcp />}
           {route.view === "settings" && <Settings status={status} />}

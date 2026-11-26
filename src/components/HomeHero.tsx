@@ -45,18 +45,18 @@ function Preview() {
       className="relative h-[224px] w-[230px] shrink-0 select-none"
     >
       <div
-        className="vity-float absolute top-1 left-0 w-[200px] rotate-[-5deg] rounded-xl border border-line bg-white p-3 shadow-[0_10px_30px_rgba(0,0,0,0.08)]"
+        className="vity-float absolute top-1 left-0 w-max min-w-[200px] rotate-[-5deg] rounded-xl border border-line bg-white p-3 shadow-[0_10px_30px_rgba(0,0,0,0.08)]"
         style={delay(0)}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-[13px] font-semibold">
+          <span className="whitespace-nowrap text-[13px] font-semibold">
             {t("home.demoPage")}
           </span>
           <span className="rounded-full bg-info-bg px-2 py-px text-[10px] font-medium text-info">
             {t("pageStatus.idea")}
           </span>
         </div>
-        <div className="mt-1.5 truncate text-[11px] text-muted">
+        <div className="mt-1.5 whitespace-nowrap text-[11px] text-muted">
           → {t("home.demoStep")}
         </div>
         <div className="mt-2 flex gap-1">
@@ -86,11 +86,12 @@ function Preview() {
       </div>
 
       <div
-        className="vity-float absolute top-[180px] left-2 flex w-[170px] rotate-[-2deg] items-center gap-2 rounded-xl bg-ink px-3 py-2.5 text-white shadow-[0_10px_30px_rgba(0,0,0,0.18)]"
+        className="vity-float absolute top-[180px] left-2 flex w-max rotate-[-2deg] items-center gap-2 rounded-xl bg-ink px-3 py-2.5 text-white shadow-[0_10px_30px_rgba(0,0,0,0.18)]"
         style={delay(2400)}
       >
         <Bell className="size-3.5 shrink-0" />
-        <span className="truncate text-[12px] font-medium">
+        {/* Sized to its text: translations differ in length. */}
+        <span className="whitespace-nowrap text-[12px] font-medium">
           {t("home.demoAlert")}
         </span>
       </div>

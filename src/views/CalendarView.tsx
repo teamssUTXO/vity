@@ -5,18 +5,18 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import multiMonthPlugin from "@fullcalendar/multimonth";
 import frLocale from "@fullcalendar/core/locales/fr";
-import type { DatesSetArg, DayCellContentArg, EventContentArg, EventDropArg, EventInput } from "@fullcalendar/core";
+import type { DatesSetArg, DayCellContentArg } from "@fullcalendar/core";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { TaskDnd } from "../components/TaskDnd";
-import { TaskGhost, TaskList, useOpenTask } from "../components/TaskList";
+import { DayDnd } from "../components/DayDnd";
+import { DayList } from "../components/DayList";
 import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { useBump, useData } from "../lib/data";
+import { useData } from "../lib/data";
+import { dayItems } from "../lib/day";
 import { fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
-import { notes, type PageSummary } from "../lib/notes";
-import { useRoute } from "../lib/route";
-import { tasks, type Task } from "../lib/tasks";
+import { notes } from "../lib/notes";
+import { tasks } from "../lib/tasks";
 
 /** From widest to closest: Ctrl + wheel up zooms in (to the right), down zooms out. */
 const VIEWS = ["multiMonthYear", "dayGridMonth", "week", "workWeek"] as const;
@@ -124,22 +124,8 @@ function useStoredView() {
   return [view, setView] as const;
 }
 
-type Extended = { kind: "task"; task: Task } | { kind: "page"; page: PageSummary };
-
-/** Each item is a dot (lighter when done); its title shows on hover and to screen readers. */
-function EventDot({ arg }: { arg: EventContentArg }) {
-  return (
-    <span className="sr-only" title={arg.event.title}>
-      {arg.event.title}
-    </span>
-  );
-}
-
 export function CalendarView() {
   const { t, locale } = useI18n();
-  const { go } = useRoute();
-  const bump = useBump();
-  const openTask = useOpenTask();
   const today = todayIso();
   const cal = useRef<FullCalendar>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -163,39 +149,23 @@ export function CalendarView() {
   const { data: dayTasks } = useData(() => tasks.day(selected), [selected]);
   const { data: dayPages } = useData(() => notes.due(selected, selected), [selected]);
 
-  const events = useMemo<EventInput[]>(
-    () => [
-      ...(rangeTasks ?? []).map((task) => ({
-        id: `t${task.id}`,
-        title: task.title,
-        start: task.date,
-        allDay: true,
-        extendedProps: { kind: "task", task, kindOrder: 0, doneOrder: task.done ? 1 : 0, position: task.position },
-      })),
-      // A task's own note is already shown by the task on that day.
-      ...(rangePages ?? [])
-        .filter((page) => !(rangeTasks ?? []).some((x) => x.page_id === page.id && x.date === page.next_step_date))
-        .map((page) => ({
-        id: `p${page.id}`,
-        title: page.title || t("common.untitled"),
-        start: page.next_step_date!,
-        allDay: true,
-        extendedProps: { kind: "page", page, kindOrder: 1, doneOrder: page.status === "done" ? 1 : 0, position: 0 },
-        })),
-    ],
-    [rangeTasks, rangePages, t],
+  const untitled = t("common.untitled");
+  const selectedItems = useMemo(
+    () => dayItems(dayTasks ?? [], dayPages ?? [], today, untitled),
+    [dayTasks, dayPages, today, untitled],
   );
 
-  /** Days with something planned, for the dots of the year view. */
-  const busy = useMemo(() => {
-    const m = new Map<string, boolean>();
-    for (const x of rangeTasks ?? []) m.set(x.date, (m.get(x.date) ?? false) || !x.done);
-    for (const p of rangePages ?? []) {
-      const d = p.next_step_date!;
-      m.set(d, (m.get(d) ?? false) || p.status !== "done");
+  /** Per day: how many items are planned, and how many are still open. */
+  const counts = useMemo(() => {
+    const m = new Map<string, { open: number; total: number }>();
+    for (const item of dayItems(rangeTasks ?? [], rangePages ?? [], today, untitled)) {
+      const c = m.get(item.date) ?? { open: 0, total: 0 };
+      c.total += 1;
+      if (!item.done) c.open += 1;
+      m.set(item.date, c);
     }
     return m;
-  }, [rangeTasks, rangePages]);
+  }, [rangeTasks, rangePages, today, untitled]);
 
   const changeView = (next: View, date = selected) => {
     if (next === view) return;
@@ -258,26 +228,30 @@ export function CalendarView() {
     setRange((r) => (r && r.from === next.from && r.to === next.to ? r : next));
   };
 
-  const onDrop = async (arg: EventDropArg) => {
-    const ext = arg.event.extendedProps as Extended;
-    const date = arg.event.startStr.slice(0, 10);
-    try {
-      if (ext.kind === "task") await tasks.update(ext.task.id, { date });
-      else await notes.updatePage(ext.page.id, { next_step_date: date });
-      bump();
-    } catch {
-      arg.revert();
-    }
-  };
-
+  /**
+   * Day cell: its number and what is planned. One item is a dot, more show their
+   * number in the dot. Grey when everything is done. The year only shows the dot.
+   */
   const dayCell = (arg: DayCellContentArg) => {
-    if (arg.view.type !== "multiMonthYear") return arg.dayNumberText;
-    const iso = toIsoDay(arg.date);
-    const state = busy.get(iso);
+    const c = counts.get(toIsoDay(arg.date));
+    const shown = c ? c.open || c.total : 0;
+    const mark = c && (
+      <i className={`vity-day-mark ${c.open ? "" : "is-done"}`} aria-hidden>
+        {arg.view.type !== "multiMonthYear" && shown > 1 ? shown : null}
+      </i>
+    );
+    if (arg.view.type === "multiMonthYear") {
+      return (
+        <span className="vity-mini-day">
+          {arg.date.getDate()}
+          {mark}
+        </span>
+      );
+    }
     return (
-      <span className="vity-mini-day">
-        {arg.date.getDate()}
-        {state !== undefined && <i className={state ? "is-open" : "is-done"} />}
+      <span className="vity-day">
+        <span className="vity-day-num">{arg.date.getDate()}</span>
+        {mark}
       </span>
     );
   };
@@ -296,6 +270,7 @@ export function CalendarView() {
           <div className="flex items-center gap-1">
             {/* Same view, another day: no animation. */}
             <Button
+              data-cal-today
               onClick={() => {
                 api()?.today();
                 setSelected(today);
@@ -335,6 +310,7 @@ export function CalendarView() {
         </div>
       </div>
 
+      <DayDnd>
       <div className="flex min-w-0 items-start gap-8">
         <div className="vity-cal-col shrink-0">
         <div
@@ -354,16 +330,9 @@ export function CalendarView() {
             height="auto"
             views={{
               // fixedWeekCount (6 rows) is for the month only: elsewhere it would add a week.
-              week: { type: "dayGrid", duration: { weeks: 1 }, dayMaxEvents: false, fixedWeekCount: false },
-              workWeek: {
-                type: "dayGrid",
-                duration: { weeks: 1 },
-                weekends: false,
-                dayMaxEvents: false,
-                fixedWeekCount: false,
-              },
-              // Every item is a dot, so none is hidden behind "+ more".
-              dayGridMonth: { dayMaxEvents: false, fixedWeekCount: true },
+              week: { type: "dayGrid", duration: { weeks: 1 }, fixedWeekCount: false },
+              workWeek: { type: "dayGrid", duration: { weeks: 1 }, weekends: false, fixedWeekCount: false },
+              dayGridMonth: { fixedWeekCount: true },
               // Year: the twelve months fit on one screen, four by three.
               multiMonthYear: {
                 multiMonthMaxColumns: yearFit.cols,
@@ -372,28 +341,13 @@ export function CalendarView() {
                 dayHeaderFormat: { weekday: "narrow" },
               },
             }}
-            events={view === "multiMonthYear" ? [] : events}
-            eventOrder="kindOrder,doneOrder,position,title"
-            editable
-            eventDurationEditable={false}
-            eventContent={(arg) => <EventDot arg={arg} />}
-            eventDidMount={(arg) => {
-              arg.el.title = arg.event.title;
-            }}
-            eventClick={(arg) => {
-              const ext = arg.event.extendedProps as Extended;
-              if (ext.kind === "task") void openTask(ext.task);
-              else go({ view: "page", id: ext.page.id, place: ext.page.space_id ?? "inbox" });
-            }}
-            eventClassNames={(arg) => {
-              const ext = arg.event.extendedProps as Extended;
-              const done = ext.kind === "task" ? ext.task.done : ext.page.status === "done";
-              return done ? ["is-done"] : [];
-            }}
-            eventDrop={onDrop}
             dateClick={(arg) => setSelected(toIsoDay(arg.date))}
             dayCellContent={dayCell}
             dayCellClassNames={(arg) => (toIsoDay(arg.date) === selected ? ["vity-selected"] : [])}
+            // Every day (of the shown period) accepts day items dragged from the list.
+            dayCellDidMount={(arg) => {
+              if (!arg.isDisabled) arg.el.dataset.dropDate = toIsoDay(arg.date);
+            }}
             datesSet={onDatesSet}
           />
         </div>
@@ -404,11 +358,10 @@ export function CalendarView() {
           <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
             {selectedLabel}
           </h2>
-          <TaskDnd overlay={(task) => <TaskGhost task={task} />}>
-            <TaskList date={selected} items={dayTasks} pages={dayPages} />
-          </TaskDnd>
+          <DayList date={selected} items={selectedItems} draggable />
         </section>
       </div>
+      </DayDnd>
       <p className="text-xs text-faint">{t("calendar.zoomHint")}</p>
     </div>
   );

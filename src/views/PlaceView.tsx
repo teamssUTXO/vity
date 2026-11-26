@@ -4,7 +4,7 @@ import { Button, IconButton, PageIcon, StatusChip } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { formatDay } from "../lib/dates";
-import { notes, placeToScope, STATUSES, type PageSummary, type Place, type Status } from "../lib/notes";
+import { notes, placeToScope, STATUSES, withoutTitle, type PageSummary, type Place, type Status } from "../lib/notes";
 import { useRoute } from "../lib/route";
 import { PageHeader } from "./PageHeader";
 
@@ -39,7 +39,9 @@ function PageRow({ page }: { page: PageSummary }) {
               )}
             </span>
           ) : (
-            page.excerpt && <span className="truncate text-[13px] text-muted">{page.excerpt}</span>
+            withoutTitle(page.excerpt, page.title) && (
+              <span className="truncate text-[13px] text-muted">{withoutTitle(page.excerpt, page.title)}</span>
+            )
           )}
           {page.tags.length > 0 && (
             <span className="flex flex-wrap gap-1 pt-0.5">

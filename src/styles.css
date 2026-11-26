@@ -309,45 +309,15 @@ mark {
 .vity-cal-body .fc-daygrid-day.vity-selected {
   background: var(--color-soft);
 }
-/* Small calendar: short days, each item a dot (lighter when done). */
+/* Small calendar: short days; what is planned shows as a mark next to the day number. */
 .vity-cal-body .fc-daygrid-day-frame {
-  min-height: 58px;
+  min-height: 52px;
 }
 .vity-cal-body[data-cal-view="week"] .fc-daygrid-day-frame,
 .vity-cal-body[data-cal-view="workWeek"] .fc-daygrid-day-frame {
-  min-height: 120px;
+  min-height: 96px;
 }
-.vity-cal-body .fc-daygrid-day-events {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  min-height: 0;
-  margin: 0;
-  padding: 0 8px 6px;
-}
-.vity-cal-body .fc-daygrid-event-harness {
-  position: static !important;
-  top: auto !important;
-  visibility: visible !important;
-  margin: 0 !important;
-}
-.vity-cal-body .fc-daygrid-event {
-  width: 6px;
-  height: 6px;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 50%;
-  background: var(--color-ink);
-  cursor: grab;
-  transition: transform 120ms;
-}
-.vity-cal-body .fc-daygrid-event:hover {
-  transform: scale(1.5);
-}
-.vity-cal-body .fc-daygrid-event.is-done {
-  background: var(--color-line-strong);
-}
+.vity-cal-body .fc-daygrid-day-events,
 .vity-cal-body .fc-daygrid-day-bottom {
   display: none;
 }
@@ -355,44 +325,65 @@ mark {
   flex-direction: row;
 }
 .vity-cal-body .fc-daygrid-day-number {
-  display: grid;
-  place-items: center;
-  min-width: 24px;
-  height: 24px;
   margin: 5px;
-  padding: 0 4px;
-  border-radius: 999px;
+  padding: 0;
   font-size: 12px;
   color: var(--color-ink);
 }
 .vity-cal-body .fc-day-other .fc-daygrid-day-number {
   color: var(--color-faint);
 }
-.vity-cal-body .fc-day-today .fc-daygrid-day-number {
+.vity-day {
+  position: relative;
+  display: inline-flex;
+}
+.vity-day-num {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 999px;
+}
+.fc-day-today .vity-day-num {
   background: var(--color-ink);
   color: #fff;
   font-weight: 600;
 }
-.vity-cal-body .fc-event-dragging,
-.vity-cal-body .fc-event-mirror {
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14) !important;
-  cursor: grabbing;
+/* On the number's corner. One item: a dot. Several: the dot holds their number. Grey once all are done. */
+.vity-day .vity-day-mark {
+  position: absolute;
+  top: -4px;
+  right: -9px;
+  display: grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--color-ink);
+  box-shadow: 0 0 0 2px #fff;
+  color: #fff;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
 }
-.vity-cal-body .fc-daygrid-more-link {
-  margin-left: 5px;
-  font-size: 11px;
-  color: var(--color-muted);
+.vity-day .vity-day-mark:empty {
+  top: -1px;
+  right: -5px;
+  min-width: 7px;
+  width: 7px;
+  height: 7px;
+  padding: 0;
 }
-.vity-cal-body .fc-popover {
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.1);
+.vity-day .vity-day-mark.is-done {
+  background: var(--color-line-strong);
 }
-.vity-cal-body .fc-popover-header {
-  background: var(--color-side);
-  font-size: 12px;
-  padding: 6px 10px;
+/* A day item dragged from the list is over this day. */
+.vity-cal-body .vity-drop-target {
+  background: var(--color-info-bg) !important;
+  box-shadow: inset 0 0 0 2px var(--color-info);
 }
 /* Year: twelve compact mini months on one screen, a dot on busy days. */
 .vity-cal-body .fc-multimonth {
@@ -453,6 +444,16 @@ mark {
   margin: 1px auto;
   padding: 0 2px;
   font-size: clamp(9px, calc(var(--vity-year-row, 22px) * 0.5), 11px);
+}
+.vity-cal-body .fc-multimonth .fc-daygrid-day-number {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+}
+.vity-cal-body .fc-multimonth .fc-day-today .fc-daygrid-day-number {
+  background: var(--color-ink);
+  color: #fff;
+  font-weight: 600;
 }
 .vity-mini-day {
   position: relative;

@@ -84,3 +84,29 @@ export const notes = {
 
   search: (query: string, limit = 20) => call<SearchHit[]>("search", { query, limit }),
 };
+
+/**
+ * The one line shown under a note's title, everywhere notes are listed:
+ * its next step first; otherwise the start of its text; otherwise nothing.
+ * The excerpt drops the title when the note repeats it as its first line.
+ */
+export function notePreview(
+  title: string,
+  nextStep: string | null,
+  excerpt: string,
+): { kind: "step"; text: string } | { kind: "text"; text: string } | null {
+  if (nextStep?.trim()) return { kind: "step", text: nextStep.trim() };
+  const text = withoutTitle(excerpt, title);
+  return text ? { kind: "text", text } : null;
+}
+
+/** Removes the first excerpt line ("Title · rest…") when it is exactly the title. */
+export function withoutTitle(excerpt: string, title: string) {
+  const text = excerpt.trim();
+  const t = title.trim().toLowerCase();
+  if (!t) return text;
+  const lower = text.toLowerCase();
+  if (lower === t) return "";
+  if (lower.startsWith(`${t} · `)) return text.slice(t.length + 3);
+  return text;
+}

@@ -1,10 +1,10 @@
 import { CalendarDays, TriangleAlert } from "lucide-react";
 import { HomeCover, ModuleTiles } from "../components/HomeHero";
-import { TaskDnd } from "../components/TaskDnd";
-import { TaskGhost, TaskList } from "../components/TaskList";
+import { DayList } from "../components/DayList";
 import { useI18n } from "../i18n";
 import type { AppStatus } from "../lib/api";
 import { useData } from "../lib/data";
+import { dayItems } from "../lib/day";
 import { todayIso } from "../lib/dates";
 import { notes } from "../lib/notes";
 import { COVER_HIDDEN, useStoredFlag } from "../lib/prefs";
@@ -23,6 +23,7 @@ export function Today({ status }: { status: AppStatus | null }) {
   const due = (pages ?? [])
     .filter((p) => p.next_step_date && p.next_step_date <= today && p.status !== "done")
     .sort((a, b) => a.next_step_date!.localeCompare(b.next_step_date!));
+  const items = dayItems(todayTasks ?? [], due, today, t("common.untitled"));
 
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-8 px-10 py-10">
@@ -61,9 +62,8 @@ export function Today({ status }: { status: AppStatus | null }) {
           </button>
         </div>
         <div className="rounded-2xl border border-line p-1.5">
-          <TaskDnd overlay={(task) => <TaskGhost task={task} />}>
-            <TaskList date={today} items={todayTasks} pages={due} />
-          </TaskDnd>
+          {/* No drag here: Today is for doing, the calendar is for planning. */}
+          <DayList date={today} items={items} />
         </div>
       </section>
 

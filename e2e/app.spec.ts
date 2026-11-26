@@ -8,41 +8,41 @@ test.afterEach(async ({ app }) => {
   await cleanup(app);
 });
 
-test("add a task by typing, open its note, drag it to another day", async ({ app }) => {
+test("add a task by typing, drag it onto another day, open its note", async ({ app }) => {
   const today = day(0);
   const other = day(new Date().getDate() > 20 ? -3 : 3);
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
-  // Pick the day (click the empty bottom of the cell: dots may cover the top).
-  const cell = app.locator(`td[data-date="${today}"]`);
-  const box = (await cell.boundingBox())!;
-  await cell.click({ position: { x: 12, y: box.height - 8 } });
+  await app.locator(`td[data-date="${today}"]`).click();
 
   const input = app.locator(`[data-task-input="${today}"]`);
   await input.fill("e2e typed task");
   await input.press("Enter");
-  // The row keeps its look and stays ready for the next task.
+  // The row keeps its look and stays ready for the next one.
   await expect(input).toHaveValue("");
   await expect(input).toHaveAttribute("placeholder", /./);
   // The day list shows it as a note line: no checkbox anywhere.
-  await expect(app.locator("main section [data-day-item=task]", { hasText: "e2e typed task" })).toBeVisible();
+  const row = app.locator("main section [data-day-item=task]", { hasText: "e2e typed task" });
+  await expect(row).toBeVisible();
   await expect(app.locator("[role=checkbox]")).toHaveCount(0);
+  // The day shows how much is planned on it.
+  await expect(app.locator(`td[data-date="${today}"] .vity-day-mark`)).toBeVisible();
 
-  // Drag with real mouse events, in small steps like a person would.
-  const chip = app.locator(".fc-event", { hasText: "e2e typed task" });
-  await expect(chip).toBeVisible();
-  const from = (await chip.boundingBox())!;
+  // Drag the row onto another day with real mouse events, in small steps like a person would.
+  const from = (await row.boundingBox())!;
   const to = (await app.locator(`td[data-date="${other}"]`).boundingBox())!;
-  await app.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await app.mouse.move(from.x + 40, from.y + from.height / 2);
   await app.mouse.down();
   await app.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 20 });
   await app.mouse.up();
   await expect
     .poll(async () => (await invoke<Task[]>(app, "tasks_range", { from: other, to: other })).some((t) => t.title === "e2e typed task"))
     .toBe(true);
+  await expect(row).toHaveCount(0);
 
-  // Clicking the task opens its note, which shows the task day but no checkbox.
-  await app.locator(".fc-event", { hasText: "e2e typed task" }).click();
+  // On its new day, clicking the row opens its note, which has no checkbox.
+  await app.locator(`td[data-date="${other}"]`).click();
+  await row.click();
   await expect(app.locator("textarea")).toHaveValue("e2e typed task");
   await expect(app.locator("section[aria-label] [role=checkbox]")).toHaveCount(0);
 });
@@ -56,14 +56,17 @@ test("a note with a next-step date shows in the calendar", async ({ app }) => {
   });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
-  await expect(app.locator(`td[data-date="${today}"] .fc-event`, { hasText: "e2e dated note" })).toBeVisible();
-  await app.getByRole("button", { name: "Today", exact: true }).and(app.locator(":not([data-nav])")).click();
-  // Same line as a task in the day list, with the start of the note.
+  await app.locator("[data-cal-today]").click();
+  // Same line as a task in the day list. Next step first; the note's text only shows when there is no next step.
   const row = app.locator("main section [data-day-item=note]", { hasText: "e2e dated note" });
-  await expect(row).toContainText("e2e first line of the note");
-  // The title, repeated as the note's first line, is not shown twice.
-  await expect(row).not.toContainText("e2e dated note ·");
   await expect(row).toContainText("e2e call");
+  await expect(row).not.toContainText("e2e first line of the note");
+  await invoke(app, "page_update", { id: page.id, patch: { next_step: "" } });
+  await app.locator("[data-nav=today]").click();
+  await app.locator("[data-nav=calendar]").click();
+  // The note repeats its title as first line: the preview skips it.
+  await expect(row).toContainText("e2e first line of the note");
+  await expect(row).not.toContainText("e2e dated note ·");
   await row.click();
   await expect(app.locator("textarea")).toHaveValue("e2e dated note");
 });

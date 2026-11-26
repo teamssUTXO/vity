@@ -6,7 +6,7 @@ import interactionPlugin from "@fullcalendar/interaction";
 import multiMonthPlugin from "@fullcalendar/multimonth";
 import frLocale from "@fullcalendar/core/locales/fr";
 import type { DatesSetArg, DayCellContentArg, EventContentArg, EventDropArg, EventInput } from "@fullcalendar/core";
-import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { TaskDnd } from "../components/TaskDnd";
 import { TaskGhost, TaskList, useOpenTask } from "../components/TaskList";
 import { Button, IconButton } from "../components/ui";
@@ -105,50 +105,6 @@ function useYearFit(body: React.RefObject<HTMLDivElement | null>) {
   return fit;
 }
 
-/**
- * The calendar sits small next to the day's list and grows while the pointer (or
- * focus) is on it, to pick a day or drag something. Picking a day shrinks it back.
- * `wide` drives the width; `detail` (full chips instead of dots) follows once the
- * width has settled, so chips never squeeze into a narrow grid.
- */
-function useCalendarZoom() {
-  const [wide, setWide] = useState(false);
-  const [detail, setDetail] = useState(false);
-  const timer = useRef<number>(undefined);
-  const dragging = useRef(false);
-  const later = (fn: () => void, ms: number) => {
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(fn, ms);
-  };
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const open = () => later(() => setWide(true), 120);
-  const close = (now = false) => {
-    if (dragging.current) return;
-    later(
-      () => {
-        setDetail(false);
-        setWide(false);
-      },
-      now ? 0 : 260,
-    );
-  };
-  return {
-    wide,
-    detail,
-    open,
-    close,
-    /** Width transition finished: show full chips when wide. */
-    settled: () => setDetail(wide),
-    dragStart: () => {
-      dragging.current = true;
-      window.clearTimeout(timer.current);
-    },
-    dragStop: () => {
-      dragging.current = false;
-    },
-  };
-}
-
 function useStoredView() {
   const [view, setView] = useState<View>(() => {
     try {
@@ -170,16 +126,11 @@ function useStoredView() {
 
 type Extended = { kind: "task"; task: Task } | { kind: "page"; page: PageSummary };
 
-/** A task and a dated note look the same: both are notes. Done ones are struck through. */
-function EventChip({ arg }: { arg: EventContentArg }) {
-  const ext = arg.event.extendedProps as Extended;
-  const done = ext.kind === "task" ? ext.task.done : ext.page.status === "done";
+/** Each item is a dot (lighter when done); its title shows on hover and to screen readers. */
+function EventDot({ arg }: { arg: EventContentArg }) {
   return (
-    <span
-      className={`flex min-w-0 items-center gap-1 px-1 text-[11px] leading-[18px] ${done ? "text-faint line-through" : "text-ink"}`}
-    >
-      <FileText aria-hidden className="size-3 shrink-0 text-faint" />
-      <span className="truncate">{arg.event.title}</span>
+    <span className="sr-only" title={arg.event.title}>
+      {arg.event.title}
     </span>
   );
 }
@@ -198,7 +149,6 @@ export function CalendarView() {
   const [selected, setSelected] = useState(today);
   const [title, setTitle] = useState("");
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
-  const zoom = useCalendarZoom();
 
   const api = () => cal.current?.getApi();
 
@@ -386,26 +336,11 @@ export function CalendarView() {
       </div>
 
       <div className="flex min-w-0 items-start gap-8">
-        <div
-          className="vity-cal-col shrink-0"
-          data-wide={zoom.wide || undefined}
-          onPointerEnter={zoom.open}
-          onPointerLeave={() => zoom.close()}
-          onFocus={zoom.open}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) zoom.close();
-          }}
-          onTransitionEnd={(e) => {
-            if (e.target !== e.currentTarget || e.propertyName !== "width") return;
-            zoom.settled();
-            api()?.updateSize();
-          }}
-        >
+        <div className="vity-cal-col shrink-0">
         <div
           ref={body}
           className="vity-cal-body"
           data-cal-view={view}
-          data-compact={!zoom.detail || undefined}
           style={{ "--vity-year-row": `${yearFit.row}px` } as React.CSSProperties}
         >
           <FullCalendar
@@ -427,8 +362,8 @@ export function CalendarView() {
                 dayMaxEvents: false,
                 fixedWeekCount: false,
               },
-              // Small calendar: every item is a dot, so none is hidden behind "+ more".
-              dayGridMonth: { dayMaxEvents: zoom.detail ? 3 : false, fixedWeekCount: true },
+              // Every item is a dot, so none is hidden behind "+ more".
+              dayGridMonth: { dayMaxEvents: false, fixedWeekCount: true },
               // Year: the twelve months fit on one screen, four by three.
               multiMonthYear: {
                 multiMonthMaxColumns: yearFit.cols,
@@ -441,7 +376,10 @@ export function CalendarView() {
             eventOrder="kindOrder,doneOrder,position,title"
             editable
             eventDurationEditable={false}
-            eventContent={(arg) => <EventChip arg={arg} />}
+            eventContent={(arg) => <EventDot arg={arg} />}
+            eventDidMount={(arg) => {
+              arg.el.title = arg.event.title;
+            }}
             eventClick={(arg) => {
               const ext = arg.event.extendedProps as Extended;
               if (ext.kind === "task") void openTask(ext.task);
@@ -453,12 +391,7 @@ export function CalendarView() {
               return done ? ["is-done"] : [];
             }}
             eventDrop={onDrop}
-            eventDragStart={zoom.dragStart}
-            eventDragStop={zoom.dragStop}
-            dateClick={(arg) => {
-              setSelected(toIsoDay(arg.date));
-              zoom.close(true);
-            }}
+            dateClick={(arg) => setSelected(toIsoDay(arg.date))}
             dayCellContent={dayCell}
             dayCellClassNames={(arg) => (toIsoDay(arg.date) === selected ? ["vity-selected"] : [])}
             datesSet={onDatesSet}

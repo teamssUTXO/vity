@@ -259,19 +259,9 @@ mark {
   outline-offset: 1px;
 }
 
-/* Calendar column: small next to the day's list, wider while in use. */
+/* Calendar column: small next to the day's list. */
 .vity-cal-col {
   width: clamp(300px, 42%, 460px);
-  transition: width 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.vity-cal-col[data-wide] {
-  /* Wider, but the day's list keeps at least 220px (+ the gap). */
-  width: min(940px, 68%, calc(100% - 252px));
-}
-@media (prefers-reduced-motion: reduce) {
-  .vity-cal-col {
-    transition: none;
-  }
 }
 
 /* Calendar (FullCalendar), restyled to the vity tokens. */
@@ -319,23 +309,15 @@ mark {
 .vity-cal-body .fc-daygrid-day.vity-selected {
   background: var(--color-soft);
 }
+/* Small calendar: short days, each item a dot (lighter when done). */
 .vity-cal-body .fc-daygrid-day-frame {
-  min-height: 96px;
-  transition: min-height 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  min-height: 58px;
 }
 .vity-cal-body[data-cal-view="week"] .fc-daygrid-day-frame,
 .vity-cal-body[data-cal-view="workWeek"] .fc-daygrid-day-frame {
-  min-height: 440px;
-}
-/* Small calendar: shorter days, each item a dot (struck items lighter). */
-.vity-cal-body[data-compact] .fc-daygrid-day-frame {
-  min-height: 58px;
-}
-.vity-cal-body[data-compact][data-cal-view="week"] .fc-daygrid-day-frame,
-.vity-cal-body[data-compact][data-cal-view="workWeek"] .fc-daygrid-day-frame {
   min-height: 120px;
 }
-.vity-cal-body[data-compact] .fc-daygrid-day-events {
+.vity-cal-body .fc-daygrid-day-events {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
@@ -343,26 +325,30 @@ mark {
   margin: 0;
   padding: 0 8px 6px;
 }
-.vity-cal-body[data-compact] .fc-daygrid-event-harness {
+.vity-cal-body .fc-daygrid-event-harness {
   position: static !important;
   top: auto !important;
   visibility: visible !important;
   margin: 0 !important;
 }
-.vity-cal-body[data-compact] .fc-daygrid-event {
+.vity-cal-body .fc-daygrid-event {
   width: 6px;
   height: 6px;
   margin: 0;
   padding: 0;
+  overflow: hidden;
   border-radius: 50%;
   background: var(--color-ink);
-  box-shadow: none;
+  cursor: grab;
+  transition: transform 120ms;
 }
-.vity-cal-body[data-compact] .fc-daygrid-event.is-done {
+.vity-cal-body .fc-daygrid-event:hover {
+  transform: scale(1.5);
+}
+.vity-cal-body .fc-daygrid-event.is-done {
   background: var(--color-line-strong);
 }
-.vity-cal-body[data-compact] .fc-daygrid-event > *,
-.vity-cal-body[data-compact] .fc-daygrid-day-bottom {
+.vity-cal-body .fc-daygrid-day-bottom {
   display: none;
 }
 .vity-cal-body .fc-daygrid-day-top {
@@ -386,17 +372,6 @@ mark {
   background: var(--color-ink);
   color: #fff;
   font-weight: 600;
-}
-.vity-cal-body .fc-daygrid-event {
-  margin: 1px 5px 2px;
-  border-radius: 5px;
-  background: #fff;
-  box-shadow: 0 0 0 1px var(--color-line);
-  cursor: grab;
-  transition: box-shadow 120ms;
-}
-.vity-cal-body .fc-daygrid-event:hover {
-  box-shadow: 0 0 0 1px var(--color-line-strong), 0 2px 6px rgba(0, 0, 0, 0.06);
 }
 .vity-cal-body .fc-event-dragging,
 .vity-cal-body .fc-event-mirror {

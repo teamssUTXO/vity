@@ -32,6 +32,14 @@ export function useOpenTask() {
   };
 }
 
+/** The note's preview without its title, which notes often repeat as their first line. */
+function withoutTitle(excerpt: string | undefined, title: string) {
+  const text = excerpt?.trim() ?? "";
+  const t = title.trim();
+  if (!t || !text.toLowerCase().startsWith(t.toLowerCase())) return text;
+  return text.slice(t.length).replace(/^[\s·:–—-]+/, "");
+}
+
 const stop = {
   onPointerDown: (e: PointerEvent) => e.stopPropagation(),
   onKeyDown: (e: KeyboardEvent) => e.stopPropagation(),
@@ -65,6 +73,7 @@ function DayRow({
   onDelete: () => void;
 }) {
   const { t } = useI18n();
+  const preview = withoutTitle(excerpt, title);
   return (
     <>
       <PageIcon className="mt-[3px] text-faint" />
@@ -85,7 +94,7 @@ function DayRow({
           </button>
           {badge}
         </span>
-        {excerpt && <span className={`truncate text-[13px] ${done ? "text-faint" : "text-muted"}`}>{excerpt}</span>}
+        {preview && <span className={`truncate text-[13px] ${done ? "text-faint" : "text-muted"}`}>{preview}</span>}
         {nextStep && <span className="truncate text-[13px] text-faint">→ {nextStep}</span>}
       </span>
       <span

@@ -1,0 +1,154 @@
+//! Local SQLite storage. One file shared by the desktop app and, later, the
+//! `--mcp` mode, so everything lives behind plain SQL and WAL journaling.
+
+use std::path::PathBuf;
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+/// File name differs between debug and release so development never touches real data.
+const DB_FILE: &str = if cfg!(debug_assertions) {
+    "prod-vity-dev.db"
+} else {
+    "prod-vity.db"
+};
+
+pub const DEFAULT_HOTKEY: &str = "Alt+Space";
+
+/// `%APPDATA%\prod-vity`, created on demand.
+pub fn data_dir() -> Result<PathBuf, String> {
+    let base = dirs::data_dir().ok_or("Dossier AppData introuvable")?;
+    let dir = base.join("prod-vity");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Création de {}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+pub fn db_path() -> Result<PathBuf, String> {
+    Ok(data_dir()?.join(DB_FILE))
+}
+
+pub fn open() -> Result<Connection, String> {
+    let path = db_path()?;
+    let conn = Connection::open(&path).map_err(|e| format!("Ouverture de {}: {e}", path.display()))?;
+    conn.pragma_update(None, "journal_mode", "WAL").map_err(err)?;
+    conn.pragma_update(None, "foreign_keys", "ON").map_err(err)?;
+    conn.pragma_update(None, "busy_timeout", 5000).map_err(err)?;
+    migrate(&conn)?;
+    Ok(conn)
+}
+
+fn err(e: rusqlite::Error) -> String {
+    e.to_string()
+}
+
+/// Each entry upgrades the schema by one version (tracked in `PRAGMA user_version`).
+const MIGRATIONS: &[&str] = &[
+    // v1 — base schema. Timestamps are ISO-8601 UTC strings; task dates are local `YYYY-MM-DD`.
+    r#"
+    CREATE TABLE spaces (
+        id          INTEGER PRIMARY KEY,
+        name        TEXT    NOT NULL,
+        color       TEXT,
+        position    INTEGER NOT NULL DEFAULT 0,
+        archived    INTEGER NOT NULL DEFAULT 0,
+        created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        updated_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+
+    CREATE TABLE pages (
+        id              INTEGER PRIMARY KEY,
+        space_id        INTEGER REFERENCES spaces(id) ON DELETE SET NULL,
+        kind            TEXT    NOT NULL DEFAULT 'note' CHECK (kind IN ('note','fiche')),
+        title           TEXT    NOT NULL DEFAULT '',
+        content         TEXT    NOT NULL DEFAULT '',
+        status          TEXT,
+        next_step       TEXT,
+        next_step_date  TEXT,
+        tags            TEXT    NOT NULL DEFAULT '[]',
+        postit          TEXT,
+        source          TEXT    NOT NULL DEFAULT 'user',
+        position        INTEGER NOT NULL DEFAULT 0,
+        created_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        updated_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        deleted_at      TEXT
+    );
+    CREATE INDEX idx_pages_space ON pages(space_id);
+
+    CREATE TABLE tasks (
+        id            INTEGER PRIMARY KEY,
+        title         TEXT    NOT NULL,
+        date          TEXT    NOT NULL,
+        done          INTEGER NOT NULL DEFAULT 0,
+        done_at       TEXT,
+        page_id       INTEGER REFERENCES pages(id) ON DELETE SET NULL,
+        carried_from  TEXT,
+        position      INTEGER NOT NULL DEFAULT 0,
+        source        TEXT    NOT NULL DEFAULT 'user',
+        created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        updated_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+    CREATE INDEX idx_tasks_date ON tasks(date);
+
+    CREATE TABLE alerts (
+        id             INTEGER PRIMARY KEY,
+        message        TEXT    NOT NULL,
+        fire_at        TEXT    NOT NULL,
+        recurrence     TEXT,
+        snoozed_until  TEXT,
+        page_id        INTEGER REFERENCES pages(id) ON DELETE SET NULL,
+        state          TEXT    NOT NULL DEFAULT 'pending'
+                       CHECK (state IN ('pending','fired','done','cancelled')),
+        source         TEXT    NOT NULL DEFAULT 'user',
+        created_at     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        updated_at     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+    CREATE INDEX idx_alerts_due ON alerts(state, fire_at);
+
+    CREATE TABLE settings (
+        key    TEXT PRIMARY KEY,
+        value  TEXT NOT NULL
+    );
+    INSERT INTO settings (key, value) VALUES
+        ('hotkey', 'Alt+Space'),
+        ('autostart', '1'),
+        ('carry_over_tasks', '1');
+    "#,
+];
+
+fn migrate(conn: &Connection) -> Result<(), String> {
+    let current: usize = conn
+        .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
+        .map_err(err)? as usize;
+    for (i, sql) in MIGRATIONS.iter().enumerate().skip(current) {
+        let version = i + 1;
+        conn.execute_batch(&format!("BEGIN; {sql}\nPRAGMA user_version = {version}; COMMIT;"))
+            .map_err(|e| format!("Migration v{version}: {e}"))?;
+    }
+    Ok(())
+}
+
+pub fn get_setting(conn: &Connection, key: &str) -> Result<Option<String>, String> {
+    conn.query_row("SELECT value FROM settings WHERE key = ?1", params![key], |r| r.get(0))
+        .optional()
+        .map_err(err)
+}
+
+pub fn setting_enabled(conn: &Connection, key: &str) -> bool {
+    matches!(get_setting(conn, key), Ok(Some(v)) if v == "1")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrations_apply_and_seed_settings() {
+        let conn = Connection::open_in_memory().unwrap();
+        migrate(&conn).unwrap();
+        let v: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(v as usize, MIGRATIONS.len());
+        assert_eq!(get_setting(&conn, "hotkey").unwrap().as_deref(), Some(DEFAULT_HOTKEY));
+        assert!(setting_enabled(&conn, "carry_over_tasks"));
+        // Running again is a no-op.
+        migrate(&conn).unwrap();
+    }
+}

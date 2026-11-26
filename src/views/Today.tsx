@@ -1,4 +1,5 @@
 import { ArrowRight, TriangleAlert } from "lucide-react";
+import { HomeCover, ModuleTiles } from "../components/HomeHero";
 import { PageIcon, StatusChip } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { AppStatus } from "../lib/api";
@@ -6,7 +7,6 @@ import { useData } from "../lib/data";
 import { formatDay, todayIso } from "../lib/dates";
 import { notes, type PageSummary } from "../lib/notes";
 import { useRoute } from "../lib/route";
-import { PageHeader } from "./PageHeader";
 
 function DueRow({ page, today }: { page: PageSummary; today: string }) {
   const { t, intl } = useI18n();
@@ -53,7 +53,7 @@ export function Today({ status }: { status: AppStatus | null }) {
 
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-10 py-10">
-      <PageHeader eyebrow={date} title={t("today.title")} />
+      <HomeCover date={date} />
 
       {status && !status.hotkey.registered && (
         <div role="alert" className="flex items-start gap-2.5 rounded-xl bg-warn-bg px-4 py-3 text-[13px] text-warn">
@@ -77,6 +77,8 @@ export function Today({ status }: { status: AppStatus | null }) {
           </ul>
         )}
       </section>
+
+      <ModuleTiles />
 
       <p className="text-[13px] text-faint">
         {t("today.calendarSoon")} {t("today.hint")}

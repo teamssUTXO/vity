@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
 import { MarkdownTips } from "../components/MarkdownTips";
-import { WelcomeHero } from "../components/WelcomeHero";
 import { IconButton, Menu, statusChipClass } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
@@ -353,7 +352,6 @@ function PageEditor({ page }: { page: Page }) {
       </div>
 
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-5 px-10 pt-6 pb-24">
-        {page.source === "vity" && <WelcomeHero />}
         <textarea
           ref={titleRef}
           value={title}

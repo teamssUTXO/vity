@@ -1,26 +1,26 @@
-This page is yours: check the boxes, edit anything, then send it to the trash when you no longer need it.
+This is your notebook. Brainstorm the **biggest project humanity has ever seen** here, or ~~a terrible project~~ a really good one. vity doesn't judge.
 
-## Your first minute
+## Getting started
 
-- [x] Open vity with **Alt Space**
+- [x] Open vity with **Alt Space** (done, well played)
 - [ ] Create a space with the **+** next to Spaces
-- [ ] Press **Ctrl N** and write down an idea
+- [ ] Press **Ctrl N** and write down the first idea that comes to mind
 - [ ] Give it a status and a next step, right under its title
 
-## Ideas that move forward
+## One idea, one next step
 
-> An idea without a next step stays an idea.
+> An idea without a next step is a dream. Give it a date and it becomes a plan.
 
-Every page can carry a **status** (Idea, In progress, Paused, Done) and a **next step** with a date. On that day it shows up in **Today**, so nothing gets lost.
+Set a page to *In progress*, give it a next step and a date: on that day, it waits for you in **Today**.
+
+## Write the way you think
+
+Type `#` for a heading, `-` for a list, `[ ]` for a checkbox. Everything else lives in the lightbulb at the bottom right.
 
 ## Find anything
 
-Press **Ctrl K** and type a few letters. Titles, text and tags are searched as you type, accents or not.
-
-## Write without lifting your hands
-
-Formatting appears as you type: `#` for a heading, `-` for a list, `[ ]` for a checkbox, `>` for a quote, `**bold**` for **bold**. The lightbulb at the bottom right keeps the full list.
+**Ctrl K**, three letters, and there it is. Even if you forgot the accents.
 
 ---
 
-*Your pages are plain Markdown, stored on this computer only.*
+*Everything stays on your computer, in Markdown. Check the boxes, edit this page, or send it to the trash when you no longer need it.*

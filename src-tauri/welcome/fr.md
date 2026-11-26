@@ -1,26 +1,26 @@
-Cette page est à toi : coche les cases, modifie ce que tu veux, puis mets-la à la corbeille quand tu n'en as plus besoin.
+Ici, c'est ton carnet. Tu peux y brainstormer le projet le plus **gros que l'humanité ait jamais créé**, ou ~~un projet nul~~ un très bon projet. vity ne juge pas.
 
-## Ta première minute
+## Pour commencer
 
-- [x] Ouvrir vity avec **Alt Espace**
+- [x] Ouvrir vity avec **Alt Espace** (c'est fait, bravo)
 - [ ] Créer un espace avec le **+** à côté de Espaces
-- [ ] Faire **Ctrl N** et noter une idée
+- [ ] Faire **Ctrl N** et noter la première idée qui passe
 - [ ] Lui donner un statut et une prochaine étape, juste sous son titre
 
-## Des idées qui avancent
+## Une idée, une prochaine étape
 
-> Une idée sans prochaine étape reste une idée.
+> Une idée sans prochaine étape, c'est un rêve. Avec une date, ça devient un plan.
 
-Chaque page peut avoir un **statut** (Idée, En cours, En pause, Fait) et une **prochaine étape** datée. Ce jour-là, elle apparaît dans **Aujourd'hui** : rien ne se perd.
+Passe une page en *En cours*, donne-lui une prochaine étape et une date : le jour venu, elle t'attend dans **Aujourd'hui**.
 
-## Tout retrouver
+## Écris comme tu penses
 
-Fais **Ctrl K** et tape quelques lettres. Titres, texte et tags sont cherchés pendant la frappe, accents ou pas.
+Tape `#` pour un titre, `-` pour une liste, `[ ]` pour une case à cocher. Le reste t'attend dans l'ampoule, en bas à droite.
 
-## Écrire sans lâcher le clavier
+## Retrouve tout
 
-La mise en forme apparaît pendant la frappe : `#` pour un titre, `-` pour une liste, `[ ]` pour une case à cocher, `>` pour une citation, `**gras**` pour du **gras**. L'ampoule en bas à droite garde la liste complète.
+**Ctrl K**, trois lettres, et c'est là. Même si tu as oublié les accents.
 
 ---
 
-*Tes pages sont du Markdown simple, stocké uniquement sur cet ordinateur.*
+*Tout reste sur ton ordinateur, en Markdown. Coche les cases, modifie cette page, ou jette-la à la corbeille quand tu n'en as plus besoin.*

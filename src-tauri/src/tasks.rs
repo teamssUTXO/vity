@@ -176,6 +176,17 @@ pub fn update_task(conn: &Connection, id: i64, patch: &TaskPatch) -> Result<Task
             "UPDATE tasks SET done = ?1, done_at = CASE WHEN ?1 = 1 THEN {NOW} ELSE NULL END WHERE id = ?2"
         );
         conn.execute(&sql, params![done as i64, id]).map_err(err)?;
+        // "Done" is the page's status: done sets it, undone clears it (other statuses stay).
+        if let Some(pid) = current.page_id {
+            conn.execute(
+                &format!(
+                    "UPDATE pages SET status = CASE WHEN ?1 = 1 THEN 'done'
+                       WHEN status = 'done' THEN NULL ELSE status END, updated_at = {NOW} WHERE id = ?2"
+                ),
+                params![done as i64, pid],
+            )
+            .map_err(err)?;
+        }
     }
     conn.execute(&format!("UPDATE tasks SET updated_at = {NOW} WHERE id = ?1"), params![id]).map_err(err)?;
     get_task(conn, id)
@@ -278,6 +289,24 @@ mod tests {
         assert_eq!(titles(&c, "2026-11-26"), vec!["b", "a"]);
         let a = update_task(&c, a.id, &TaskPatch { done: Some(false), ..Default::default() }).unwrap();
         assert!(!a.done && a.done_at.is_none());
+    }
+
+    #[test]
+    fn done_is_the_page_status() {
+        let c = db();
+        let t = create_task(&c, "a", "2026-11-26", None, "user").unwrap();
+        let pid = t.page_id.unwrap();
+        let status = |c: &Connection| notes::get_page(c, pid).unwrap().status;
+        update_task(&c, t.id, &TaskPatch { done: Some(true), ..Default::default() }).unwrap();
+        assert_eq!(status(&c).as_deref(), Some("done"));
+        update_task(&c, t.id, &TaskPatch { done: Some(false), ..Default::default() }).unwrap();
+        assert_eq!(status(&c), None);
+
+        let patch = |s: &str| notes::PagePatch { status: Some(s.into()), ..Default::default() };
+        notes::update_page(&c, pid, &patch("done")).unwrap();
+        assert!(get_task(&c, t.id).unwrap().done);
+        notes::update_page(&c, pid, &patch("active")).unwrap();
+        assert!(!get_task(&c, t.id).unwrap().done);
     }
 
     #[test]

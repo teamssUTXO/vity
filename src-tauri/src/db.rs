@@ -144,6 +144,13 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE pages DROP COLUMN kind;
     "#,
+    // v5 — a task is done when its page has the "done" status: align the two.
+    r#"
+    UPDATE pages SET status = 'done'
+     WHERE id IN (SELECT page_id FROM tasks WHERE done = 1 AND page_id IS NOT NULL);
+    UPDATE tasks SET done = 1, done_at = COALESCE(done_at, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+     WHERE done = 0 AND page_id IN (SELECT id FROM pages WHERE status = 'done');
+    "#,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {

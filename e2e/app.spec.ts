@@ -33,6 +33,14 @@ test("task commands work through the real bridge", async ({ app }) => {
   await invoke(app, "page_update", { id: pageId, patch: { title: "e2e alpha renamed" } });
   expect((await list())[0].title).toBe("e2e alpha renamed");
 
+  // Done is the note's "done" status, both ways.
+  const statusOf = async () => (await invoke<{ status: string | null }>(app, "page_get", { id: pageId })).status;
+  expect(await statusOf()).toBe("done");
+  await invoke(app, "page_update", { id: pageId, patch: { status: "active" } });
+  expect((await list()).find((t) => t.id === a.id)!.done).toBe(false);
+  await invoke(app, "page_update", { id: pageId, patch: { status: "done" } });
+  expect((await list()).find((t) => t.id === a.id)!.done).toBe(true);
+
   const was = await invoke<boolean>(app, "carry_over_get");
   expect(await invoke(app, "carry_over_set", { enabled: false })).toBe(false);
   expect(await invoke(app, "carry_over_get")).toBe(false);
@@ -72,6 +80,27 @@ test("calendar views and Ctrl + wheel zoom", async ({ app }) => {
   await app.keyboard.up("Control");
   await expect(app.locator("[role=radio][aria-checked=true]")).toHaveAttribute("data-view", "dayGridMonth");
   expect(await app.evaluate(() => window.devicePixelRatio)).toBe(ratio);
+
+  // Year: the twelve months fit in the window, and a month's name opens it.
+  await app.locator("[data-view=multiMonthYear]").click();
+  await expect(app.locator(".fc-multimonth-month")).toHaveCount(12);
+  const bottom = await app.locator(".fc-multimonth").evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(bottom).toBeLessThanOrEqual(await app.evaluate(() => window.innerHeight));
+  await app.locator(".fc-multimonth-title").nth(1).click();
+  await expect(app.locator("[role=radio][aria-checked=true]")).toHaveAttribute("data-view", "dayGridMonth");
+  await expect(cells).toHaveCount(42);
+
+  // "Today" keeps the view: it moves without the view-change animation.
+  await app.evaluate(() => {
+    const w = window as unknown as { vtSeen: boolean };
+    w.vtSeen = false;
+    new MutationObserver(() => {
+      if (document.documentElement.dataset.vt) w.vtSeen = true;
+    }).observe(document.documentElement, { attributes: true });
+  });
+  await app.getByRole("button", { name: "Today", exact: true }).and(app.locator(":not([data-nav])")).click();
+  await expect(app.locator(`td[data-date="${day(0)}"]`)).toBeVisible();
+  expect(await app.evaluate(() => (window as unknown as { vtSeen: boolean }).vtSeen)).toBe(false);
 });
 
 test("add a task by typing, open its note, drag it to another day", async ({ app }) => {
@@ -92,6 +121,9 @@ test("add a task by typing, open its note, drag it to another day", async ({ app
   await expect(input).toHaveAttribute("placeholder", /./);
   const chip = app.locator(".fc-event", { hasText: "e2e typed task" });
   await expect(chip).toBeVisible();
+  // The day list shows it as a note line: no checkbox anywhere.
+  await expect(app.locator("aside [data-day-item=task]", { hasText: "e2e typed task" })).toBeVisible();
+  await expect(app.locator("[role=checkbox]")).toHaveCount(0);
 
   // Drag with real mouse events, in small steps like a person would.
   const from = (await chip.boundingBox())!;
@@ -117,4 +149,10 @@ test("a note with a next-step date shows in the calendar", async ({ app }) => {
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
   await expect(app.locator(`td[data-date="${today}"] .fc-event`, { hasText: "e2e dated note" })).toBeVisible();
+  // Same line as a task in the day list.
+  await app.getByRole("button", { name: "Today", exact: true }).and(app.locator(":not([data-nav])")).click();
+  const row = app.locator("aside [data-day-item=note]", { hasText: "e2e dated note" });
+  await expect(row).toContainText("e2e call");
+  await row.click();
+  await expect(app.locator("textarea")).toHaveValue("e2e dated note");
 });

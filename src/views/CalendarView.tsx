@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type React from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
@@ -7,8 +8,8 @@ import frLocale from "@fullcalendar/core/locales/fr";
 import type { DatesSetArg, DayCellContentArg, EventContentArg, EventDropArg, EventInput } from "@fullcalendar/core";
 import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import { TaskDnd } from "../components/TaskDnd";
-import { TaskGhost, TaskList, TaskProgress, useOpenTask } from "../components/TaskList";
-import { Button, IconButton, PageIcon } from "../components/ui";
+import { TaskGhost, TaskList, useOpenTask } from "../components/TaskList";
+import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { useBump, useData } from "../lib/data";
@@ -63,6 +64,47 @@ function animate(motion: Motion, change: () => void) {
   t.updateCallbackDone.catch(() => {});
 }
 
+/**
+ * Year view sizing: picks 2, 3 or 4 columns and a row height so the twelve months
+ * fit in the visible space, with the biggest day cells possible.
+ */
+const MONTH_CHROME = 54; // title, weekday letters and padding of one mini month
+const YEAR_PAD = 20; // padding and border around the months
+
+function fitYear(width: number, height: number) {
+  let best = { cols: 4, row: 12, cell: 0 };
+  for (const cols of [4, 3, 2]) {
+    const cellW = (width - YEAR_PAD) / cols / 7 - 2;
+    const row = ((height - YEAR_PAD) / (12 / cols) - MONTH_CHROME) / 6;
+    const cell = Math.min(cellW, row);
+    if (cell > best.cell) best = { cols, row: Math.max(12, Math.min(28, Math.floor(row))), cell };
+  }
+  return { cols: best.cols, row: best.row };
+}
+
+function useYearFit(body: React.RefObject<HTMLDivElement | null>) {
+  const [fit, setFit] = useState({ cols: 4, row: 22 });
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const measure = () => {
+      const scroller = el.closest("main");
+      const top = el.getBoundingClientRect().top + (scroller?.scrollTop ?? 0);
+      const next = fitYear(el.clientWidth, window.innerHeight - top - 16);
+      setFit((f) => (f.cols === next.cols && f.row === next.row ? f : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [body]);
+  return fit;
+}
+
 function useStoredView() {
   const [view, setView] = useState<View>(() => {
     try {
@@ -84,53 +126,17 @@ function useStoredView() {
 
 type Extended = { kind: "task"; task: Task } | { kind: "page"; page: PageSummary };
 
+/** A task and a dated note look the same: both are notes. Done ones are struck through. */
 function EventChip({ arg }: { arg: EventContentArg }) {
   const ext = arg.event.extendedProps as Extended;
-  if (ext.kind === "page") {
-    return (
-      <span className="flex min-w-0 items-center gap-1 px-1 text-[11px] leading-[18px] text-muted">
-        <FileText aria-hidden className="size-3 shrink-0" />
-        <span className="truncate">{arg.event.title}</span>
-      </span>
-    );
-  }
-  const done = ext.task.done;
+  const done = ext.kind === "task" ? ext.task.done : ext.page.status === "done";
   return (
     <span
-      className={`flex min-w-0 items-center gap-1.5 px-1 text-[11px] leading-[18px] ${done ? "text-faint line-through" : "text-ink"}`}
+      className={`flex min-w-0 items-center gap-1 px-1 text-[11px] leading-[18px] ${done ? "text-faint line-through" : "text-ink"}`}
     >
-      <span
-        aria-hidden
-        className={`size-2 shrink-0 rounded-full border ${done ? "border-faint bg-faint" : "border-muted"}`}
-      />
+      <FileText aria-hidden className="size-3 shrink-0 text-faint" />
       <span className="truncate">{arg.event.title}</span>
     </span>
-  );
-}
-
-/** Notes whose next step falls on the selected day. */
-function DayNotes({ items }: { items: PageSummary[] }) {
-  const { t } = useI18n();
-  const { go } = useRoute();
-  if (!items.length) return null;
-  return (
-    <div className="flex flex-col gap-1 border-t border-line pt-3">
-      <span className="px-2 text-xs text-faint">{t("calendar.notes")}</span>
-      {items.map((p) => (
-        <button
-          key={p.id}
-          type="button"
-          onClick={() => go({ view: "page", id: p.id, place: p.space_id ?? "inbox" })}
-          className="flex min-h-9 items-center gap-3 rounded-lg px-2 text-left hover:bg-side"
-        >
-          <PageIcon className="text-faint" />
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate text-[14px]">{p.title || t("common.untitled")}</span>
-            {p.next_step && <span className="truncate text-xs text-muted">→ {p.next_step}</span>}
-          </span>
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -142,6 +148,8 @@ export function CalendarView() {
   const today = todayIso();
   const cal = useRef<FullCalendar>(null);
   const root = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const yearFit = useYearFit(body);
   const [view, setView] = useStoredView();
   const [selected, setSelected] = useState(today);
   const [title, setTitle] = useState("");
@@ -158,7 +166,7 @@ export function CalendarView() {
     [range?.from, range?.to],
   );
   const { data: dayTasks } = useData(() => tasks.day(selected), [selected]);
-  const dayPages = (rangePages ?? []).filter((p) => p.next_step_date === selected);
+  const { data: dayPages } = useData(() => notes.due(selected, selected), [selected]);
 
   const events = useMemo<EventInput[]>(
     () => [
@@ -169,13 +177,16 @@ export function CalendarView() {
         allDay: true,
         extendedProps: { kind: "task", task, kindOrder: 0, doneOrder: task.done ? 1 : 0, position: task.position },
       })),
-      ...(rangePages ?? []).map((page) => ({
+      // A task's own note is already shown by the task on that day.
+      ...(rangePages ?? [])
+        .filter((page) => !(rangeTasks ?? []).some((x) => x.page_id === page.id && x.date === page.next_step_date))
+        .map((page) => ({
         id: `p${page.id}`,
         title: page.title || t("common.untitled"),
         start: page.next_step_date!,
         allDay: true,
-        extendedProps: { kind: "page", page, kindOrder: 1, doneOrder: 0, position: 0 },
-      })),
+        extendedProps: { kind: "page", page, kindOrder: 1, doneOrder: page.status === "done" ? 1 : 0, position: 0 },
+        })),
     ],
     [rangeTasks, rangePages, t],
   );
@@ -184,15 +195,18 @@ export function CalendarView() {
   const busy = useMemo(() => {
     const m = new Map<string, boolean>();
     for (const x of rangeTasks ?? []) m.set(x.date, (m.get(x.date) ?? false) || !x.done);
-    for (const p of rangePages ?? []) m.set(p.next_step_date!, true);
+    for (const p of rangePages ?? []) {
+      const d = p.next_step_date!;
+      m.set(d, (m.get(d) ?? false) || p.status !== "done");
+    }
     return m;
   }, [rangeTasks, rangePages]);
 
-  const changeView = (next: View) => {
+  const changeView = (next: View, date = selected) => {
     if (next === view) return;
     const motion: Motion = VIEWS.indexOf(next) > VIEWS.indexOf(view) ? "in" : "out";
     animate(motion, () => {
-      api()?.changeView(next, selected);
+      api()?.changeView(next, date);
       setView(next);
     });
   };
@@ -200,6 +214,8 @@ export function CalendarView() {
   viewRef.current = view;
   const changeRef = useRef(changeView);
   changeRef.current = changeView;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
 
   // Ctrl + wheel zooms between views instead of zooming the whole window.
   useEffect(() => {
@@ -221,6 +237,22 @@ export function CalendarView() {
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // Year: a month's name opens that month.
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const onClick = (e: MouseEvent) => {
+      const title = (e.target as Element).closest(".fc-multimonth-title");
+      const first = title?.closest(".fc-multimonth-month")?.querySelector<HTMLElement>("td[data-date]:not(.fc-day-disabled)");
+      const date = first?.dataset.date;
+      if (!date) return;
+      if (selectedRef.current.slice(0, 7) !== date.slice(0, 7)) setSelected(date);
+      changeRef.current("dayGridMonth", selectedRef.current.slice(0, 7) === date.slice(0, 7) ? selectedRef.current : date);
+    };
+    el.addEventListener("click", onClick);
+    return () => el.removeEventListener("click", onClick);
   }, []);
 
   const onDatesSet = (arg: DatesSetArg) => {
@@ -267,13 +299,12 @@ export function CalendarView() {
         </h1>
         <div className="ml-auto flex items-center gap-3">
           <div className="flex items-center gap-1">
+            {/* Same view, another day: no animation. */}
             <Button
-              onClick={() =>
-                animate("in", () => {
-                  api()?.today();
-                  setSelected(today);
-                })
-              }
+              onClick={() => {
+                api()?.today();
+                setSelected(today);
+              }}
             >
               {t("calendar.today")}
             </Button>
@@ -310,7 +341,12 @@ export function CalendarView() {
       </div>
 
       <div className="flex min-w-0 items-start gap-6">
-        <div className="vity-cal-body min-w-0 flex-1" data-cal-view={view}>
+        <div
+          ref={body}
+          className="vity-cal-body min-w-0 flex-1"
+          data-cal-view={view}
+          style={{ "--vity-year-row": `${yearFit.row}px` } as React.CSSProperties}
+        >
           <FullCalendar
             ref={cal}
             plugins={[dayGridPlugin, interactionPlugin, multiMonthPlugin]}
@@ -331,7 +367,13 @@ export function CalendarView() {
                 fixedWeekCount: false,
               },
               dayGridMonth: { dayMaxEvents: 3, fixedWeekCount: true },
-              multiMonthYear: { multiMonthMaxColumns: 3, multiMonthMinWidth: 240, showNonCurrentDates: false },
+              // Year: the twelve months fit on one screen, four by three.
+              multiMonthYear: {
+                multiMonthMaxColumns: yearFit.cols,
+                multiMonthMinWidth: 1,
+                showNonCurrentDates: false,
+                dayHeaderFormat: { weekday: "narrow" },
+              },
             }}
             events={view === "multiMonthYear" ? [] : events}
             eventOrder="kindOrder,doneOrder,position,title"
@@ -352,14 +394,10 @@ export function CalendarView() {
         </div>
 
         <aside className="sticky top-6 flex w-[320px] shrink-0 flex-col gap-3 rounded-2xl border border-line p-3">
-          <div className="flex flex-col gap-0.5 px-2 pt-1">
-            <span className="font-head text-[17px] font-semibold first-letter:uppercase">{selectedLabel}</span>
-            <TaskProgress items={dayTasks} />
-          </div>
+          <span className="px-2 pt-1 font-head text-[17px] font-semibold first-letter:uppercase">{selectedLabel}</span>
           <TaskDnd overlay={(task) => <TaskGhost task={task} />}>
-            <TaskList date={selected} items={dayTasks} />
+            <TaskList date={selected} items={dayTasks} pages={dayPages} />
           </TaskDnd>
-          <DayNotes items={dayPages} />
         </aside>
       </div>
       <p className="text-xs text-faint">{t("calendar.zoomHint")}</p>

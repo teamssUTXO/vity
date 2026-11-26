@@ -76,6 +76,7 @@ function addTask(title: string, date: string, extra: Partial<Task> = {}) {
 }
 addTask("Reply to the printer", day(-2));
 addTask("Send the invoice", day(-1), { done: true, done_at: now() });
+pages[pages.length - 1].status = "done";
 addTask("Review the MCP tool list", day(0));
 addTask("Book the dentist", day(0));
 addTask("Write the release notes", day(2));
@@ -204,7 +205,13 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
           (p as Record<string, unknown>)[k] = v === "" && k !== "title" && k !== "content" ? null : v;
         }
         p.updated_at = now();
-        if (patch.title?.trim()) for (const t of taskRows.filter((t) => t.page_id === p.id)) t.title = patch.title.trim();
+        for (const t of taskRows.filter((t) => t.page_id === p.id)) {
+          if (patch.title?.trim()) t.title = patch.title.trim();
+          if (patch.status !== undefined && t.done !== (patch.status === "done")) {
+            t.done = patch.status === "done";
+            t.done_at = t.done ? now() : null;
+          }
+        }
         return { ...p };
       }
       case "page_move":
@@ -254,6 +261,8 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
         if (patch.done !== undefined) {
           t.done = patch.done;
           t.done_at = patch.done ? now() : null;
+          const p = pages.find((p) => p.id === t.page_id);
+          if (p) p.status = patch.done ? "done" : p.status === "done" ? null : p.status;
         }
         return { ...t };
       }

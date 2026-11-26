@@ -360,6 +360,18 @@ pub fn update_page(conn: &Connection, id: i64, patch: &PagePatch) -> Result<Page
             )
             .map_err(err)?;
         }
+        // The linked task is done exactly when the page's status is "done".
+        if let Some(s) = &patch.status {
+            let done = empty_to_null(s) == Some("done");
+            conn.execute(
+                &format!(
+                    "UPDATE tasks SET done = ?1, done_at = CASE WHEN ?1 = 1 THEN {NOW} ELSE NULL END,
+                       updated_at = {NOW} WHERE page_id = ?2 AND done != ?1"
+                ),
+                params![done as i64, id],
+            )
+            .map_err(err)?;
+        }
     }
     get_page(conn, id)
 }

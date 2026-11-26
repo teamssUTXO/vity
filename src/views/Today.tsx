@@ -1,7 +1,7 @@
 import { ArrowRight, CalendarDays, TriangleAlert } from "lucide-react";
 import { HomeCover, ModuleTiles } from "../components/HomeHero";
 import { TaskDnd } from "../components/TaskDnd";
-import { TaskGhost, TaskList, TaskProgress } from "../components/TaskList";
+import { TaskGhost, TaskList } from "../components/TaskList";
 import { PageIcon, StatusChip } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { AppStatus } from "../lib/api";
@@ -94,7 +94,6 @@ export function Today({ status }: { status: AppStatus | null }) {
           <h2 className="text-[13px] font-medium text-muted">
             {t("tasks.title")}
           </h2>
-          <TaskProgress items={todayTasks} />
           <button
             type="button"
             onClick={() => go({ view: "calendar" })}

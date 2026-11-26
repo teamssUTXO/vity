@@ -1,6 +1,5 @@
 import { call } from "./call";
 
-export type Kind = "note" | "card";
 export type Status = "idea" | "active" | "paused" | "done";
 export const STATUSES: Status[] = ["idea", "active", "paused", "done"];
 
@@ -16,7 +15,6 @@ export type Space = { id: number; name: string; position: number; page_count: nu
 export type PageSummary = {
   id: number;
   space_id: number | null;
-  kind: Kind;
   title: string;
   status: Status | null;
   next_step: string | null;
@@ -30,7 +28,6 @@ export type PageSummary = {
 export type Page = {
   id: number;
   space_id: number | null;
-  kind: Kind;
   title: string;
   content: string;
   status: Status | null;
@@ -46,7 +43,6 @@ export type Page = {
 export type PagePatch = Partial<{
   title: string;
   content: string;
-  kind: Kind;
   status: Status | "";
   next_step: string;
   next_step_date: string;
@@ -55,7 +51,6 @@ export type PagePatch = Partial<{
 
 export type SearchHit = {
   id: number;
-  kind: Kind;
   title: string;
   space_id: number | null;
   space_name: string | null;
@@ -74,8 +69,8 @@ export const notes = {
 
   pages: (scope: Scope) => call<PageSummary[]>("pages_list", { scope }),
   page: (id: number) => call<Page>("page_get", { id }),
-  createPage: (place: Place, kind: Kind, title?: string) =>
-    call<Page>("page_create", { spaceId: place === "inbox" ? null : place, kind, title }),
+  createPage: (place: Place, title?: string) =>
+    call<Page>("page_create", { spaceId: place === "inbox" ? null : place, title }),
   updatePage: (id: number, patch: PagePatch) => call<Page>("page_update", { id, patch }),
   movePage: (id: number, place: Place) =>
     call<void>("page_move", { id, spaceId: place === "inbox" ? null : place }),

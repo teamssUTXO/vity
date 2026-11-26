@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { RotateCcw, Trash2 } from "lucide-react";
-import { Button, ConfirmDialog, IconButton, KindIcon } from "../components/ui";
+import { Button, ConfirmDialog, IconButton, PageIcon } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, type PageSummary } from "../lib/notes";
@@ -34,7 +34,7 @@ export function TrashView() {
             const title = p.title || t("common.untitled");
             return (
               <li key={p.id} className="group flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-soft">
-                <KindIcon kind={p.kind} className="text-faint" />
+                <PageIcon className="text-faint" />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className={`truncate ${p.title ? "" : "text-faint"}`}>{title}</span>
                   {p.deleted_at && (

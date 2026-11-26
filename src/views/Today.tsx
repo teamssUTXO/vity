@@ -1,30 +1,42 @@
-import type { ReactNode } from "react";
+import { ArrowRight, TriangleAlert } from "lucide-react";
+import { PageIcon, StatusChip } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { AppStatus } from "../lib/api";
+import { useData } from "../lib/data";
+import { formatDay, todayIso } from "../lib/dates";
+import { notes, type PageSummary } from "../lib/notes";
+import { useRoute } from "../lib/route";
 import { PageHeader } from "./PageHeader";
 
-function StatusRow({
-  label,
-  state,
-  children,
-}: {
-  label: string;
-  state: "ok" | "warn" | "neutral";
-  children: ReactNode;
-}) {
-  const { t } = useI18n();
-  const chip = {
-    ok: "bg-ok-bg text-ok",
-    warn: "bg-warn-bg text-warn",
-    neutral: "bg-soft text-muted",
-  }[state];
-  const text = { ok: t("status.ok"), warn: t("status.warn"), neutral: t("status.info") }[state];
+function DueRow({ page, today }: { page: PageSummary; today: string }) {
+  const { t, intl } = useI18n();
+  const { go } = useRoute();
+  const late = page.next_step_date! < today;
   return (
-    <div className="grid grid-cols-[180px_minmax(0,1fr)_auto] items-center gap-4 border-b border-line py-3 last:border-b-0">
-      <span className="text-muted">{label}</span>
-      <span className="min-w-0 break-words">{children}</span>
-      <span className={`rounded-full px-2.5 py-px text-xs font-medium ${chip}`}>{text}</span>
-    </div>
+    <li>
+      <button
+        type="button"
+        onClick={() => go({ view: "page", id: page.id, place: page.space_id ?? "inbox" })}
+        className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-soft"
+      >
+        <PageIcon className="mt-[3px] text-faint" />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-medium">{page.title || t("common.untitled")}</span>
+            {page.status && <StatusChip status={page.status} />}
+          </span>
+          {page.next_step && (
+            <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
+              <ArrowRight aria-hidden className="size-3 shrink-0" />
+              <span className="truncate">{page.next_step}</span>
+            </span>
+          )}
+        </span>
+        <span className={`shrink-0 pt-px text-xs ${late ? "font-medium text-warn" : "text-faint"}`}>
+          {late ? `${t("today.overdue")} · ${formatDay(page.next_step_date!, intl)}` : t("date.today")}
+        </span>
+      </button>
+    </li>
   );
 }
 
@@ -33,36 +45,42 @@ export function Today({ status }: { status: AppStatus | null }) {
   const date = new Intl.DateTimeFormat(intl, { weekday: "long", day: "numeric", month: "long" }).format(
     new Date(),
   );
+  const today = todayIso();
+  const { data: pages } = useData(() => notes.pages("all"), []);
+  const due = (pages ?? [])
+    .filter((p) => p.next_step_date && p.next_step_date <= today && p.status !== "done")
+    .sort((a, b) => a.next_step_date!.localeCompare(b.next_step_date!));
 
   return (
-    <div className="mx-auto flex w-full max-w-[680px] flex-col gap-8 px-10 py-10">
+    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-10 py-10">
       <PageHeader eyebrow={date} title={t("today.title")} />
 
-      <section className="rounded-xl border border-line px-5 py-2">
-        {status ? (
-          <>
-            <StatusRow label={t("status.hotkey")} state={status.hotkey.registered ? "ok" : "warn"}>
-              {rich(status.hotkey.registered ? "status.hotkeyOk" : "status.hotkeyConflict", {
-                key: <kbd>{shortcut(status.hotkey.shortcut)}</kbd>,
-              })}
-            </StatusRow>
-            <StatusRow label={t("status.autostart")} state={status.autostart_enabled ? "ok" : "neutral"}>
-              {status.autostart_enabled
-                ? t("status.autostartOn")
-                : status.dev
-                  ? t("status.autostartDev")
-                  : t("status.autostartOff")}
-            </StatusRow>
-            <StatusRow label={t("status.data")} state="neutral">
-              <span className="text-[13px] text-muted">{status.db_path}</span>
-            </StatusRow>
-          </>
+      {status && !status.hotkey.registered && (
+        <div role="alert" className="flex items-start gap-2.5 rounded-xl bg-warn-bg px-4 py-3 text-[13px] text-warn">
+          <TriangleAlert aria-hidden className="mt-px size-4 shrink-0" />
+          <span>{rich("today.hotkeyConflict", { key: <kbd>{shortcut(status.hotkey.shortcut)}</kbd> })}</span>
+        </div>
+      )}
+
+      <section className="flex flex-col gap-2.5">
+        <h2 className="text-[13px] font-medium text-muted">{t("today.nextSteps")}</h2>
+        {pages && due.length === 0 ? (
+          <div className="flex flex-col gap-0.5 rounded-2xl border border-dashed border-line px-4 py-6 text-center">
+            <span className="font-medium">{t("today.nextStepsEmpty")}</span>
+            <span className="text-[13px] text-muted">{t("today.nextStepsHint")}</span>
+          </div>
         ) : (
-          <p className="py-3 text-muted">{t("today.loading")}</p>
+          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
+            {due.map((p) => (
+              <DueRow key={p.id} page={p} today={today} />
+            ))}
+          </ul>
         )}
       </section>
 
-      <p className="text-[13px] text-faint">{rich("today.hint", { esc: <kbd>{t("key.esc")}</kbd> })}</p>
+      <p className="text-[13px] text-faint">
+        {t("today.calendarSoon")} {rich("today.hint", { esc: <kbd>{t("key.esc")}</kbd> })}
+      </p>
     </div>
   );
 }

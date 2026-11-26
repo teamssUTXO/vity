@@ -20,6 +20,10 @@ export const api = {
   getAppStatus: () => invoke<AppStatus>("get_app_status"),
   getLocale: () => invoke<Locale>("get_locale"),
   setLocale: (locale: Locale) => invoke<void>("set_locale", { locale }),
+  /** The saved choice; the installed build applies it to the Windows Run entry. */
+  getAutostart: () => invoke<boolean>("get_autostart_setting"),
+  setAutostart: (enabled: boolean) => invoke<boolean>("set_autostart", { enabled }),
+  openDataDir: () => invoke<void>("open_data_dir"),
   hideMainWindow: () => invoke<void>("hide_main_window"),
   quitApp: () => invoke<void>("quit_app"),
 };

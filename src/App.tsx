@@ -60,7 +60,7 @@ function Shell() {
       } else if (key === "n") {
         e.preventDefault();
         setPalette(false);
-        const page = await notes.createPage(place, e.shiftKey ? "card" : "note");
+        const page = await notes.createPage(place);
         bump();
         go({ view: "page", id: page.id, place });
       }
@@ -90,7 +90,7 @@ function Shell() {
           {route.view === "calendar" && <Upcoming title={t("nav.calendar")} step={3} />}
           {route.view === "alerts" && <Upcoming title={t("nav.alerts")} step={4} />}
           {route.view === "mcp" && <Mcp />}
-          {route.view === "settings" && <Settings />}
+          {route.view === "settings" && <Settings status={status} />}
           {route.view === "trash" && <TrashView />}
           {route.view === "place" && <PlaceView key={String(route.place)} place={route.place} />}
           {route.view === "page" && <PageView id={route.id} />}

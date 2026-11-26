@@ -10,6 +10,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@daypicker/react": "10.0.2",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource/outfit": "^5.3.0",
     "@tauri-apps/api": "^2",

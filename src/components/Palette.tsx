@@ -7,7 +7,6 @@ import {
   FolderPlus,
   Hash,
   Inbox,
-  Lightbulb,
   Plug,
   Search,
   SlidersHorizontal,
@@ -18,7 +17,7 @@ import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, type SearchHit } from "../lib/notes";
 import { useRoute, type Route } from "../lib/route";
-import { KindIcon, Snippet, useEscape } from "./ui";
+import { PageIcon, Snippet, useEscape } from "./ui";
 
 type Item = {
   id: string;
@@ -71,16 +70,16 @@ export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpa
     go(r);
     onClose();
   };
-  const create = (kind: "note" | "card") => async () => {
+  const create = async () => {
     onClose();
-    const page = await notes.createPage(place, kind);
+    const page = await notes.createPage(place);
     bump();
     go({ view: "page", id: page.id, place });
   };
 
   const pageItems: Item[] = hits.map((h) => ({
     id: `page-${h.id}`,
-    icon: <KindIcon kind={h.kind} />,
+    icon: <PageIcon />,
     label: h.title || t("common.untitled"),
     detail: h.snippet ? <Snippet text={h.snippet} /> : (h.space_name ?? t("nav.inbox")),
     run: open({ view: "page", id: h.id, place: h.space_id ?? "inbox" }),
@@ -88,8 +87,7 @@ export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpa
 
   const actionItems: Item[] = useMemo(() => {
     const actions: Item[] = [
-      { id: "new-note", icon: <FilePlus2 />, label: t("list.newNote"), detail: <kbd>Ctrl N</kbd>, run: create("note") },
-      { id: "new-card", icon: <Lightbulb />, label: t("list.newCard"), run: create("card") },
+      { id: "new-page", icon: <FilePlus2 />, label: t("list.newPage"), detail: <kbd>Ctrl N</kbd>, run: create },
       {
         id: "new-space",
         icon: <FolderPlus />,
@@ -113,7 +111,7 @@ export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpa
       { id: "go-mcp", icon: <Plug />, label: t("nav.mcp"), run: open({ view: "mcp" }) },
       { id: "go-settings", icon: <SlidersHorizontal />, label: t("nav.settings"), run: open({ view: "settings" }) },
     ];
-    return query.trim() ? actions.filter((a) => matches(a.label, query)) : actions.slice(0, 3);
+    return query.trim() ? actions.filter((a) => matches(a.label, query)) : actions.slice(0, 2);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, spaces, t, place]);
 

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
-import { FileText, Lightbulb } from "lucide-react";
+import { Check, FileText } from "lucide-react";
 import { useI18n } from "../i18n";
-import type { Kind, Status } from "../lib/notes";
+import type { Status } from "../lib/notes";
 
 /**
  * Escape normally hides the whole window (App). Overlays claim it first:
@@ -72,27 +72,34 @@ export function StatusChip({ status }: { status: Status }) {
   const { t } = useI18n();
   return (
     <span className={`shrink-0 rounded-full px-2 py-px text-xs font-medium ${statusStyle[status]}`}>
-      {t(`cardStatus.${status}`)}
+      {t(`pageStatus.${status}`)}
     </span>
   );
 }
 
 export const statusChipClass = (s: Status) => statusStyle[s];
 
-export function KindIcon({ kind, className = "" }: { kind: Kind; className?: string }) {
-  const Icon = kind === "card" ? Lightbulb : FileText;
-  return <Icon aria-hidden className={`size-[15px] shrink-0 ${className}`} strokeWidth={1.8} />;
+export function PageIcon({ className = "" }: { className?: string }) {
+  return <FileText aria-hidden className={`size-[15px] shrink-0 ${className}`} strokeWidth={1.8} />;
 }
 
-/** Small popover menu anchored under its trigger. */
-export function Menu({
+type TriggerProps = { onClick: () => void; "aria-expanded": boolean };
+
+/** Floating panel anchored under its trigger; closes on outside click and Escape. */
+export function Popover({
   trigger,
-  items,
+  children,
   align = "right",
+  role = "dialog",
+  label,
+  className = "",
 }: {
-  trigger: (props: { onClick: () => void; "aria-expanded": boolean }) => ReactNode;
-  items: { label: string; onSelect: () => void; danger?: boolean; icon?: ReactNode }[];
+  trigger: (props: TriggerProps) => ReactNode;
+  children: (close: () => void) => ReactNode;
   align?: "left" | "right";
+  role?: "dialog" | "menu";
+  label?: string;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -110,31 +117,90 @@ export function Menu({
       {trigger({ onClick: () => setOpen((o) => !o), "aria-expanded": open })}
       {open && (
         <div
-          role="menu"
-          className={`animate-pop absolute top-full z-30 mt-1 min-w-[180px] rounded-xl border border-line bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)] ${
+          role={role}
+          aria-label={label}
+          className={`animate-pop absolute top-full z-30 mt-1 rounded-xl border border-line bg-white shadow-[0_8px_24px_rgba(0,0,0,0.08)] ${
             align === "right" ? "right-0" : "left-0"
-          }`}
+          } ${className}`}
         >
-          {items.map((it) => (
-            <button
-              key={it.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                it.onSelect();
-              }}
-              className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-soft [&>svg]:size-[14px] ${
-                it.danger ? "text-danger" : "text-ink"
-              }`}
-            >
-              {it.icon}
-              {it.label}
-            </button>
-          ))}
+          {children(() => setOpen(false))}
         </div>
       )}
     </div>
+  );
+}
+
+type MenuItem = { label: string; onSelect: () => void; danger?: boolean; icon?: ReactNode; checked?: boolean };
+
+/** Small popover menu anchored under its trigger. */
+export function Menu({
+  trigger,
+  items,
+  align = "right",
+}: {
+  trigger: (props: TriggerProps) => ReactNode;
+  items: MenuItem[];
+  align?: "left" | "right";
+}) {
+  return (
+    <Popover trigger={trigger} align={align} role="menu" className="min-w-[180px] p-1">
+      {(close) =>
+        items.map((it) => (
+          <button
+            key={it.label}
+            type="button"
+            role={it.checked === undefined ? "menuitem" : "menuitemradio"}
+            aria-checked={it.checked}
+            onClick={() => {
+              close();
+              it.onSelect();
+            }}
+            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-soft [&>svg]:size-[14px] ${
+              it.danger ? "text-danger" : "text-ink"
+            }`}
+          >
+            {it.icon}
+            <span className="flex-1">{it.label}</span>
+            {it.checked && <Check aria-hidden className="text-ink" />}
+          </button>
+        ))
+      }
+    </Popover>
+  );
+}
+
+/** On/off switch with the ARIA switch role. */
+export function Switch({
+  checked,
+  onChange,
+  disabled,
+  ...aria
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      {...aria}
+      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-40 ${
+        checked ? "bg-ink" : "bg-line-strong"
+      }`}
+    >
+      <span
+        className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-transform ${
+          checked ? "translate-x-4" : ""
+        }`}
+      />
+    </button>
   );
 }
 

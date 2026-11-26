@@ -35,7 +35,7 @@ Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusq
 ## Roadmap
 
 1. Shell: window, global hotkey, tray, autostart, SQLite
-2. Notepad: spaces, pages, idea cards, search
+2. Notepad: spaces, Markdown pages with optional status, next step and tags, search
 3. Calendar: day tasks, automatic carry-over (can be disabled)
 4. Full-screen alerts
 5. Always-on-top sticky notes
@@ -44,6 +44,6 @@ Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusq
    - pick the language (preselected from Windows)
    - try the shortcut live: press it to move to the next screen, or choose another one
    - start with Windows, carry unfinished tasks over to the next day
-   - create a first space and capture a first idea card
+   - create a first space and capture a first idea
    - optionally connect an AI client over MCP
 8. Windows installer (NSIS) and release

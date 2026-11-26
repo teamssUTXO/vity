@@ -2,6 +2,8 @@
 // It mirrors notes.rs closely enough to build and check the UI; it is not the source of truth.
 import type { Page, PagePatch, PageSummary, Scope, SearchHit, Space } from "./notes";
 import { MARK_END, MARK_START } from "./notes";
+// Same welcome page the Rust side seeds on first launch.
+import welcome from "../../src-tauri/welcome/en.md?raw";
 
 const now = () => new Date().toISOString();
 let nextId = 100;
@@ -14,14 +16,13 @@ const spaces: Space[] = [
 type Row = Page & { deleted_at: string | null };
 const pages: Row[] = [];
 
-function seed(space_id: number | null, kind: Page["kind"], title: string, content: string, extra: Partial<Row> = {}) {
+function seed(space_id: number | null, title: string, content: string, extra: Partial<Row> = {}) {
   pages.push({
     id: nextId++,
     space_id,
-    kind,
     title,
     content,
-    status: kind === "card" ? "idea" : null,
+    status: null,
     next_step: null,
     next_step_date: null,
     tags: [],
@@ -32,15 +33,16 @@ function seed(space_id: number | null, kind: Page["kind"], title: string, conten
     ...extra,
   });
 }
-seed(1, "card", "MCP server", "Expose **spaces**, pages and tasks to Claude.\n\n- [ ] list tools\n- [ ] write skill", {
+seed(null, "Welcome to vity", welcome.trim(), { source: "vity" });
+seed(1, "MCP server", "Expose **spaces**, pages and tasks to Claude.\n\n- [ ] list tools\n- [ ] write skill", {
   status: "active",
   next_step: "Draft the tool list",
   next_step_date: "2026-12-02",
   tags: ["ai", "mcp"],
 });
-seed(1, "note", "Release checklist", "# Before release\n\n1. Bump version\n2. Build NSIS installer");
-seed(2, "note", "Tomatoes", "Plant in **May**, water every evening.");
-seed(null, "card", "Idea: weekly review", "Every Friday, look back at done tasks.", { tags: ["habit"] });
+seed(1, "Release checklist", "# Before release\n\n1. Bump version\n2. Build NSIS installer");
+seed(2, "Tomatoes", "Plant in **May**, water every evening.");
+seed(null, "Idea: weekly review", "Every Friday, look back at done tasks.", { status: "idea", tags: ["habit"] });
 
 const strip = (md: string) =>
   md
@@ -55,7 +57,6 @@ const excerpt = (md: string) => {
 const summary = (p: Row): PageSummary => ({
   id: p.id,
   space_id: p.space_id,
-  kind: p.kind,
   title: p.title,
   status: p.status,
   next_step: p.next_step,
@@ -80,7 +81,6 @@ function search(query: string, limit: number): SearchHit[] {
   const words = query.split(/\s+/).filter(Boolean).map(strip_accents);
   const hit = (p: Row, snippet: string): SearchHit => ({
     id: p.id,
-    kind: p.kind,
     title: p.title,
     space_id: p.space_id,
     space_name: spaces.find((s) => s.id === p.space_id)?.name ?? null,
@@ -146,8 +146,7 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       case "page_get":
         return { ...find(id) };
       case "page_create": {
-        const kind = a.kind as Page["kind"];
-        seed((a.spaceId as number | null) ?? null, kind, String(a.title ?? ""), "");
+        seed((a.spaceId as number | null) ?? null, String(a.title ?? ""), "");
         return { ...pages[pages.length - 1] };
       }
       case "page_update": {

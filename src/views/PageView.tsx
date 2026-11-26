@@ -5,7 +5,21 @@ import { Markdown } from "@tiptap/markdown";
 import { Placeholder } from "@tiptap/extensions";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
-import { ArrowLeft, ChevronRight, Ellipsis, FileText, FolderInput, Hash, Inbox, Lightbulb, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  CircleDashed,
+  Ellipsis,
+  FolderInput,
+  Hash,
+  Inbox,
+  Trash2,
+  X,
+} from "lucide-react";
+import { DatePicker } from "../components/DatePicker";
+import { MarkdownTips } from "../components/MarkdownTips";
 import { IconButton, Menu, statusChipClass } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
@@ -71,6 +85,9 @@ function SaveIndicator({ state }: { state: SaveState }) {
   );
 }
 
+const ghost =
+  "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-faint transition-colors hover:bg-soft hover:text-muted [&>svg]:size-[14px]";
+
 function TagsInput({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState("");
@@ -80,9 +97,9 @@ function TagsInput({ tags, onChange }: { tags: string[]; onChange: (tags: string
     setDraft("");
   };
   return (
-    <div className="flex min-h-8 flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1">
       {tags.map((tag) => (
-        <span key={tag} className="flex items-center gap-0.5 rounded-md bg-soft-2 py-0.5 pr-0.5 pl-1.5 text-xs text-muted">
+        <span key={tag} className="flex h-6 items-center gap-0.5 rounded-md bg-soft pr-0.5 pl-1.5 text-xs text-muted">
           #{tag}
           <button
             type="button"
@@ -94,87 +111,119 @@ function TagsInput({ tags, onChange }: { tags: string[]; onChange: (tags: string
           </button>
         </span>
       ))}
-      <input
-        value={draft}
-        aria-label={t("page.tags")}
-        placeholder={tags.length ? "" : t("page.tagsPlaceholder")}
-        onChange={(e) => setDraft(e.target.value.replace(",", ""))}
-        onBlur={add}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === ",") {
-            e.preventDefault();
-            add();
-          } else if (e.key === "Backspace" && !draft && tags.length) {
-            onChange(tags.slice(0, -1));
-          }
-        }}
-        className="min-w-24 flex-1 bg-transparent py-1 text-[13px] outline-none placeholder:text-faint"
-      />
+      <label className="flex h-7 items-center gap-1 rounded-md px-2 text-faint focus-within:bg-soft hover:bg-soft">
+        <Hash aria-hidden className="size-[13px] shrink-0" />
+        <input
+          value={draft}
+          aria-label={t("page.tags")}
+          placeholder={t("page.addTag")}
+          onChange={(e) => setDraft(e.target.value.replace(",", ""))}
+          onBlur={add}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === ",") {
+              e.preventDefault();
+              add();
+            } else if (e.key === "Backspace" && !draft && tags.length) {
+              onChange(tags.slice(0, -1));
+            }
+          }}
+          style={{ width: `${Math.max(draft.length, t("page.addTag").length) + 1}ch` }}
+          className="bg-transparent text-[13px] text-ink outline-none placeholder:text-faint focus-visible:outline-none"
+        />
+      </label>
     </div>
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-3 py-1">
-      <span className="text-[13px] text-muted">{label}</span>
-      {children}
-    </div>
-  );
-}
+type Props = Pick<Page, "status" | "next_step" | "next_step_date" | "tags">;
 
-function CardFields({
-  page,
-  onChange,
-}: {
-  page: Pick<Page, "status" | "next_step" | "next_step_date" | "tags">;
-  onChange: (patch: Partial<Page>) => void;
-}) {
+const statusDot: Record<Status, string> = {
+  idea: "bg-info",
+  active: "bg-ok",
+  paused: "bg-warn",
+  done: "bg-faint",
+};
+
+function StatusPicker({ status, onChange }: { status: Status | null; onChange: (s: Status | "") => void }) {
   const { t } = useI18n();
   return (
-    <section className="flex flex-col rounded-xl border border-line px-4 py-2">
-      <Field label={t("page.status")}>
-        <div role="radiogroup" aria-label={t("page.status")} className="flex flex-wrap gap-1">
-          {STATUSES.map((s: Status) => {
-            const active = page.status === s;
-            return (
-              <button
-                key={s}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => onChange({ status: s })}
-                className={`rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors ${
-                  active ? statusChipClass(s) : "text-muted hover:bg-soft hover:text-ink"
-                }`}
-              >
-                {t(`cardStatus.${s}`)}
-              </button>
-            );
-          })}
-        </div>
-      </Field>
-      <Field label={t("page.nextStep")}>
-        <div className="flex items-center gap-2">
-          <input
-            value={page.next_step ?? ""}
-            onChange={(e) => onChange({ next_step: e.target.value })}
-            placeholder={t("page.nextStepPlaceholder")}
-            aria-label={t("page.nextStep")}
-            className="h-8 min-w-0 flex-1 rounded-lg bg-soft px-2.5 text-[13px] outline-none placeholder:text-faint focus:bg-soft-2"
+    <Menu
+      align="left"
+      trigger={(p) =>
+        status ? (
+          <button
+            type="button"
+            {...p}
+            aria-label={`${t("page.status")}: ${t(`pageStatus.${status}`)}`}
+            className={`inline-flex h-6 items-center gap-1 rounded-full pr-1.5 pl-2.5 text-xs font-medium ${statusChipClass(status)}`}
+          >
+            {t(`pageStatus.${status}`)}
+            <ChevronDown aria-hidden className="size-3 opacity-60" />
+          </button>
+        ) : (
+          <button type="button" {...p} className={ghost}>
+            <CircleDashed aria-hidden />
+            {t("page.addStatus")}
+          </button>
+        )
+      }
+      items={[
+        ...STATUSES.map((s) => ({
+          label: t(`pageStatus.${s}`),
+          icon: <span className={`size-2 rounded-full ${statusDot[s]}`} />,
+          checked: status === s,
+          onSelect: () => onChange(s),
+        })),
+        ...(status ? [{ label: t("page.noStatus"), icon: <X />, onSelect: () => onChange("") }] : []),
+      ]}
+    />
+  );
+}
+
+/** Optional properties of any page: status, next step with a date, tags. */
+function Properties({ props, onChange }: { props: Props; onChange: (patch: PagePatch) => void }) {
+  const { t } = useI18n();
+  const [editingStep, setEditingStep] = useState(false);
+  const stepRef = useRef<HTMLInputElement>(null);
+  const showStep = editingStep || !!props.next_step || !!props.next_step_date;
+
+  useEffect(() => {
+    if (editingStep) stepRef.current?.focus();
+  }, [editingStep]);
+
+  return (
+    <section aria-label={t("page.properties")} className="-ml-2 flex flex-col gap-0.5">
+      <div className="flex flex-wrap items-center gap-1">
+        <StatusPicker status={props.status} onChange={(status) => onChange({ status })} />
+        {!showStep && (
+          <button type="button" className={ghost} onClick={() => setEditingStep(true)}>
+            <ArrowRight aria-hidden />
+            {t("page.addNextStep")}
+          </button>
+        )}
+        <TagsInput tags={props.tags} onChange={(tags) => onChange({ tags })} />
+      </div>
+      {showStep && (
+        <div className="flex items-center gap-1">
+          <label className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 focus-within:bg-soft hover:bg-soft">
+            <ArrowRight aria-hidden className="size-[14px] shrink-0 text-faint" />
+            <input
+              ref={stepRef}
+              value={props.next_step ?? ""}
+              onChange={(e) => onChange({ next_step: e.target.value })}
+              onBlur={() => setEditingStep(false)}
+              placeholder={t("page.nextStepPlaceholder")}
+              aria-label={t("page.nextStep")}
+              className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint focus-visible:outline-none"
+            />
+          </label>
+          <DatePicker
+            value={props.next_step_date}
+            label={t("page.date")}
+            onChange={(next_step_date) => onChange({ next_step_date })}
           />
-          <input
-            type="date"
-            value={page.next_step_date ?? ""}
-            onChange={(e) => onChange({ next_step_date: e.target.value })}
-            aria-label={t("page.date")}
-            className="h-8 rounded-lg bg-soft px-2 text-[13px] text-muted outline-none focus:bg-soft-2"
-          />
         </div>
-      </Field>
-      <Field label={t("page.tags")}>
-        <TagsInput tags={page.tags} onChange={(tags) => onChange({ tags })} />
-      </Field>
+      )}
     </section>
   );
 }
@@ -187,8 +236,7 @@ function PageEditor({ page }: { page: Page }) {
   const { data: spaces = [] } = useData(notes.spaces, []);
 
   const [title, setTitle] = useState(page.title);
-  const [kind, setKind] = useState(page.kind);
-  const [card, setCard] = useState({
+  const [props, setProps] = useState<Props>({
     status: page.status,
     next_step: page.next_step,
     next_step_date: page.next_step_date,
@@ -226,22 +274,13 @@ function PageEditor({ page }: { page: Page }) {
 
   const placeName = place === "inbox" ? t("nav.inbox") : (spaces.find((s) => s.id === place)?.name ?? "");
 
-  const changeCard = (patch: Partial<Page>) => {
-    setCard((c) => ({ ...c, ...patch }));
-    save(patch as PagePatch);
-  };
-
-  const toggleKind = async () => {
-    const next = kind === "card" ? "note" : "card";
-    setKind(next);
-    const patch: PagePatch = { kind: next };
-    if (next === "card" && !card.status) {
-      patch.status = "idea";
-      setCard((c) => ({ ...c, status: "idea" }));
-    }
+  const changeProps = (patch: PagePatch) => {
+    // "" clears a field on the backend; locally it means null.
+    const local = Object.fromEntries(
+      Object.entries(patch).map(([k, v]) => [k, v === "" ? null : v]),
+    ) as Partial<Props>;
+    setProps((c) => ({ ...c, ...local }));
     save(patch);
-    await flush();
-    bump();
   };
 
   const moveTo = async (target: Place) => {
@@ -273,6 +312,7 @@ function PageEditor({ page }: { page: Page }) {
         <ChevronRight aria-hidden className="size-3.5 shrink-0 text-faint" />
         <span className="min-w-0 flex-1 truncate px-1 text-[13px]">{title || t("common.untitled")}</span>
         <SaveIndicator state={state} />
+        <MarkdownTips />
         <Menu
           trigger={(p) => (
             <IconButton label={t("page.moveTo")} {...p}>
@@ -288,9 +328,6 @@ function PageEditor({ page }: { page: Page }) {
             </IconButton>
           )}
           items={[
-            kind === "card"
-              ? { label: t("page.toNote"), icon: <FileText />, onSelect: toggleKind }
-              : { label: t("page.toCard"), icon: <Lightbulb />, onSelect: toggleKind },
             {
               label: t("page.trash"),
               icon: <Trash2 />,
@@ -331,7 +368,7 @@ function PageEditor({ page }: { page: Page }) {
           }}
           className="resize-none overflow-hidden bg-transparent font-head text-[30px] leading-tight font-semibold tracking-[-0.02em] outline-none placeholder:text-faint"
         />
-        {kind === "card" && <CardFields page={card} onChange={changeCard} />}
+        <Properties props={props} onChange={changeProps} />
         <EditorContent editor={editor} className="flex-1 cursor-text" onClick={() => editor?.commands.focus()} />
       </div>
     </div>

@@ -65,6 +65,8 @@ export const en = {
   "settings.openFolder": "Open folder",
   "settings.openFolderFailed": "Could not open the folder: {error}",
   "settings.version": "Version",
+  "settings.cover": "Today banner",
+  "settings.coverHint": "The banner at the top of Today, with the shortcut and a glimpse of vity.",
 
   // Common
   "common.cancel": "Cancel",
@@ -150,6 +152,13 @@ export const en = {
   "home.headline": "Catch every idea.\nPlan your day.\nForget nothing.",
   "home.tagline": "Notes, a day planner, reminders and sticky notes. Always one shortcut away.",
   "home.keys": "{keys} opens vity from any app",
+  "home.demoPage": "Launch the podcast",
+  "home.demoStep": "Record the first episode",
+  "home.demoToday": "Today",
+  "home.demoTask1": "Buy a microphone",
+  "home.demoTask2": "Write the intro",
+  "home.demoAlert": "15:00 · Call with Sam",
+  "home.hideCover": "Hide this banner",
   "home.inside": "What's inside",
   "home.ready": "Ready",
   "home.soon": "Soon",

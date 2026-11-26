@@ -6,7 +6,9 @@ import type { AppStatus } from "../lib/api";
 import { useData } from "../lib/data";
 import { formatDay, todayIso } from "../lib/dates";
 import { notes, type PageSummary } from "../lib/notes";
+import { COVER_HIDDEN, useStoredFlag } from "../lib/prefs";
 import { useRoute } from "../lib/route";
+import { PageHeader } from "./PageHeader";
 
 function DueRow({ page, today }: { page: PageSummary; today: string }) {
   const { t, intl } = useI18n();
@@ -45,6 +47,7 @@ export function Today({ status }: { status: AppStatus | null }) {
   const date = new Intl.DateTimeFormat(intl, { weekday: "long", day: "numeric", month: "long" }).format(
     new Date(),
   );
+  const [coverHidden, setCoverHidden] = useStoredFlag(COVER_HIDDEN);
   const today = todayIso();
   const { data: pages } = useData(() => notes.pages("all"), []);
   const due = (pages ?? [])
@@ -52,8 +55,12 @@ export function Today({ status }: { status: AppStatus | null }) {
     .sort((a, b) => a.next_step_date!.localeCompare(b.next_step_date!));
 
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-10 py-10">
-      <HomeCover date={date} />
+    <div className="mx-auto flex w-full max-w-[960px] flex-col gap-8 px-10 py-10">
+      {coverHidden ? (
+        <PageHeader eyebrow={date} title={t("today.title")} />
+      ) : (
+        <HomeCover date={date} onHide={() => setCoverHidden(true)} />
+      )}
 
       {status && !status.hotkey.registered && (
         <div role="alert" className="flex items-start gap-2.5 rounded-xl bg-warn-bg px-4 py-3 text-[13px] text-warn">

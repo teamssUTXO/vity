@@ -5,6 +5,7 @@ import { ChevronDown, FolderOpen } from "lucide-react";
 import { Button, Menu, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import { api, type AppStatus } from "../lib/api";
+import { COVER_HIDDEN, useStoredFlag } from "../lib/prefs";
 import { McpTools } from "./Mcp";
 
 type Tab = "general" | "ai";
@@ -89,6 +90,7 @@ function General({ status }: { status: AppStatus | null }) {
   const { t, shortcut } = useI18n();
   const [autostart, setAutostart] = useAutostart();
   const [folderError, setFolderError] = useState<string | null>(null);
+  const [coverHidden, setCoverHidden] = useStoredFlag(COVER_HIDDEN);
   const hotkey = status?.hotkey;
 
   return (
@@ -98,6 +100,18 @@ function General({ status }: { status: AppStatus | null }) {
           label={t("settings.language")}
           hint={t("settings.languageHint")}
           control={({ labelId }) => <LanguageSelect labelId={labelId} />}
+        />
+        <Row
+          label={t("settings.cover")}
+          hint={t("settings.coverHint")}
+          control={({ labelId, hintId }) => (
+            <Switch
+              checked={!coverHidden}
+              onChange={(v) => setCoverHidden(!v)}
+              aria-labelledby={labelId}
+              aria-describedby={hintId}
+            />
+          )}
         />
       </Section>
 

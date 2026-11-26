@@ -1,7 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Bell, CalendarDays, FileText, Plug, Search, StickyNote } from "lucide-react";
+import { Bell, CalendarDays, Check, FileText, Plug, Search, StickyNote, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
+import { IconButton } from "./ui";
 
 type Feature = { id: string; icon: ReactNode; ready: boolean };
 
@@ -24,17 +25,69 @@ function Key({ children }: { children: ReactNode }) {
   );
 }
 
-/** Top of Today: the date and what vity is about. */
-export function HomeCover({ date }: { date: string }) {
+/** Three floating mini cards hinting at notes, day tasks and alerts. Decorative only. */
+function Preview() {
+  const { t } = useI18n();
+  return (
+    <div aria-hidden className="relative h-[224px] w-[230px] shrink-0 select-none">
+      <div
+        className="vity-float absolute top-1 left-0 w-[200px] rotate-[-5deg] rounded-xl border border-line bg-white p-3 shadow-[0_10px_30px_rgba(0,0,0,0.08)]"
+        style={delay(0)}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate text-[13px] font-semibold">{t("home.demoPage")}</span>
+          <span className="rounded-full bg-info-bg px-2 py-px text-[10px] font-medium text-info">
+            {t("pageStatus.idea")}
+          </span>
+        </div>
+        <div className="mt-1.5 truncate text-[11px] text-muted">→ {t("home.demoStep")}</div>
+        <div className="mt-2 flex gap-1">
+          <span className="rounded bg-soft px-1.5 text-[10px] text-muted">#side-project</span>
+        </div>
+      </div>
+
+      <div
+        className="vity-float absolute top-[100px] left-8 w-[190px] rotate-[4deg] rounded-xl border border-line bg-white p-3 shadow-[0_10px_30px_rgba(0,0,0,0.08)]"
+        style={delay(1200)}
+      >
+        <div className="text-[10px] font-medium text-faint uppercase">{t("home.demoToday")}</div>
+        <div className="mt-1.5 flex items-center gap-2 text-[12px] text-faint line-through">
+          <span className="grid size-3.5 place-items-center rounded-[4px] bg-ink text-white">
+            <Check className="size-2.5" strokeWidth={3} />
+          </span>
+          {t("home.demoTask1")}
+        </div>
+        <div className="mt-1 flex items-center gap-2 text-[12px]">
+          <span className="size-3.5 rounded-[4px] border border-line-strong" />
+          {t("home.demoTask2")}
+        </div>
+      </div>
+
+      <div
+        className="vity-float absolute top-[180px] left-2 flex w-[170px] rotate-[-2deg] items-center gap-2 rounded-xl bg-ink px-3 py-2.5 text-white shadow-[0_10px_30px_rgba(0,0,0,0.18)]"
+        style={delay(2400)}
+      >
+        <Bell className="size-3.5 shrink-0" />
+        <span className="truncate text-[12px] font-medium">{t("home.demoAlert")}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Top of Today: the date, what vity is about, and a glimpse of it. The user can hide it. */
+export function HomeCover({ date, onHide }: { date: string; onHide: () => void }) {
   const { t, rich } = useI18n();
   return (
-    <section className="vity-rise vity-dots relative overflow-hidden rounded-3xl border border-line bg-side px-8 py-8">
+    <section className="vity-rise vity-dots relative flex items-center justify-between gap-8 overflow-hidden rounded-3xl border border-line bg-side px-10 py-10">
+      <IconButton label={t("home.hideCover")} onClick={onHide} className="absolute top-3 right-3">
+        <X />
+      </IconButton>
       <div className="flex min-w-0 flex-col">
         <span className="text-[13px] text-muted first-letter:uppercase">{date}</span>
-        <h1 className="mt-3 font-head text-[32px] leading-[1.08] font-semibold tracking-[-0.03em] whitespace-pre-line">
+        <h1 className="mt-3 font-head text-[38px] leading-[1.08] font-semibold tracking-[-0.03em] whitespace-pre-line">
           {t("home.headline")}
         </h1>
-        <p className="mt-3 max-w-[340px] text-muted">{t("home.tagline")}</p>
+        <p className="mt-3 max-w-[360px] text-[15px] text-muted">{t("home.tagline")}</p>
         <div className="mt-6 flex flex-wrap items-center gap-2 text-[13px] text-muted">
           {rich("home.keys", {
             keys: (
@@ -47,6 +100,7 @@ export function HomeCover({ date }: { date: string }) {
           })}
         </div>
       </div>
+      <Preview />
     </section>
   );
 }

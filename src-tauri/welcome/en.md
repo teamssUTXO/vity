@@ -1,4 +1,4 @@
-This is your notebook. Brainstorm the **biggest project humanity has ever seen** here, or ~~a terrible project~~ a really good one. vity doesn't judge.
+This is your notebook. Write the plan for your **first million** here, or ~~procrastinate~~ move forward a little every day. vity doesn't judge.
 
 ## Getting started
 

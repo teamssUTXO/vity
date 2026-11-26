@@ -19,17 +19,17 @@ import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { IconButton, Popover } from "./ui";
 
-/** One shortcut: an icon, its name, and what to type ("␣" is the space bar). */
+/** One shortcut: an icon, its name, and what to type. */
 type Tip = { key: MessageKey; icon: ReactNode; type: string };
 
 const blocks: Tip[] = [
-  { key: "tips.h1", icon: <Heading1 />, type: "# ␣" },
-  { key: "tips.h2", icon: <Heading2 />, type: "## ␣" },
-  { key: "tips.bullet", icon: <List />, type: "- ␣" },
-  { key: "tips.numbered", icon: <ListOrdered />, type: "1. ␣" },
-  { key: "tips.task", icon: <ListChecks />, type: "[ ] ␣" },
-  { key: "tips.quote", icon: <Quote />, type: "> ␣" },
-  { key: "tips.codeBlock", icon: <SquareCode />, type: "``` ␣" },
+  { key: "tips.h1", icon: <Heading1 />, type: "#" },
+  { key: "tips.h2", icon: <Heading2 />, type: "##" },
+  { key: "tips.bullet", icon: <List />, type: "-" },
+  { key: "tips.numbered", icon: <ListOrdered />, type: "1." },
+  { key: "tips.task", icon: <ListChecks />, type: "[ ]" },
+  { key: "tips.quote", icon: <Quote />, type: ">" },
+  { key: "tips.codeBlock", icon: <SquareCode />, type: "```" },
   { key: "tips.divider", icon: <Minus />, type: "---" },
 ];
 
@@ -52,7 +52,7 @@ function Group({ title, tips }: { title: string; tips: Tip[] }) {
               {tip.icon}
             </span>
             <dt className="flex-1 text-muted">{t(tip.key)}</dt>
-            <dd className="font-mono text-xs text-ink">{tip.type.replace("␣", t("key.space").toLowerCase())}</dd>
+            <dd className="font-mono text-xs text-ink">{tip.type}</dd>
           </div>
         ))}
       </dl>

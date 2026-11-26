@@ -1,4 +1,4 @@
-Ici, c'est ton carnet. Tu peux y brainstormer le projet le plus **gros que l'humanité ait jamais créé**, ou ~~un projet nul~~ un très bon projet. vity ne juge pas.
+Ici, c'est ton carnet. Tu peux y écrire le plan de ton **premier million**, ou ~~avoir la flemme~~ avancer un peu chaque jour. vity ne juge pas.
 
 ## Pour commencer
 

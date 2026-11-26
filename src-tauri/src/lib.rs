@@ -1,6 +1,8 @@
 mod db;
 mod hotkey;
 mod i18n;
+mod notes;
+mod notes_cmd;
 mod tray;
 mod window;
 
@@ -126,7 +128,21 @@ pub fn run() {
             get_locale,
             set_locale,
             hide_main_window,
-            quit_app
+            quit_app,
+            notes_cmd::spaces_list,
+            notes_cmd::space_create,
+            notes_cmd::space_rename,
+            notes_cmd::space_delete,
+            notes_cmd::pages_list,
+            notes_cmd::page_get,
+            notes_cmd::page_create,
+            notes_cmd::page_update,
+            notes_cmd::page_move,
+            notes_cmd::page_trash,
+            notes_cmd::page_restore,
+            notes_cmd::trash_list,
+            notes_cmd::trash_purge,
+            notes_cmd::search,
         ])
         .run(tauri::generate_context!())
         .expect("error while running vity");

@@ -625,6 +625,19 @@ mod tests {
     }
 
     #[test]
+    fn accepts_frontend_json_shapes() {
+        // Exactly what src/lib/notes.ts sends.
+        assert!(matches!(serde_json::from_str::<Scope>(r#""inbox""#).unwrap(), Scope::Inbox));
+        assert!(matches!(serde_json::from_str::<Scope>(r#""all""#).unwrap(), Scope::All));
+        assert!(matches!(serde_json::from_str::<Scope>(r#"{"space":3}"#).unwrap(), Scope::Space(3)));
+        assert_eq!(serde_json::from_str::<Kind>(r#""card""#).unwrap(), Kind::Card);
+        let p: PagePatch =
+            serde_json::from_str(r#"{"status":"","next_step_date":"2026-12-01","tags":["a"]}"#).unwrap();
+        assert_eq!(p.status.as_deref(), Some(""));
+        assert!(p.title.is_none());
+    }
+
+    #[test]
     fn excerpt_flattens_markdown() {
         let md = "# Title\n\n- [ ] buy **milk**\n1. first\n> quote";
         assert_eq!(excerpt(md, 100), "Title · buy milk · first · quote");

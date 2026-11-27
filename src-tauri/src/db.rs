@@ -256,6 +256,12 @@ const MIGRATIONS: &[&str] = &[
         FROM spaces o WHERE o.id < spaces.id)
      WHERE color IS NULL;
     "#,
+    // v10 — reminders no longer start anything (sessions do): their answers are
+    // "done" or "snoozed", and the bars started from them are gone.
+    r#"
+    UPDATE alert_log SET action = 'done' WHERE action IN ('started', 'stopped', 'finished');
+    DELETE FROM settings WHERE key = 'focus_items';
+    "#,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {

@@ -19,7 +19,6 @@ import { Today } from "./views/Today";
 import { TrashView } from "./views/TrashView";
 import { AlertsView } from "./views/AlertsView";
 import { ALERTS_CHANGED } from "./lib/alerts";
-import { FOCUS_CHANGED } from "./lib/focus";
 
 function useAppStatus() {
   const [status, setStatus] = useState<AppStatus | null>(null);
@@ -89,17 +88,18 @@ function Shell() {
   // refresh what lists them.
   useEffect(() => {
     if (!isTauri()) return;
-    const offs = [ALERTS_CHANGED, FOCUS_CHANGED, SESSIONS_CHANGED].map((e) => listen(e, () => bump()));
+    const offs = [ALERTS_CHANGED, SESSIONS_CHANGED].map((e) => listen(e, () => bump()));
     return () => {
       for (const off of offs) off.then((f) => f());
     };
   }, [bump]);
 
-  // The backend asks for a view: "mcp" (tray menu) or "page:<id>" (an alert's note).
+  // The backend asks for a view: "mcp" (tray menu), "today" (the bar) or "page:<id>" (a reminder's note).
   useEffect(() => {
     if (!isTauri()) return;
     const unlisten = listen<string>("navigate", (e) => {
       if (e.payload === "mcp") go({ view: "mcp" });
+      if (e.payload === "today") go({ view: "today" });
       const page = /^page:(\d+)$/.exec(e.payload);
       if (page) go({ view: "page", id: Number(page[1]), place: "inbox" });
     });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import type { ReactNode } from "react";
-import { Bell, Check, CheckCheck, ChevronRight, Clock, FileText, Pencil, Play, Repeat, Square, Trash2 } from "lucide-react";
+import { Bell, Check, ChevronRight, Clock, FileText, Maximize2, Pencil, Repeat, Trash2 } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
 import { TimePicker } from "../components/TimePicker";
 import { Button, IconButton } from "../components/ui";
@@ -46,8 +46,8 @@ function useDayLabel() {
   };
 }
 
-type Draft = { id: number | null; message: string; day: string; time: string; repeat: Recurrence | null };
-const emptyDraft = (): Draft => ({ id: null, message: "", ...nextHour(), repeat: null });
+type Draft = { id: number | null; message: string; day: string; time: string; repeat: Recurrence | null; important: boolean };
+const emptyDraft = (): Draft => ({ id: null, message: "", ...nextHour(), repeat: null, important: false });
 
 function Composer({ draft, setDraft }: { draft: Draft; setDraft: React.Dispatch<React.SetStateAction<Draft>> }) {
   const { t } = useI18n();
@@ -78,7 +78,13 @@ function Composer({ draft, setDraft }: { draft: Draft; setDraft: React.Dispatch<
   }, [editing, setDraft]);
 
   const save = async () => {
-    const input = { message: draft.message, fire_at: `${draft.day}T${draft.time}`, recurrence: draft.repeat, page_id: null };
+    const input = {
+      message: draft.message,
+      fire_at: `${draft.day}T${draft.time}`,
+      recurrence: draft.repeat,
+      page_id: null,
+      important: draft.important,
+    };
     try {
       if (draft.id === null) await api.create(input);
       else await api.update(draft.id, input);
@@ -145,6 +151,19 @@ function Composer({ draft, setDraft }: { draft: Draft; setDraft: React.Dispatch<
             );
           })}
         </div>
+        <button
+          type="button"
+          aria-pressed={draft.important}
+          data-alert-important
+          title={t("alerts.importantHint")}
+          onClick={() => setDraft({ ...draft, important: !draft.important })}
+          className={`flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[13px] transition-colors ${
+            draft.important ? "bg-ink text-white" : "text-muted hover:bg-soft hover:text-ink"
+          }`}
+        >
+          <Maximize2 className="size-3.5" />
+          {t("alerts.important")}
+        </button>
         <div className="ml-auto flex gap-2">
           {draft.id !== null && (
             <Button type="button" variant="ghost" onClick={() => setDraft(emptyDraft())}>
@@ -266,10 +285,7 @@ function Timeline({ list, editing, onEdit }: { list: Alert[]; editing: number | 
 
 /** How an answer looks in "Lately": its icon, colors and words. */
 const ACTION: Record<AlertAction, { icon: ReactNode; className: string; label: MessageKey }> = {
-  finished: { icon: <CheckCheck className="size-3" />, className: "bg-ok-bg text-ok", label: "alerts.actionFinished" },
   done: { icon: <Check className="size-3" />, className: "bg-ok-bg text-ok", label: "alerts.actionDone" },
-  started: { icon: <Play className="size-2.5 fill-current" />, className: "bg-ok-bg text-ok", label: "alerts.actionStarted" },
-  stopped: { icon: <Square className="size-2.5" />, className: "bg-soft text-muted", label: "alerts.actionStopped" },
   snoozed: { icon: <Clock className="size-3" />, className: "bg-warn-bg text-warn", label: "alerts.actionSnoozed" },
 };
 
@@ -363,7 +379,14 @@ export function AlertsView() {
             list={list ?? []}
             editing={draft.id}
             onEdit={(a) =>
-              setDraft({ id: a.id, message: a.message, day: a.fire_at.slice(0, 10), time: a.fire_at.slice(11, 16), repeat: a.recurrence })
+              setDraft({
+                id: a.id,
+                message: a.message,
+                day: a.fire_at.slice(0, 10),
+                time: a.fire_at.slice(11, 16),
+                repeat: a.recurrence,
+                important: a.important,
+              })
             }
           />
         )}

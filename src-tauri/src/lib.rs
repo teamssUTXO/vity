@@ -1,9 +1,9 @@
 mod alert_window;
 mod alerts;
 mod alerts_cmd;
+mod bar;
+mod bar_window;
 mod db;
-mod focus;
-mod focus_window;
 mod first_run;
 mod hotkey;
 mod i18n;
@@ -134,15 +134,8 @@ pub fn run() {
             app.manage(db);
 
             let handle = app.handle().clone();
+            // The clock: moves sessions along, rings, and shows the bar.
             alert_window::start(&handle);
-            {
-                let db = handle.state::<Db>();
-                let conn = db.0.lock().unwrap();
-                if focus::popup_enabled(&conn) {
-                    let items = focus::list(&conn).unwrap_or_default();
-                    focus_window::restore(&handle, items, focus::position(&conn));
-                }
-            }
             let status = hotkey::register(&handle, &shortcut);
             tray::create(app, locale, &status.shortcut)?;
 
@@ -185,21 +178,19 @@ pub fn run() {
             alerts_cmd::alerts_list,
             alerts_cmd::alerts_fired,
             alerts_cmd::alerts_recent,
-            alerts_cmd::focus_list,
             alerts_cmd::alert_create,
             alerts_cmd::alert_update,
             alerts_cmd::alert_delete,
-            alerts_cmd::alert_answer,
+            alerts_cmd::alert_done,
             alerts_cmd::alert_snooze,
             alerts_cmd::open_page,
-            alerts_cmd::focus_get,
-            alerts_cmd::focus_close,
-            alerts_cmd::start_popup_get,
-            alerts_cmd::start_popup_set,
-            alerts_cmd::focus_position_get,
-            alerts_cmd::focus_position_set,
-            alerts_cmd::focus_fit,
-            alerts_cmd::focus_expand,
+            alerts_cmd::open_today,
+            bar::bar_enabled_get,
+            bar::bar_enabled_set,
+            bar::bar_position_get,
+            bar::bar_position_set,
+            bar::bar_side,
+            bar::bar_fit,
             sessions_cmd::sessions_list,
             sessions_cmd::session_get,
             sessions_cmd::sessions_for_page,

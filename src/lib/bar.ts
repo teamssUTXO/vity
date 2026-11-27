@@ -1,0 +1,20 @@
+import { call } from "./call";
+
+/** Where the "in progress" bar appears by default. */
+export const BAR_POSITIONS = ["top-center", "top-left", "top-right", "bottom-left", "bottom-right"] as const;
+export type BarPosition = (typeof BAR_POSITIONS)[number];
+export type BarSide = "left" | "center" | "right";
+
+/** Sent by the backend to the bar when the pointer comes over it, or leaves it. */
+export const BAR_HOVER = "bar-hover";
+
+export const bar = {
+  enabled: () => call<boolean>("bar_enabled_get"),
+  setEnabled: (enabled: boolean) => call<boolean>("bar_enabled_set", { enabled }),
+  position: () => call<BarPosition>("bar_position_get"),
+  setPosition: (position: BarPosition) => call<BarPosition>("bar_position_set", { position }),
+  /** The side of the screen it is on: it widens from there. */
+  side: () => call<BarSide>("bar_side"),
+  /** After a drag: moves the bar back inside the screen, off the taskbar. */
+  fit: () => call<void>("bar_fit"),
+};

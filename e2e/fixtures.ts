@@ -30,10 +30,6 @@ export async function cleanup(page: Page) {
   for (const p of trash.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "trash_purge", { id: p.id });
   const sessions = await invoke<{ id: number; title: string }[]>(page, "sessions_list", { from: day(-40), to: day(40) });
   for (const s of sessions.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "session_delete", { id: s.id });
-  const started = await invoke<{ alert_id: number; message: string }[]>(page, "focus_list");
-  for (const f of started.filter((x) => x.message.startsWith("e2e"))) {
-    await invoke(page, "focus_close", { alertId: f.alert_id, done: false });
-  }
   const upcoming = await invoke<{ id: number; message: string }[]>(page, "alerts_list");
   const answered = await invoke<{ alert_id: number | null; message: string }[]>(page, "alerts_recent", { limit: 50 });
   const ids = new Set([
@@ -54,14 +50,14 @@ export function alertWindows(page: Page) {
     .filter((p) => p.url().includes("#alert"));
 }
 
-/** The small "in progress" windows opened by "Start", which load the app with "#focus=<id>". */
-export function focusWindows(page: Page) {
+/** Other windows of the app, which load the same page with a "#…": "#reminder" (the card), "#bar". */
+export function windows(page: Page, hash: string) {
   return page
     .context()
     .browser()!
     .contexts()
     .flatMap((c) => c.pages())
-    .filter((p) => p.url().includes("#focus="));
+    .filter((p) => p.url().endsWith(hash));
 }
 
 /** Local time `YYYY-MM-DDTHH:MM`, `minutes` from now. */

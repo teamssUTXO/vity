@@ -70,6 +70,8 @@ export const sessions = {
   get: (id: number) => call<Session>("session_get", { id }),
   /** The one running or on a break. */
   active: () => call<Session | null>("session_active"),
+  /** Ringing now: their start, their end, or a break running long. */
+  ringing: () => call<Session[]>("sessions_ringing"),
   create: (input: SessionInput) => call<Session>("session_create", { input }),
   update: (id: number, input: SessionInput) => call<Session>("session_update", { id, input }),
   remove: (id: number) => call<void>("session_delete", { id }),
@@ -86,6 +88,9 @@ export const sessions = {
   reschedule: (id: number, day: string, start: string | null, end: string | null) =>
     call<Session>("session_reschedule", { id, day, start, end }),
   carryOverEnabled: () => call<boolean>("carry_over_get"),
+  /** Minutes on a break before "still on a break?" rings; 0 is never. */
+  pauseReminder: () => call<number>("pause_reminder_get"),
+  setPauseReminder: (minutes: number) => call<number>("pause_reminder_set", { minutes }),
   setCarryOver: (enabled: boolean) => call<boolean>("carry_over_set", { enabled }),
 };
 

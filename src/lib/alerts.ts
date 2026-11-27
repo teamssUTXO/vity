@@ -23,8 +23,8 @@ export type Alert = {
   updated_at: string;
 };
 
-/** One answer to an alert, for "Lately". */
-export type AlertAction = "started" | "done" | "snoozed" | "stopped" | "finished";
+/** One answer to a reminder, for "Lately". */
+export type AlertAction = "done" | "snoozed";
 export type AlertLogEntry = {
   id: number;
   alert_id: number | null;
@@ -54,14 +54,11 @@ export const alerts = {
   create: (input: AlertInput) => call<Alert>("alert_create", { input }),
   update: (id: number, input: AlertInput) => call<Alert>("alert_update", { id, input }),
   remove: (id: number) => call<void>("alert_delete", { id }),
-  /**
-   * "start": I'm doing it now (it goes "in progress"; without the bar, `openNote`
-   * opens the linked note); "done": it's done.
-   */
-  answer: (id: number, answer: "start" | "done", openNote = true) =>
-    call<Alert>("alert_answer", { id, answer, openNote }),
+  done: (id: number) => call<Alert>("alert_done", { id }),
   snooze: (id: number, minutes: number) => call<Alert>("alert_snooze", { id, minutes }),
   openPage: (id: number) => call<void>("open_page", { id }),
+  /** Shows the main window on Today. */
+  openToday: () => call<void>("open_today"),
 };
 
 /** When the alert shows next: the end of its snooze, or its time. */

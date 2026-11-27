@@ -6,20 +6,22 @@ import "@fontsource/outfit/600.css";
 import "./styles.css";
 import App from "./App";
 import { AlertOverlay } from "./views/AlertOverlay";
-import { FocusWindow } from "./views/FocusWindow";
+import { BarWindow } from "./views/BarWindow";
+import { ReminderCard } from "./views/ReminderCard";
 import { I18nProvider } from "./i18n";
 
 /**
- * The same page serves three kinds of windows:
- * "#alert" full-screen alerts, "#focus=<alert id>" small in-progress notes, else the app.
+ * The same page serves four kinds of windows: "#alert" full-screen calls,
+ * "#reminder" the reminder card, "#bar" the in-progress bar, else the app.
  */
 const hash = window.location.hash;
-const focusId = /^#focus=(\d+)$/.exec(hash)?.[1];
-if (focusId) document.documentElement.classList.add("vity-transparent");
+// The card and the bar float on screen: only they show, not their window.
+if (hash === "#bar" || hash === "#reminder") document.documentElement.classList.add("vity-transparent");
 
 function Root() {
   if (hash === "#alert") return <AlertOverlay />;
-  if (focusId) return <FocusWindow alertId={Number(focusId)} />;
+  if (hash === "#reminder") return <ReminderCard />;
+  if (hash === "#bar") return <BarWindow />;
   return <App />;
 }
 

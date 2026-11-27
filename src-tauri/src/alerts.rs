@@ -8,7 +8,8 @@
 //! which keeps the logic testable.
 //!
 //! States: `pending` → `fired` (on screen) → `done`, or back to `pending` when
-//! snoozed or when a repeating alert moves to its next time.
+//! snoozed or when a repeating alert moves to its next time. A reminder never
+//! changes its note: it only points to it.
 
 use chrono::{Datelike, Duration, NaiveDateTime, Weekday};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -165,8 +166,7 @@ pub fn list_upcoming(conn: &Connection, limit: i64, offset: i64) -> Result<Vec<A
     list(conn, "a.state IN ('pending', 'fired')", limit, offset)
 }
 
-/// One answer to an alert: "started" (until it is "stopped" or "finished"),
-/// "done" (already done), or "snoozed" (put off).
+/// One answer to a reminder: "done", or "snoozed" (put off).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct LogEntry {
     pub id: i64,
@@ -181,18 +181,6 @@ fn log(conn: &Connection, alert: &Alert, action: &str, now: &str) -> Result<()> 
     conn.execute(
         "INSERT INTO alert_log (alert_id, message, action, at) VALUES (?1, ?2, ?3, ?4)",
         params![alert.id, alert.message, action, now],
-    )
-    .map_err(err)?;
-    Ok(())
-}
-
-/// What was started from an alert ended: its "started" line becomes "finished"
-/// (marked done) or "stopped".
-pub fn log_end(conn: &Connection, alert_id: i64, finished: bool, now: &str) -> Result<()> {
-    conn.execute(
-        "UPDATE alert_log SET action = ?1, at = ?2 WHERE id =
-            (SELECT id FROM alert_log WHERE alert_id = ?3 AND action = 'started' ORDER BY id DESC LIMIT 1)",
-        params![if finished { "finished" } else { "stopped" }, now, alert_id],
     )
     .map_err(err)?;
     Ok(())
@@ -269,31 +257,11 @@ pub fn dismiss(conn: &Connection, id: i64, now: &str) -> Result<Alert> {
     get(conn, id)
 }
 
-/// How the user answers an alert on screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Answer {
-    /// "I'm starting it now": the linked note becomes "active".
-    Start,
-    /// "It's done": the linked note becomes "done".
-    Done,
-}
-
-/// Closes the alert (a repeating one waits for its next time) and moves its linked
-/// note, if any, to the matching status. Returns the alert and the note's id.
-pub fn answer(conn: &Connection, id: i64, answer: Answer, now: &str) -> Result<(Alert, Option<i64>)> {
+/// "Done": closes the reminder (a repeating one waits for its next time).
+pub fn done(conn: &Connection, id: i64, now: &str) -> Result<Alert> {
     let alert = dismiss(conn, id, now)?;
-    log(conn, &alert, if answer == Answer::Start { "started" } else { "done" }, now)?;
-    let page = alert.page_id.filter(|_| alert.page_title.is_some());
-    if let Some(pid) = page {
-        let status = match answer {
-            Answer::Start => "active",
-            Answer::Done => "done",
-        };
-        let patch = crate::notes::PagePatch { status: Some(status.into()), ..Default::default() };
-        crate::notes::update_page(conn, pid, &patch)?;
-    }
-    Ok((alert, page))
+    log(conn, &alert, "done", now)?;
+    Ok(alert)
 }
 
 /// Shows the alert again in `minutes`.
@@ -370,19 +338,14 @@ mod tests {
         fire_due(&c, "2026-11-27T15:00:00").unwrap();
         snooze(&c, a.id, 5, "2026-11-27T15:00:10").unwrap();
         fire_due(&c, "2026-11-27T15:05:10").unwrap();
-        answer(&c, a.id, Answer::Start, "2026-11-27T15:05:20").unwrap();
+        done(&c, a.id, "2026-11-27T15:05:20").unwrap();
         let b = create(&c, &input("Water", "2026-11-27T16:00", Some("daily")), "user").unwrap();
-        answer(&c, b.id, Answer::Done, "2026-11-27T16:00:05").unwrap();
+        done(&c, b.id, "2026-11-27T16:00:05").unwrap();
         let actions = |c: &Connection| list_recent(c, 5).unwrap().into_iter().map(|e| (e.message, e.action)).collect::<Vec<_>>();
         let pair = |m: &str, a: &str| (m.to_string(), a.to_string());
-        assert_eq!(actions(&c), [pair("Water", "done"), pair("Call", "started"), pair("Call", "snoozed")]);
+        assert_eq!(actions(&c), [pair("Water", "done"), pair("Call", "done"), pair("Call", "snoozed")]);
         // A repeating alert stays listed although it is pending again.
         assert_eq!(get(&c, b.id).unwrap().state, "pending");
-
-        log_end(&c, a.id, true, "2026-11-27T16:30:00").unwrap();
-        assert_eq!(actions(&c)[0], pair("Call", "finished"));
-        log_end(&c, a.id, false, "2026-11-27T16:31:00").unwrap();
-        assert_eq!(actions(&c)[0], pair("Call", "finished"), "only a started line ends");
         assert_eq!(list_recent(&c, 1).unwrap().len(), 1);
         delete(&c, a.id).unwrap();
         assert_eq!(actions(&c), [pair("Water", "done")]);
@@ -432,24 +395,15 @@ mod tests {
     }
 
     #[test]
-    fn answers_move_the_linked_note() {
+    fn done_leaves_the_linked_note_alone() {
         let c = db();
         let p = crate::notes::create_page(&c, None, "Podcast", "", "user").unwrap();
         let mut i = input("Record", "2026-11-27T15:00", None);
         i.page_id = Some(p.id);
         let a = create(&c, &i, "user").unwrap();
         fire_due(&c, "2026-11-27T15:00:00").unwrap();
-        let (a, page) = answer(&c, a.id, Answer::Start, "2026-11-27T15:00:05").unwrap();
-        assert_eq!((a.state.as_str(), page), ("done", Some(p.id)));
-        assert_eq!(crate::notes::get_page(&c, p.id).unwrap().status.as_deref(), Some("active"));
-
-        let b = create(&c, &i, "user").unwrap();
-        answer(&c, b.id, Answer::Done, "2026-11-27T15:01:00").unwrap();
-        assert_eq!(crate::notes::get_page(&c, p.id).unwrap().status.as_deref(), Some("done"));
-
-        // Without a note, answering just closes the alert.
-        let lone = create(&c, &input("Stretch", "2026-11-27T15:00", None), "user").unwrap();
-        assert_eq!(answer(&c, lone.id, Answer::Done, "2026-11-27T15:02:00").unwrap().1, None);
+        assert_eq!(done(&c, a.id, "2026-11-27T15:00:05").unwrap().state, "done");
+        assert_eq!(crate::notes::get_page(&c, p.id).unwrap().status, None);
     }
 
     #[test]

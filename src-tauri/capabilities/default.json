@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window, the full-screen alert windows and the small in-progress windows",
-  "windows": ["main", "alert-*", "focus-*"],
+  "description": "Capability for the main window, the full-screen alert windows, the reminder card and the in-progress bar",
+  "windows": ["main", "alert-*", "reminder", "bar"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

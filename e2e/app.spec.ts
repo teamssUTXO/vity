@@ -1,4 +1,5 @@
-import { alertWindows, at, cleanup, day, expect, focusWindows, invoke, test } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { alertWindows, at, cleanup, day, expect, invoke, test, windows } from "./fixtures";
 
 type Session = { id: number; title: string; state: string };
 
@@ -121,11 +122,21 @@ test("Today: dragging on the day plans a session there", async ({ app }) => {
   await expect(app.locator("[data-session-block]", { hasText: "e2e dragged session" })).toBeVisible();
 });
 
-test("an alert opens full screen, waits 5 minutes, comes back and is started", async ({ app }) => {
-  // The screen shows the oldest alert first: never answer one of the user's own.
-  const onScreen = await invoke<{ message: string }[]>(app, "alerts_fired");
-  test.skip(onScreen.some((a) => !a.message.startsWith("e2e")), "One of your alerts is on screen: answer it, then run again.");
-  // Planned from the Alerts view: typed, later today, every day.
+/** Never answer one of the user's own calls: skip while one is on screen. */
+async function screenIsFree(app: Page) {
+  const fired = await invoke<{ message: string }[]>(app, "alerts_fired");
+  const ringing = await invoke<Session[]>(app, "sessions_ringing");
+  const active = await invoke<Session | null>(app, "session_active");
+  return (
+    fired.every((a) => a.message.startsWith("e2e")) &&
+    ringing.every((s) => s.title.startsWith("e2e")) &&
+    (!active || active.title.startsWith("e2e"))
+  );
+}
+
+test("a reminder comes as a card in the corner, waits 5 minutes, comes back and is done", async ({ app }) => {
+  test.skip(!(await screenIsFree(app)), "One of your reminders or sessions is on screen: answer it, then run again.");
+  // Planned from the Reminders view: typed, later today, every day.
   const later = at(120).slice(0, 10) === day(0) ? at(120).slice(11) : "23:59";
   await app.locator("[data-nav=alerts]").click();
   await app.locator("[data-alert-message]").fill("e2e water the plants");
@@ -134,65 +145,85 @@ test("an alert opens full screen, waits 5 minutes, comes back and is started", a
   await app.locator("[data-alert-message]").press("Enter");
   await expect(app.locator("[data-alert-row]", { hasText: "e2e water the plants" })).toBeVisible();
 
-  // Due now: a window opens on every screen, over everything.
+  // Due now: a card in the corner, not the whole screen, with one chime.
   const alert = await invoke<{ id: number }>(app, "alert_create", {
     input: { message: "e2e call Sam", fire_at: at(0), recurrence: null, page_id: null },
   });
+  await expect.poll(() => windows(app, "#reminder").length, { timeout: 10_000 }).toBe(1);
+  expect(alertWindows(app)).toHaveLength(0);
+  const card = windows(app, "#reminder")[0];
+  await expect(card.locator("[data-reminder]")).toContainText("e2e call Sam");
+  await card.waitForTimeout(1500);
+  expect(await card.evaluate(() => (window as { vityChimes?: number }).vityChimes ?? 0)).toBe(1);
+
+  // "In 5 minutes", the only delay: the card goes and the reminder waits.
+  await card.locator("[data-reminder-later]").click();
+  await expect.poll(() => windows(app, "#reminder").length, { timeout: 10_000 }).toBe(0);
+  const snoozed = (await invoke<{ id: number; snoozed_until: string | null; state: string }[]>(app, "alerts_list")).find((a) => a.id === alert.id)!;
+  expect([snoozed.state, !!snoozed.snoozed_until]).toEqual(["pending", true]);
+
+  // Planned again for now: it comes back; done closes it.
+  await invoke(app, "alert_update", { id: alert.id, input: { message: "e2e call Sam", fire_at: at(0), recurrence: null, page_id: null } });
+  await expect.poll(() => windows(app, "#reminder").length, { timeout: 10_000 }).toBe(1);
+  await windows(app, "#reminder")[0].locator("[data-reminder-done]").click();
+  await expect.poll(() => windows(app, "#reminder").length, { timeout: 10_000 }).toBe(0);
+  // The list in the main window follows without a reload, and "Lately" tells how it went.
+  await expect(app.locator("[data-alert-row]", { hasText: "e2e call Sam" })).toHaveCount(0);
+  const log = await invoke<{ alert_id: number; action: string }[]>(app, "alerts_recent", { limit: 50 });
+  expect(log.filter((e) => e.alert_id === alert.id).map((e) => e.action)).toEqual(["done", "snoozed"]);
+});
+
+test("an important reminder takes every screen", async ({ app }) => {
+  test.skip(!(await screenIsFree(app)), "One of your reminders or sessions is on screen: answer it, then run again.");
+  await invoke(app, "alert_create", { input: { message: "e2e pay the rent", fire_at: at(0), recurrence: null, page_id: null, important: true } });
   await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBeGreaterThan(0);
   const screen = alertWindows(app)[0];
-  await expect(screen.locator("h1")).toHaveText("e2e call Sam");
-  // One chime, from the primary screen only (it used to ring twice).
-  await screen.waitForTimeout(2500);
+  await expect(screen.locator("h1")).toHaveText("e2e pay the rent");
+  expect(windows(app, "#reminder")).toHaveLength(0);
+  await screen.keyboard.press("Enter");
+  await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBe(0);
+});
+
+test("a session rings when it starts; started, the bar follows it until done", async ({ app }) => {
+  test.skip(!(await screenIsFree(app)), "One of your reminders or sessions is on screen: answer it, then run again.");
+  const start = at(0);
+  test.skip(start.slice(11) > "23:20", "Too late in the day for a session.");
+  const end = at(30).slice(11);
+  const s = await invoke<Session>(app, "session_create", {
+    input: { title: "e2e write the intro", day: day(0), start: start.slice(11), end, color: null, page_ids: [], alert_start: true, alert_end: false },
+  });
+  await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBeGreaterThan(0);
+  const screen = alertWindows(app)[0];
+  await expect(screen.locator("h1")).toHaveText("e2e write the intro");
+  // One chime, from the primary screen only.
+  await screen.waitForTimeout(1500);
   let chimes = 0;
   for (const w of alertWindows(app)) chimes += await w.evaluate(() => (window as { vityChimes?: number }).vityChimes ?? 0);
   expect(chimes).toBe(1);
-
-  // "Later": only 5 minutes; the windows close and the alert waits.
-  await screen.locator("[data-alert-later]").click();
+  await screen.locator("[data-call-start]").click();
   await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBe(0);
-  const listed = await invoke<{ id: number; snoozed_until: string | null; state: string }[]>(app, "alerts_list");
-  const snoozed = listed.find((a) => a.id === alert.id)!;
-  expect(snoozed.state).toBe("pending");
-  expect(snoozed.snoozed_until).toBeTruthy();
 
-  // Planned again for now: it comes back; Enter starts it, which closes it.
-  await invoke(app, "alert_update", {
-    id: alert.id,
-    input: { message: "e2e call Sam", fire_at: at(0), recurrence: null, page_id: null },
-  });
-  await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBeGreaterThan(0);
-  const again = alertWindows(app)[0];
-  await expect(again.locator("h1")).toHaveText("e2e call Sam");
-  // "Already done" is there, but quiet; Enter starts.
-  await expect(again.locator("[data-alert-done]")).toBeVisible();
-  await again.locator("[data-alert-start]").focus();
-  await again.keyboard.press("Enter");
-  await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBe(0);
-  const after = await invoke<{ id: number }[]>(app, "alerts_list");
-  expect(after.some((a) => a.id === alert.id)).toBe(false);
-  // The list in the main window follows without a reload.
-  await expect(app.locator("[data-alert-row]", { hasText: "e2e call Sam" })).toHaveCount(0);
-
-  // Started: a thin bar stays on screen with it, until its check marks it done.
-  await expect
-    .poll(async () => {
-      for (const w of focusWindows(app)) if ((await w.locator("[data-focus]").textContent())?.includes("e2e call Sam")) return true;
-      return false;
-    }, { timeout: 10_000 })
-    .toBe(true);
-  let note = focusWindows(app)[0];
-  for (const w of focusWindows(app)) if ((await w.locator("[data-focus]").textContent())?.includes("e2e call Sam")) note = w;
-  await expect(note.locator("[data-focus]")).toContainText("e2e call Sam");
-  // At rest the bar is only its timer; hovered, it widens and shows its check.
-  await expect(note.locator("[data-focus]")).not.toHaveAttribute("data-open");
-  await note.locator("[data-focus]").hover();
-  await expect(note.locator("[data-focus]")).toHaveAttribute("data-open", "true");
+  // Started: the bar shows it, timer only at rest, the full bar when hovered.
+  await expect.poll(() => windows(app, "#bar").length, { timeout: 10_000 }).toBe(1);
+  const bar = windows(app, "#bar")[0].locator("[data-bar]");
+  await expect(bar).toHaveAttribute("data-state", "running");
+  await expect(bar).not.toHaveAttribute("data-open");
+  await bar.hover();
+  await expect(bar).toHaveAttribute("data-open", "true");
+  // Today shows it in large too.
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-nav=today]").click();
+  await expect(app.locator(`[data-now="${s.id}"]`)).toHaveAttribute("data-state", "running");
+  // A break taken on Today shows on the bar at once.
+  await app.locator(`[data-now="${s.id}"] [data-now-pause]`).click();
+  await expect(bar).toHaveAttribute("data-state", "paused");
+  await bar.locator("[data-bar-pause]").click();
+  await expect(app.locator(`[data-now="${s.id}"]`)).toHaveAttribute("data-state", "running");
   // Done from the bar ends it everywhere.
-  await note.locator("[data-focus-done]").click();
-  await expect.poll(async () => (await invoke<unknown[]>(app, "focus_list")).length).toBe(0);
-  // "Lately" tells how it was answered: put off once, then started and finished.
-  const log = await invoke<{ alert_id: number; action: string }[]>(app, "alerts_recent", { limit: 50 });
-  expect(log.filter((e) => e.alert_id === alert.id).map((e) => e.action)).toEqual(["finished", "snoozed"]);
+  await bar.locator("[data-bar-done]").click();
+  await expect.poll(() => windows(app, "#bar").length, { timeout: 10_000 }).toBe(0);
+  await expect(app.locator(`[data-now="${s.id}"]`)).toHaveCount(0);
+  expect((await invoke<Session>(app, "session_get", { id: s.id })).state).toBe("done");
 });
 
 test("the alerts timeline loads a page at a time", async ({ app }) => {

@@ -6,7 +6,7 @@ import { Button, Menu, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { api, type AppStatus } from "../lib/api";
-import { FOCUS_POSITIONS, focus, type FocusPosition } from "../lib/focus";
+import { BAR_POSITIONS, bar, type BarPosition } from "../lib/bar";
 import { useBump } from "../lib/data";
 import { sessions } from "../lib/sessions";
 import { McpTools } from "./Mcp";
@@ -108,15 +108,15 @@ function useCarryOver() {
   return [enabled, change] as const;
 }
 
-function useStartPopup() {
+function useBarEnabled() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
-    focus.popupEnabled().then(setEnabled).catch(() => setEnabled(null));
+    bar.enabled().then(setEnabled).catch(() => setEnabled(null));
   }, []);
   const change = async (v: boolean) => {
     setEnabled(v);
     try {
-      setEnabled(await focus.setPopup(v));
+      setEnabled(await bar.setEnabled(v));
     } catch {
       setEnabled(!v);
     }
@@ -124,16 +124,16 @@ function useStartPopup() {
   return [enabled, change] as const;
 }
 
-function useFocusPosition() {
-  const [value, setValue] = useState<FocusPosition | null>(null);
+function useBarPosition() {
+  const [value, setValue] = useState<BarPosition | null>(null);
   useEffect(() => {
-    focus.position().then(setValue).catch(() => setValue(null));
+    bar.position().then(setValue).catch(() => setValue(null));
   }, []);
-  const change = async (v: FocusPosition) => {
+  const change = async (v: BarPosition) => {
     const before = value;
     setValue(v);
     try {
-      setValue(await focus.setPosition(v));
+      setValue(await bar.setPosition(v));
     } catch {
       setValue(before);
     }
@@ -141,7 +141,7 @@ function useFocusPosition() {
   return [value, change] as const;
 }
 
-const POSITION_LABEL: Record<FocusPosition, MessageKey> = {
+const POSITION_LABEL: Record<BarPosition, MessageKey> = {
   "top-center": "settings.posTopCenter",
   "top-left": "settings.posTopLeft",
   "top-right": "settings.posTopRight",
@@ -149,9 +149,41 @@ const POSITION_LABEL: Record<FocusPosition, MessageKey> = {
   "bottom-right": "settings.posBottomRight",
 };
 
+const PAUSE_CHOICES = [0, 5, 10, 15, 20, 30];
+
+/** How long on a break before "still on a break?" rings; never, or a few minutes. */
+function PauseReminderSelect({ labelId }: { labelId: string }) {
+  const { t } = useI18n();
+  const [minutes, setMinutes] = useState<number | null>(null);
+  useEffect(() => {
+    sessions.pauseReminder().then(setMinutes).catch(() => setMinutes(null));
+  }, []);
+  const label = (n: number) => (n ? t("settings.minutes", { n }) : t("settings.pauseOff"));
+  const change = async (n: number) => {
+    const before = minutes;
+    setMinutes(n);
+    try {
+      setMinutes(await sessions.setPauseReminder(n));
+    } catch {
+      setMinutes(before);
+    }
+  };
+  return (
+    <Menu
+      trigger={(p) => (
+        <Button {...p} aria-labelledby={labelId} aria-haspopup="menu" disabled={minutes === null} className="min-w-[132px] justify-between" data-pause-reminder>
+          <span>{minutes === null ? "…" : label(minutes)}</span>
+          <ChevronDown aria-hidden className="size-3.5 text-muted" />
+        </Button>
+      )}
+      items={PAUSE_CHOICES.map((n) => ({ label: label(n), checked: minutes === n, onSelect: () => void change(n) }))}
+    />
+  );
+}
+
 function PositionSelect({ labelId }: { labelId: string }) {
   const { t } = useI18n();
-  const [position, setPosition] = useFocusPosition();
+  const [position, setPosition] = useBarPosition();
   return (
     <Menu
       trigger={(p) => (
@@ -160,7 +192,7 @@ function PositionSelect({ labelId }: { labelId: string }) {
           <ChevronDown aria-hidden className="size-3.5 text-muted" />
         </Button>
       )}
-      items={FOCUS_POSITIONS.map((v) => ({
+      items={BAR_POSITIONS.map((v) => ({
         label: t(POSITION_LABEL[v]),
         checked: v === position,
         onSelect: () => void setPosition(v),
@@ -174,7 +206,7 @@ function General({ status }: { status: AppStatus | null }) {
   const [autostart, setAutostart] = useAutostart();
   const [folderError, setFolderError] = useState<string | null>(null);
   const [carryOver, setCarryOver] = useCarryOver();
-  const [startPopup, setStartPopup] = useStartPopup();
+  const [startPopup, setStartPopup] = useBarEnabled();
   const hotkey = status?.hotkey;
 
   return (
@@ -235,6 +267,11 @@ function General({ status }: { status: AppStatus | null }) {
           label={t("settings.focusPosition")}
           hint={t("settings.focusPositionHint")}
           control={({ labelId }) => <PositionSelect labelId={labelId} />}
+        />
+        <Row
+          label={t("settings.pauseReminder")}
+          hint={t("settings.pauseReminderHint")}
+          control={({ labelId }) => <PauseReminderSelect labelId={labelId} />}
         />
       </Section>
 

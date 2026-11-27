@@ -52,11 +52,8 @@ const localNow = (secondsAgo = 0) => {
   const d = new Date(Date.now() - secondsAgo * 1000);
   return `${toIsoDay(d)}T${d.toTimeString().slice(0, 8)}`;
 };
-type MockFocus = { alert_id: number; message: string; page_id: number | null; page_title: string | null; started_at: string };
-let focusRows: MockFocus[] = [
-  { alert_id: 1, message: "Write the podcast intro", page_id: null, page_title: null, started_at: localNow(754) },
-];
-let focusPosition = "top-center";
+let barPosition = "top-center";
+let pauseReminder = 10;
 type MockLog = { id: number; alert_id: number | null; message: string; action: string; at: string };
 const alertLog: MockLog[] = [];
 const logAnswer = (x: { id: number; message: string }, action: string) =>
@@ -70,7 +67,7 @@ queueMicrotask(() => {
   addAlert({ message: "Call Sam about the podcast", fire_at: laterToday(1), recurrence: null, page_id: null });
   addAlert({ message: "Stretch and drink water", fire_at: laterToday(3), recurrence: "daily", page_id: null });
 });
-let startPopup = true;
+let barEnabled = true;
 const alertRows: Alert[] = [];
 function addAlert(input: AlertInput): Alert {
   const message = input.message.trim();
@@ -275,15 +272,11 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       case "alert_delete":
         alertRows.splice(alertRows.findIndex((r) => r.id === id), 1);
         return null;
-      case "alert_answer": {
+      case "alert_done": {
         const x = alertRows.find((r) => r.id === id)!;
         x.state = "done";
         x.updated_at = now();
-        logAnswer(x, a.answer === "start" ? "started" : "done");
-        if (a.answer === "start") {
-          focusRows = focusRows.filter((f) => f.alert_id !== x.id);
-          focusRows.push({ alert_id: x.id, message: x.message, page_id: x.page_id, page_title: x.page_title, started_at: localNow() });
-        }
+        logAnswer(x, "done");
         return x;
       }
       case "alert_snooze": {
@@ -296,38 +289,27 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
         return null;
       case "alerts_recent":
         return alertLog.slice(-Number(a.limit ?? 5)).reverse();
-      case "focus_list":
-        return focusRows;
-      case "focus_get":
-        return (
-          focusRows.find((f) => f.alert_id === Number(a.alertId)) ?? {
-            alert_id: Number(a.alertId),
-            message: "Call Sam about the podcast",
-            page_id: null,
-            page_title: null,
-            started_at: localNow(),
-          }
-        );
-      case "focus_close": {
-        const started = [...alertLog].reverse().find((e) => e.alert_id === Number(a.alertId) && e.action === "started");
-        if (started) Object.assign(started, { action: a.done ? "finished" : "stopped", at: localNow() });
-        focusRows = focusRows.filter((f) => f.alert_id !== Number(a.alertId));
+      case "open_today":
         return null;
-      }
-      case "focus_position_get":
-        return focusPosition;
-      case "focus_position_set":
-        focusPosition = String(a.position);
-        return focusPosition;
-      case "focus_fit":
+      case "bar_position_get":
+        return barPosition;
+      case "bar_position_set":
+        barPosition = String(a.position);
+        return barPosition;
+      case "bar_fit":
         return null;
-      case "focus_expand":
+      case "bar_side":
         return "center";
-      case "start_popup_get":
-        return startPopup;
-      case "start_popup_set":
-        startPopup = Boolean(a.enabled);
-        return startPopup;
+      case "bar_enabled_get":
+        return barEnabled;
+      case "bar_enabled_set":
+        barEnabled = Boolean(a.enabled);
+        return barEnabled;
+      case "pause_reminder_get":
+        return pauseReminder;
+      case "pause_reminder_set":
+        pauseReminder = Number(a.minutes);
+        return pauseReminder;
       case "carry_over_get":
         return carryOver;
       case "carry_over_set":

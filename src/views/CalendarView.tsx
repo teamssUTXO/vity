@@ -7,25 +7,42 @@ import multiMonthPlugin from "@fullcalendar/multimonth";
 import frLocale from "@fullcalendar/core/locales/fr";
 import type { DatesSetArg, DayCellContentArg } from "@fullcalendar/core";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { SessionEditor, type EditorOpen } from "../components/SessionEditor";
+import { WeekAgenda } from "../components/DayAgenda";
+import { SessionEditor, newInput, type EditorOpen } from "../components/SessionEditor";
 import { SessionList } from "../components/SessionList";
 import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { useData } from "../lib/data";
+import { useBump, useData } from "../lib/data";
 import { fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
-import { inputOf, sessions, type Session } from "../lib/sessions";
+import { formatDuration, inputOf, sessions, workedSecs, type Session } from "../lib/sessions";
 
 /** From widest to closest: Ctrl + wheel up zooms in (to the right), down zooms out. */
-const VIEWS = ["multiMonthYear", "dayGridMonth", "week", "workWeek"] as const;
+const VIEWS = ["multiMonthYear", "dayGridMonth", "week"] as const;
 type View = (typeof VIEWS)[number];
 const VIEW_LABEL: Record<View, MessageKey> = {
   multiMonthYear: "calendar.viewYear",
   dayGridMonth: "calendar.viewMonth",
   week: "calendar.viewWeek",
-  workWeek: "calendar.viewWorkweek",
 };
-const VIEW_KEY = "vity.calendarView.v3";
+const VIEW_KEY = "vity.calendarView.v4";
+
+/** The seven days (Monday first) of the week holding `day`. */
+function weekOf(day: string) {
+  const d = fromIsoDay(day);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => {
+    const x = new Date(d);
+    x.setDate(d.getDate() + i);
+    return toIsoDay(x);
+  });
+}
+
+const shiftDays = (day: string, n: number) => {
+  const d = fromIsoDay(day);
+  d.setDate(d.getDate() + n);
+  return toIsoDay(d);
+};
 
 type Motion = "in" | "out" | "next" | "prev";
 
@@ -123,7 +140,8 @@ function useStoredView() {
 }
 
 export function CalendarView() {
-  const { t, locale } = useI18n();
+  const { t, locale, intl } = useI18n();
+  const bump = useBump();
   const today = todayIso();
   const cal = useRef<FullCalendar>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -143,6 +161,11 @@ export function CalendarView() {
     [range?.from, range?.to],
   );
   const { data: daySessions } = useData(() => sessions.list(selected, selected), [selected]);
+  const week = weekOf(selected);
+  const { data: weekSessions } = useData(
+    () => (view === "week" ? sessions.list(week[0], week[6]) : Promise.resolve([])),
+    [view, week[0]],
+  );
 
   /** Per day: how many sessions there are, and how many are still to do. Skipped ones don't count. */
   const counts = useMemo(() => {
@@ -162,7 +185,8 @@ export function CalendarView() {
     if (next === view) return;
     const motion: Motion = VIEWS.indexOf(next) > VIEWS.indexOf(view) ? "in" : "out";
     animate(motion, () => {
-      api()?.changeView(next, date);
+      // The week is ours; the month and the year are FullCalendar's (mounted back with the view).
+      if (next !== "week") api()?.changeView(next, date);
       setView(next);
     });
   };
@@ -220,15 +244,14 @@ export function CalendarView() {
   };
 
   /**
-   * Day cell: its number and what is planned. One item is a dot, more show their
-   * number in the dot. Grey when everything is done. The year only shows the dot.
+   * Day cell: its number, and on its corner how many sessions it has (those still
+   * to do, or all of them once done: then grey).
    */
   const dayCell = (arg: DayCellContentArg) => {
     const c = counts.get(toIsoDay(arg.date));
-    const shown = c ? c.open || c.total : 0;
     const mark = c && (
       <i className={`vity-day-mark ${c.open ? "" : "is-done"}`} aria-hidden>
-        {arg.view.type !== "multiMonthYear" && shown > 1 ? shown : null}
+        {c.open || c.total}
       </i>
     );
     if (arg.view.type === "multiMonthYear") {
@@ -250,12 +273,26 @@ export function CalendarView() {
   const selectedLabel = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(
     fromIsoDay(selected),
   );
+  const dayList = daySessions ?? [];
+  const dayCount = dayList.filter((s) => s.state !== "skipped").length;
+  const dayWorked = dayList.reduce((sum, s) => sum + workedSecs(s), 0);
+  const weekTitle = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).formatRange(
+    fromIsoDay(week[0]),
+    fromIsoDay(week[6]),
+  );
+  const move = (dir: 1 | -1) =>
+    animate(dir > 0 ? "next" : "prev", () => (view === "week" ? setSelected(shiftDays(selected, 7 * dir)) : dir > 0 ? api()?.next() : api()?.prev()));
+  const save = (s: Session, start: string, end: string) =>
+    sessions
+      .update(s.id, { ...inputOf(s), start, end })
+      .catch((e) => console.warn("[vity] session", e))
+      .finally(bump);
 
   return (
     <div ref={root} className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-10 py-10">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="vity-cal-title font-head text-[28px] font-semibold tracking-[-0.02em] first-letter:uppercase">
-          {title}
+          {view === "week" ? weekTitle : title}
         </h1>
         <div className="ml-auto flex items-center gap-3">
           <div className="flex items-center gap-1">
@@ -269,10 +306,10 @@ export function CalendarView() {
             >
               {t("calendar.today")}
             </Button>
-            <IconButton label={t("calendar.prev")} onClick={() => animate("prev", () => api()?.prev())}>
+            <IconButton label={t("calendar.prev")} onClick={() => move(-1)}>
               <ChevronLeft />
             </IconButton>
-            <IconButton label={t("calendar.next")} onClick={() => animate("next", () => api()?.next())}>
+            <IconButton label={t("calendar.next")} onClick={() => move(1)}>
               <ChevronRight />
             </IconButton>
           </div>
@@ -301,59 +338,82 @@ export function CalendarView() {
         </div>
       </div>
 
-      <div className="flex min-w-0 items-start gap-8">
-        <div className="vity-cal-col shrink-0">
-        <div
-          ref={body}
-          className="vity-cal-body"
-          data-cal-view={view}
-          style={{ "--vity-year-row": `${yearFit.row}px` } as React.CSSProperties}
-        >
-          <FullCalendar
-            ref={cal}
-            plugins={[dayGridPlugin, interactionPlugin, multiMonthPlugin]}
-            initialView={view}
-            initialDate={selected}
-            headerToolbar={false}
-            locale={locale === "fr" ? frLocale : "en"}
-            firstDay={1}
-            height="auto"
-            views={{
-              // fixedWeekCount (6 rows) is for the month only: elsewhere it would add a week.
-              week: { type: "dayGrid", duration: { weeks: 1 }, fixedWeekCount: false },
-              workWeek: { type: "dayGrid", duration: { weeks: 1 }, weekends: false, fixedWeekCount: false },
-              dayGridMonth: { fixedWeekCount: true },
-              // Year: the twelve months fit on one screen, four by three.
-              multiMonthYear: {
-                multiMonthMaxColumns: yearFit.cols,
-                multiMonthMinWidth: 1,
-                showNonCurrentDates: false,
-                dayHeaderFormat: { weekday: "narrow" },
-              },
+      {view === "week" ? (
+        <div className="vity-cal-body" data-cal-view="week">
+          <WeekAgenda
+            days={week}
+            today={today}
+            list={weekSessions ?? []}
+            intl={intl}
+            onPickDay={(d) => {
+              setSelected(d);
+              changeView("dayGridMonth", d);
             }}
-            dateClick={(arg) => setSelected(toIsoDay(arg.date))}
-            dayCellContent={dayCell}
-            dayCellClassNames={(arg) => (toIsoDay(arg.date) === selected ? ["vity-selected"] : [])}
-            // Every day (of the shown period) accepts day items dragged from the list.
-            dayCellDidMount={(arg) => {
-              if (!arg.isDisabled) arg.el.dataset.dropDate = toIsoDay(arg.date);
-            }}
-            datesSet={onDatesSet}
+            onOpenUntimed={open}
+            onCreate={(day, start, end, anchor) => setEditor({ input: newInput(day, start, end), pages: [], anchor })}
+            onOpen={open}
+            onChange={(s, start, end) => void save(s, start, end)}
           />
         </div>
-
-        </div>
-
-        {/* The day's notes keep to the right edge, under the view switcher. */}
-        <section className="flex min-w-[220px] flex-1 justify-end">
-          <div className="flex w-full max-w-[520px] flex-col gap-2" data-cal-day>
-            <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
-              {selectedLabel}
-            </h2>
-            <SessionList day={selected} list={daySessions ?? []} onOpen={open} />
+      ) : (
+        <div className="flex min-w-0 items-start gap-8">
+          <div className="vity-cal-col shrink-0">
+          <div
+            ref={body}
+            className="vity-cal-body"
+            data-cal-view={view}
+            style={{ "--vity-year-row": `${yearFit.row}px` } as React.CSSProperties}
+          >
+            <FullCalendar
+              ref={cal}
+              plugins={[dayGridPlugin, interactionPlugin, multiMonthPlugin]}
+              initialView={view}
+              initialDate={selected}
+              headerToolbar={false}
+              locale={locale === "fr" ? frLocale : "en"}
+              firstDay={1}
+              height="auto"
+              views={{
+                dayGridMonth: { fixedWeekCount: true },
+                // Year: the twelve months fit on one screen, four by three.
+                multiMonthYear: {
+                  multiMonthMaxColumns: yearFit.cols,
+                  multiMonthMinWidth: 1,
+                  showNonCurrentDates: false,
+                  dayHeaderFormat: { weekday: "narrow" },
+                },
+              }}
+              dateClick={(arg) => setSelected(toIsoDay(arg.date))}
+              dayCellContent={dayCell}
+              dayCellClassNames={(arg) => (toIsoDay(arg.date) === selected ? ["vity-selected"] : [])}
+              // Every day (of the shown period) accepts day items dragged from the list.
+              dayCellDidMount={(arg) => {
+                if (!arg.isDisabled) arg.el.dataset.dropDate = toIsoDay(arg.date);
+              }}
+              datesSet={onDatesSet}
+            />
           </div>
-        </section>
-      </div>
+
+          </div>
+
+          {/* The day's notes keep to the right edge, under the view switcher. */}
+          <section className="flex min-w-[220px] flex-1 justify-end">
+            <div className="flex w-full max-w-[520px] flex-col gap-2" data-cal-day>
+              <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
+                {selectedLabel}
+              </h2>
+              {dayCount > 0 && (
+                <p data-cal-recap className="px-3 text-[13px] text-muted">
+                  {dayWorked >= 60
+                    ? t("calendar.recapWorked", { count: dayCount, time: formatDuration(t, dayWorked) })
+                    : t(dayCount === 1 ? "calendar.recapOne" : "calendar.recap", { count: dayCount })}
+                </p>
+              )}
+              <SessionList day={selected} list={dayList} onOpen={open} />
+            </div>
+          </section>
+        </div>
+      )}
       <p className="text-xs text-faint">{t("calendar.zoomHint")}</p>
       {editor && <SessionEditor key={editor.session?.id ?? "new"} open={editor} onClose={() => setEditor(null)} />}
     </div>

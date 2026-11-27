@@ -313,10 +313,6 @@ mark {
 .vity-cal-body .fc-daygrid-day-frame {
   min-height: 52px;
 }
-.vity-cal-body[data-cal-view="week"] .fc-daygrid-day-frame,
-.vity-cal-body[data-cal-view="workWeek"] .fc-daygrid-day-frame {
-  min-height: 96px;
-}
 .vity-cal-body .fc-daygrid-day-events,
 .vity-cal-body .fc-daygrid-day-bottom {
   display: none;
@@ -350,7 +346,7 @@ mark {
   color: #fff;
   font-weight: 600;
 }
-/* On the number's corner. One item: a dot. Several: the dot holds their number. Grey once all are done. */
+/* On the number's corner: how many sessions. Grey once all are done. */
 .vity-day .vity-day-mark {
   position: absolute;
   top: -4px;
@@ -368,14 +364,6 @@ mark {
   font-style: normal;
   font-weight: 600;
   line-height: 1;
-}
-.vity-day .vity-day-mark:empty {
-  top: -1px;
-  right: -5px;
-  min-width: 7px;
-  width: 7px;
-  height: 7px;
-  padding: 0;
 }
 .vity-day .vity-day-mark.is-done {
   background: var(--color-line-strong);
@@ -458,21 +446,29 @@ mark {
 .vity-mini-day {
   position: relative;
 }
-.vity-mini-day i {
+.vity-mini-day .vity-day-mark {
   position: absolute;
-  bottom: -4px;
-  left: 50%;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
-  border-radius: 50%;
+  top: -5px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 999px;
   background: var(--color-ink);
+  box-shadow: 0 0 0 1.5px #fff;
+  color: #fff;
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
 }
-.vity-mini-day i.is-done {
-  background: var(--color-faint);
+.vity-mini-day .vity-day-mark.is-done {
+  background: var(--color-line-strong);
 }
-.fc-day-today .vity-mini-day i {
-  background: #fff;
+.fc-day-today .vity-mini-day .vity-day-mark:not(.is-done) {
+  background: var(--color-muted);
 }
 
 /* View transitions between calendar views and periods. The page itself stays still. */

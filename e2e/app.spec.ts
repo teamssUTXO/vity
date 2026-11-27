@@ -48,6 +48,24 @@ test("plan a session on a day by typing, drag it onto another day, open it", asy
   await expect(app.locator("[data-session-editor]")).toHaveCount(0);
 });
 
+test("the week shows each day's sessions by the hour, and those at no set time on top", async ({ app }) => {
+  const timed = await invoke<Session>(app, "session_create", {
+    input: { title: "e2e week block", day: day(0), start: "10:00", end: "11:30", color: "rose", page_ids: [], alert_start: false, alert_end: false },
+  });
+  const untimed = await invoke<Session>(app, "session_create", {
+    input: { title: "e2e week any time", day: day(0), start: null, end: null, color: null, page_ids: [], alert_start: false, alert_end: false },
+  });
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-view=week]").click();
+  const week = app.locator("[data-week]");
+  await expect(week.locator(`[data-session-block="${timed.id}"]`)).toBeVisible();
+  await expect(week.locator(`[data-week-untimed="${untimed.id}"]`)).toBeVisible();
+  // A day's name opens that day in the month, with its recap.
+  await week.locator(`[data-week-day="${day(0)}"]`).click();
+  await expect(app.locator("[data-cal-recap]")).toBeVisible();
+  await expect(app.locator("main section [data-day-session]", { hasText: "e2e week block" })).toBeVisible();
+});
+
 test("a note planned in a session shows on its day, on Today and in the note", async ({ app }) => {
   const today = day(0);
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e planned note" });

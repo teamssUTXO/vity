@@ -164,8 +164,7 @@ export const en = {
   "calendar.viewYear": "Year",
   "calendar.viewMonth": "Month",
   "calendar.viewWeek": "Week",
-  "calendar.viewWorkweek": "Work week",
-  "calendar.zoomHint": "Ctrl + scroll to zoom between year, month, week and work week.",
+  "calendar.zoomHint": "Ctrl + scroll to zoom between year, month and week.",
   "calendar.more": "+{count} more",
   "calendar.openDay": "Open {day}",
   "settings.sectionPlanning": "Calendar",
@@ -342,6 +341,9 @@ export const en = {
   "call.reminder": "Reminder",
   "call.done": "Done",
   "call.more": "+{n} more",
+  "calendar.recap": "{count} sessions",
+  "calendar.recapOne": "1 session",
+  "calendar.recapWorked": "{count} sessions · {time} worked",
 } as const;
 
 export type MessageKey = keyof typeof en;

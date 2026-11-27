@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import type React from "react";
 import type { CSSProperties, PointerEvent, Ref } from "react";
 import { Bell, Check } from "lucide-react";
 import { useI18n } from "../i18n";
@@ -73,13 +74,37 @@ function useNow(active: boolean) {
   return now;
 }
 
+/** Hours shown: 7:00 to 22:00, stretched to fit anything planned outside. */
+export function hourRange(list: Session[]) {
+  const mins = list.filter(isTimed).flatMap((s) => [toMin(s.start), endMin(s)!]);
+  return {
+    first: Math.max(0, Math.min(7, Math.floor(Math.min(...mins, 24 * 60) / 60))),
+    last: Math.min(24, Math.max(22, Math.ceil(Math.max(...mins, 0) / 60))),
+  };
+}
+
+/** Where a time sits in a day from `first` o'clock. */
+const topOf = (first: number) => (min: number) => px(min - first * 60);
+
+type ColumnProps = {
+  ref?: Ref<AgendaHandle>;
+  day: string;
+  isToday: boolean;
+  list: Session[];
+  reminders?: Alert[];
+  ghost?: { start: number; end: number; title: string } | null;
+  onCreate: (day: string, start: string, end: string, anchor: DOMRect) => void;
+  onOpen: (s: Session, anchor: DOMRect) => void;
+  onChange: (s: Session, start: string, end: string) => void;
+};
+
 /**
  * One day, hour by hour. Sessions are blocks in their colour; reminders are small
  * bells at their time. Drag on an empty part to plan a session (a click plans an
  * hour); drag a planned block to move it, its bottom edge to change its end.
  * `ghost` previews something dragged in from outside (see `minuteAt`).
  */
-export function DayAgenda({
+export function AgendaColumn({
   ref,
   day,
   isToday,
@@ -89,31 +114,17 @@ export function DayAgenda({
   onCreate,
   onOpen,
   onChange,
-}: {
-  ref?: Ref<AgendaHandle>;
-  day: string;
-  isToday: boolean;
-  list: Session[];
-  reminders?: Alert[];
-  ghost?: { start: number; end: number; title: string } | null;
-  onCreate: (start: string, end: string, anchor: DOMRect) => void;
-  onOpen: (s: Session, anchor: DOMRect) => void;
-  onChange: (s: Session, start: string, end: string) => void;
-}) {
+  first,
+  last,
+  compact = false,
+}: ColumnProps & { first: number; last: number; compact?: boolean }) {
   const { t } = useI18n();
   const now = useNow(isToday);
-  const scroller = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const press = useRef<{ x: number; y: number; target: Drag } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const timed = list.filter(isTimed);
-
-  // From 7:00 to 22:00, stretched to fit anything planned outside.
-  const mins = timed.flatMap((s) => [toMin(s.start), endMin(s)!]);
-  const first = Math.max(0, Math.min(7, Math.floor(Math.min(...mins, 24 * 60) / 60)));
-  const last = Math.min(24, Math.max(22, Math.ceil(Math.max(...mins, 0) / 60)));
-  const top = (min: number) => px(min - first * 60);
-  const hours = Array.from({ length: last - first }, (_, i) => first + i);
+  const top = topOf(first);
 
   const minuteAt = (y: number) => {
     const box = track.current!.getBoundingClientRect();
@@ -126,16 +137,6 @@ export function DayAgenda({
       return minuteAt(y);
     },
   }));
-
-  // Opens on the hour before now (or the first session), not at midnight.
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const focus = isToday ? now - 60 : timed.length ? Math.min(...timed.map((s) => toMin(s.start))) - 30 : 8 * 60;
-    el.scrollTop = Math.max(0, top(focus));
-    // Only when the day changes: later updates keep the user's scroll.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day]);
 
   const rectOf = (id: number) =>
     track.current?.querySelector<HTMLElement>(`[data-session-block="${id}"]`)?.getBoundingClientRect() ??
@@ -194,7 +195,7 @@ export function DayAgenda({
       const end = b - a < SNAP ? a + 60 : b;
       const box = track.current!.getBoundingClientRect();
       const anchor = new DOMRect(box.left, box.top + top(a), box.width, px(end - a));
-      onCreate(fromMin(a), fromMin(Math.min(end, 24 * 60 - 1)), anchor);
+      onCreate(day, fromMin(a), fromMin(Math.min(end, 24 * 60 - 1)), anchor);
       return;
     }
     const s = timed.find((x) => x.id === d.id);
@@ -221,26 +222,9 @@ export function DayAgenda({
       : ghost;
 
   return (
-    <div
-      ref={scroller}
-      data-agenda={day}
-      className="relative h-[clamp(360px,62vh,640px)] overflow-y-auto overscroll-contain rounded-2xl border border-line"
-    >
-      <div className="grid grid-cols-[52px_minmax(0,1fr)]" style={{ height: px((last - first) * 60) + 16 }}>
-        <div aria-hidden className="relative">
-          {hours.map((h) => (
-            <span
-              key={h}
-              className="absolute right-2.5 -translate-y-1/2 text-[11px] text-faint tabular-nums"
-              style={{ top: top(h * 60) + 8 }}
-            >
-              {fromMin(h * 60)}
-            </span>
-          ))}
-        </div>
         <div
           ref={track}
-          data-agenda-track
+          data-agenda-track={day}
           role="presentation"
           onPointerDown={onTrackDown}
           onPointerMove={onTrackMove}
@@ -249,7 +233,9 @@ export function DayAgenda({
             press.current = null;
             setDrag(null);
           }}
-          className={`relative mt-2 mr-2 touch-none border-l border-line select-none ${drag ? "cursor-grabbing" : "cursor-cell"}`}
+          className={`relative touch-none border-l border-line select-none ${drag ? "cursor-grabbing" : "cursor-cell"} ${
+            isToday && compact ? "bg-soft/40" : ""
+          }`}
           style={{
             height: px((last - first) * 60),
             backgroundImage: `repeating-linear-gradient(to bottom, var(--color-line) 0 1px, transparent 1px ${HOUR}px)`,
@@ -343,7 +329,149 @@ export function DayAgenda({
             </div>
           )}
         </div>
+  );
+}
+
+/** The hours along the left of a day or a week. */
+function HourGutter({ first, last }: { first: number; last: number }) {
+  const top = topOf(first);
+  return (
+    <div aria-hidden className="relative">
+      {Array.from({ length: last - first }, (_, i) => first + i).map((h) => (
+        <span key={h} className="absolute right-2.5 -translate-y-1/2 text-[11px] text-faint tabular-nums" style={{ top: top(h * 60) }}>
+          {fromMin(h * 60)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Scrolls a day (or week) to the hour before now, or to its first session. */
+function useOpenAt(el: React.RefObject<HTMLDivElement | null>, key: string, list: Session[], isToday: boolean, first: number) {
+  useLayoutEffect(() => {
+    if (!el.current) return;
+    const timed = list.filter(isTimed);
+    const focus = isToday ? nowMin() - 60 : timed.length ? Math.min(...timed.map((s) => toMin(s.start))) - 30 : 8 * 60;
+    el.current.scrollTop = Math.max(0, topOf(first)(focus));
+    // Only when the day or week changes: later updates keep the user's scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+}
+
+/** One day in its own scrolling box: Today's agenda. */
+export function DayAgenda(props: ColumnProps) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const { first, last } = hourRange(props.list);
+  useOpenAt(scroller, props.day, props.list, props.isToday, first);
+  return (
+    <div
+      ref={scroller}
+      data-agenda={props.day}
+      className="relative h-[clamp(360px,62vh,640px)] overflow-y-auto overscroll-contain rounded-2xl border border-line"
+    >
+      <div className="grid grid-cols-[52px_minmax(0,1fr)] pt-2 pr-2 pb-2">
+        <HourGutter first={first} last={last} />
+        <AgendaColumn {...props} first={first} last={last} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * A week, day by day and hour by hour: the same columns as Today side by side,
+ * under a row for each day's sessions at no set time. A click on a day's name
+ * opens that day.
+ */
+export function WeekAgenda({
+  days,
+  today,
+  list,
+  intl,
+  onPickDay,
+  onOpenUntimed,
+  ...rest
+}: Omit<ColumnProps, "day" | "isToday" | "list" | "ref" | "ghost" | "reminders"> & {
+  days: string[];
+  today: string;
+  list: Session[];
+  intl: string;
+  onPickDay: (day: string) => void;
+  onOpenUntimed: (s: Session, anchor: DOMRect) => void;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const { first, last } = hourRange(list);
+  useOpenAt(scroller, days[0], list.filter((s) => s.day === today), days.includes(today), first);
+  const cols = { gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))` };
+  const name = (day: string) => new Intl.DateTimeFormat(intl, { weekday: "short" }).format(new Date(`${day}T12:00:00`));
+  return (
+    // Day names and sessions at no set time stay on top while the hours scroll, in
+    // the same box so their columns line up with the hours' (the scrollbar included).
+    <div
+      ref={scroller}
+      data-week={days[0]}
+      className="h-[clamp(420px,72vh,820px)] overflow-y-auto overscroll-contain rounded-2xl border border-line"
+    >
+      <div className="sticky top-0 z-20 bg-white">
+      <div className="grid border-b border-line pr-2" style={cols}>
+        <span />
+        {days.map((d) => (
+          <button
+            key={d}
+            type="button"
+            data-week-day={d}
+            onClick={() => onPickDay(d)}
+            className="flex items-baseline gap-1.5 border-l border-line px-2 py-2 text-left text-[12px] text-muted capitalize transition-colors hover:bg-soft"
+          >
+            {name(d)}
+            <span
+              className={`grid min-w-6 place-items-center rounded-full px-1 font-head text-[14px] font-semibold tabular-nums ${
+                d === today ? "h-6 bg-ink text-white" : "text-ink"
+              }`}
+            >
+              {Number(d.slice(8))}
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="grid border-b border-line pr-2" style={cols}>
+        <span />
+        {days.map((d) => (
+          <div key={d} data-drop-date={d} className="flex min-h-8 min-w-0 flex-col gap-1 border-l border-line p-1">
+            {list
+              .filter((s) => s.day === d && s.start === null && s.state !== "skipped")
+              .map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  data-week-untimed={s.id}
+                  onClick={(e) => onOpenUntimed(s, e.currentTarget.getBoundingClientRect())}
+                  style={{ background: TINT[colorOf(s)].bg, borderColor: TINT[colorOf(s)].ink }}
+                  className={`truncate rounded-md border-l-2 px-1.5 py-0.5 text-left text-[11.5px] font-medium ${
+                    s.state === "done" ? "text-faint line-through" : "text-ink"
+                  }`}
+                >
+                  {s.title}
+                </button>
+              ))}
+          </div>
+        ))}
+      </div>
+      </div>
+        <div className="grid pt-2 pr-2 pb-2" style={cols}>
+          <HourGutter first={first} last={last} />
+          {days.map((d) => (
+            <AgendaColumn
+              key={d}
+              {...rest}
+              compact
+              day={d}
+              isToday={d === today}
+              list={list.filter((s) => s.day === d)}
+              first={first}
+              last={last}
+            />
+          ))}
+        </div>
     </div>
   );
 }

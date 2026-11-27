@@ -217,7 +217,7 @@ export function Today({ status }: { status: AppStatus | null }) {
             list={list}
             reminders={reminders}
             ghost={dragging?.start != null ? { start: dragging.start, end: dragging.start + 60, title: dragging.session.title } : null}
-            onCreate={(start, end, anchor) => setEditor({ input: newInput(today, start, end), pages: [], anchor })}
+            onCreate={(day, start, end, anchor) => setEditor({ input: newInput(day, start, end), pages: [], anchor })}
             onOpen={open}
             onChange={(s, start, end) => void save(s, start, end)}
           />

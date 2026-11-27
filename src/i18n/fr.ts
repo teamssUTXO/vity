@@ -154,8 +154,7 @@ export const fr: Messages = {
   "calendar.viewYear": "Année",
   "calendar.viewMonth": "Mois",
   "calendar.viewWeek": "Semaine",
-  "calendar.viewWorkweek": "Semaine de travail",
-  "calendar.zoomHint": "Ctrl + molette pour passer de l'année au mois, à la semaine et à la semaine de travail.",
+  "calendar.zoomHint": "Ctrl + molette pour passer de l'année au mois et à la semaine.",
   "calendar.more": "+{count} autres",
   "calendar.openDay": "Ouvrir le {day}",
   "settings.sectionPlanning": "Calendrier",
@@ -329,4 +328,7 @@ export const fr: Messages = {
   "call.reminder": "Rappel",
   "call.done": "Fait",
   "call.more": "+{n} autres",
+  "calendar.recap": "{count} sessions",
+  "calendar.recapOne": "1 session",
+  "calendar.recapWorked": "{count} sessions · {time} travaillé",
 };

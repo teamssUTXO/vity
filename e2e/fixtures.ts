@@ -28,7 +28,14 @@ export async function cleanup(page: Page) {
   for (const p of pages.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "page_trash", { id: p.id });
   const trash = await invoke<{ id: number; title: string }[]>(page, "trash_list");
   for (const p of trash.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "trash_purge", { id: p.id });
-  const alerts = await invoke<{ id: number; message: string }[]>(page, "alerts_list");
+  const started = await invoke<{ alert_id: number; message: string }[]>(page, "focus_list");
+  for (const f of started.filter((x) => x.message.startsWith("e2e"))) {
+    await invoke(page, "focus_close", { alertId: f.alert_id, done: false });
+  }
+  const alerts = [
+    ...(await invoke<{ id: number; message: string }[]>(page, "alerts_list")),
+    ...(await invoke<{ id: number; message: string }[]>(page, "alerts_recent")),
+  ];
   for (const a of alerts.filter((x) => x.message.startsWith("e2e"))) await invoke(page, "alert_delete", { id: a.id });
 }
 
@@ -66,7 +73,8 @@ export const test = base.extend<{ app: Page }>({
     const page = browser
       .contexts()
       .flatMap((c) => c.pages())
-      .find((p) => p.url().startsWith(APP) && !p.url().includes("#alert"));
+      // The main window: alert and in-progress windows load the same page with a "#…".
+      .find((p) => p.url().startsWith(APP) && !p.url().includes("#"));
     if (!page) throw new Error("vity window not found: start it with remote debugging (see README).");
     // Tests use the sidebar: open it, and give the user back their choice afterwards.
     const sidebar = await page.evaluate(() => {

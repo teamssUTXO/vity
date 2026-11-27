@@ -17,6 +17,8 @@ export type Alert = {
   state: "pending" | "fired" | "done" | "cancelled";
   source: string;
   created_at: string;
+  /** Last change: for a done alert, when it was answered (UTC). */
+  updated_at: string;
 };
 
 export type AlertInput = {
@@ -33,6 +35,8 @@ export const alerts = {
   /** Still to come or on screen, soonest first. */
   list: () => call<Alert[]>("alerts_list"),
   fired: () => call<Alert[]>("alerts_fired"),
+  /** Answered lately, most recent first. */
+  recent: () => call<Alert[]>("alerts_recent"),
   create: (input: AlertInput) => call<Alert>("alert_create", { input }),
   update: (id: number, input: AlertInput) => call<Alert>("alert_update", { id, input }),
   remove: (id: number) => call<void>("alert_delete", { id }),

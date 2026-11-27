@@ -6,9 +6,9 @@ use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, Webvi
 use crate::focus::FocusItem;
 
 pub const PREFIX: &str = "focus-";
-const WIDTH: f64 = 360.0;
-const HEIGHT: f64 = 52.0;
-const MARGIN: f64 = 8.0;
+const WIDTH: f64 = 340.0;
+const HEIGHT: f64 = 40.0;
+const MARGIN: f64 = 6.0;
 
 fn label(alert_id: i64) -> String {
     format!("{PREFIX}{alert_id}")

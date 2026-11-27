@@ -18,6 +18,19 @@ pub fn alerts_list(db: State<Db>) -> Result<Vec<Alert>> {
 }
 
 #[tauri::command]
+pub fn alerts_recent(db: State<Db>) -> Result<Vec<Alert>> {
+    with(&db, |c| alerts::list_recent(c, 8))
+}
+
+/// Sent to every window when "in progress" items change.
+const FOCUS_CHANGED: &str = "focus-changed";
+
+#[tauri::command]
+pub fn focus_list(db: State<Db>) -> Result<Vec<FocusItem>> {
+    with(&db, focus::list)
+}
+
+#[tauri::command]
 pub fn alerts_fired(db: State<Db>) -> Result<Vec<Alert>> {
     with(&db, alerts::list_fired)
 }
@@ -67,6 +80,7 @@ pub fn alert_answer(app: AppHandle, db: State<Db>, id: i64, answer: Answer) -> R
         match (started, page) {
             (Some((item, slot)), _) => {
                 // Not on the main thread: creating a window there deadlocks on Windows.
+                let _ = app.emit(FOCUS_CHANGED, ());
                 let app = app.clone();
                 std::thread::spawn(move || focus_window::open(&app, &item, slot));
             }
@@ -95,6 +109,7 @@ pub fn focus_close(app: AppHandle, db: State<Db>, alert_id: i64, done: bool) -> 
         Ok(())
     })?;
     focus_window::close(&app, alert_id);
+    let _ = app.emit(FOCUS_CHANGED, ());
     Ok(())
 }
 

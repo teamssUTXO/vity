@@ -36,6 +36,8 @@ pub struct Alert {
     pub state: String,
     pub source: String,
     pub created_at: String,
+    /// Last change: for a done alert, when it was answered.
+    pub updated_at: String,
 }
 
 /// What the user sets on an alert.
@@ -48,7 +50,8 @@ pub struct AlertInput {
 }
 
 const COLS: &str = "a.id, a.message, a.fire_at, a.recurrence, a.snoozed_until, a.page_id,
-                    CASE WHEN p.deleted_at IS NULL THEN p.title END, a.state, a.source, a.created_at";
+                    CASE WHEN p.deleted_at IS NULL THEN p.title END, a.state, a.source, a.created_at,
+                    a.updated_at";
 const FROM: &str = "FROM alerts a LEFT JOIN pages p ON p.id = a.page_id";
 
 fn from_row(r: &Row) -> rusqlite::Result<Alert> {
@@ -63,6 +66,7 @@ fn from_row(r: &Row) -> rusqlite::Result<Alert> {
         state: r.get(7)?,
         source: r.get(8)?,
         created_at: r.get(9)?,
+        updated_at: r.get(10)?,
     })
 }
 
@@ -148,6 +152,14 @@ fn list(conn: &Connection, filter: &str) -> Result<Vec<Alert>> {
 /// Alerts still to come or on screen, soonest first.
 pub fn list_upcoming(conn: &Connection) -> Result<Vec<Alert>> {
     list(conn, "a.state IN ('pending', 'fired')")
+}
+
+/// Alerts answered lately, most recent first.
+pub fn list_recent(conn: &Connection, limit: i64) -> Result<Vec<Alert>> {
+    let mut stmt = conn
+        .prepare(&format!("SELECT {COLS} {FROM} WHERE a.state = 'done' ORDER BY a.updated_at DESC, a.id DESC LIMIT ?1"))
+        .map_err(err)?;
+    stmt.query_map(params![limit], from_row).map_err(err)?.collect::<rusqlite::Result<_>>().map_err(err)
 }
 
 /// Alerts on screen right now.
@@ -293,6 +305,7 @@ mod tests {
         let a = dismiss(&c, a.id, "2026-11-27T15:00:10").unwrap();
         assert_eq!(a.state, "done");
         assert!(list_upcoming(&c).unwrap().is_empty());
+        assert_eq!(list_recent(&c, 5).unwrap()[0].id, a.id);
     }
 
     #[test]

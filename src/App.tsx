@@ -19,6 +19,7 @@ import { Today } from "./views/Today";
 import { TrashView } from "./views/TrashView";
 import { AlertsView } from "./views/AlertsView";
 import { ALERTS_CHANGED } from "./lib/alerts";
+import { FOCUS_CHANGED } from "./lib/focus";
 
 function useAppStatus() {
   const [status, setStatus] = useState<AppStatus | null>(null);
@@ -111,9 +112,9 @@ function Shell() {
   // Alerts fired, done or snoozed: refresh what lists them.
   useEffect(() => {
     if (!isTauri()) return;
-    const unlisten = listen(ALERTS_CHANGED, () => bump());
+    const offs = [listen(ALERTS_CHANGED, () => bump()), listen(FOCUS_CHANGED, () => bump())];
     return () => {
-      unlisten.then((off) => off());
+      for (const off of offs) off.then((f) => f());
     };
   }, [bump]);
 

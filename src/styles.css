@@ -623,3 +623,15 @@ html.vity-transparent body {
     opacity: 0.35;
   }
 }
+
+/* Today's "in progress" block: a soft green glow in a corner. */
+.vity-now-glow {
+  position: absolute;
+  top: -80px;
+  right: -60px;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(34, 197, 94, 0.12), transparent 70%);
+  pointer-events: none;
+}

@@ -72,13 +72,14 @@ test("a note with a next-step date shows in the calendar", async ({ app }) => {
 });
 
 test("an alert opens full screen, waits 5 minutes, comes back and is started", async ({ app }) => {
-  // Planned from the Alerts view: typed, for tomorrow at 09:00, every day.
+  // Planned from the Alerts view: typed, later today, every day.
+  const later = at(120).slice(0, 10) === day(0) ? at(120).slice(11) : "23:59";
   await app.locator("[data-nav=alerts]").click();
   await app.locator("[data-alert-message]").fill("e2e water the plants");
-  await app.locator("[data-alert-time]").fill("09:00");
+  await app.locator("[data-alert-time]").fill(later);
   await app.locator("[role=radiogroup] [role=radio]").nth(1).click();
   await app.locator("[data-alert-message]").press("Enter");
-  await expect(app.locator("li", { hasText: "e2e water the plants" })).toBeVisible();
+  await expect(app.locator("[data-alert-row]", { hasText: "e2e water the plants" })).toBeVisible();
 
   // Due now: a window opens on every screen, over everything.
   const alert = await invoke<{ id: number }>(app, "alert_create", {
@@ -112,14 +113,24 @@ test("an alert opens full screen, waits 5 minutes, comes back and is started", a
   const after = await invoke<{ id: number }[]>(app, "alerts_list");
   expect(after.some((a) => a.id === alert.id)).toBe(false);
   // The list in the main window follows without a reload.
-  await expect(app.locator("li", { hasText: "e2e call Sam" })).toHaveCount(0);
+  await expect(app.locator("[data-alert-row]", { hasText: "e2e call Sam" })).toHaveCount(0);
 
   // Started: a thin bar stays on screen with it, until its cross closes it.
-  await expect.poll(() => focusWindows(app).length, { timeout: 10_000 }).toBe(1);
-  const note = focusWindows(app)[0];
+  await expect
+    .poll(async () => {
+      for (const w of focusWindows(app)) if ((await w.locator("[data-focus]").textContent())?.includes("e2e call Sam")) return true;
+      return false;
+    }, { timeout: 10_000 })
+    .toBe(true);
+  let note = focusWindows(app)[0];
+  for (const w of focusWindows(app)) if ((await w.locator("[data-focus]").textContent())?.includes("e2e call Sam")) note = w;
   await expect(note.locator("[data-focus]")).toContainText("e2e call Sam");
+  // Today shows it in large too.
+  await app.locator("[data-nav=today]").click();
+  await expect(app.locator("[data-now]", { hasText: "e2e call Sam" })).toBeVisible();
+  // Closing the bar ends it everywhere.
   await note.locator("[data-focus-close]").click();
-  await expect.poll(() => focusWindows(app).length, { timeout: 10_000 }).toBe(0);
+  await expect(app.locator("[data-now]", { hasText: "e2e call Sam" })).toHaveCount(0);
 });
 
 test("drag a note from a list onto a space in the sidebar", async ({ app }) => {

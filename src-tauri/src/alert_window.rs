@@ -43,6 +43,9 @@ pub fn resync(app: &AppHandle) {
 
 /// Fires due alerts, then opens, refreshes or closes the alert windows to match.
 pub fn sync(app: &AppHandle) {
+    // One sync at a time (the clock and commands both call it): otherwise one could
+    // read "nothing on screen" just before the other opens windows, then close them.
+    let mut shown = SHOWN.lock().unwrap();
     let fired: Vec<i64> = {
         let db = app.state::<Db>();
         let Ok(conn) = db.0.lock() else { return };
@@ -52,7 +55,6 @@ pub fn sync(app: &AppHandle) {
         alerts::list_fired(&conn).map(|v| v.into_iter().map(|a| a.id).collect()).unwrap_or_default()
     };
 
-    let mut shown = SHOWN.lock().unwrap();
     if fired.is_empty() {
         if !shown.is_empty() || app.get_webview_window(PRIMARY).is_some() {
             close_all(app);

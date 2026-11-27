@@ -70,6 +70,7 @@ function addAlert(input: AlertInput): Alert {
     state: "pending",
     source: "user",
     created_at: now(),
+    updated_at: now(),
   };
   alertRows.push(a);
   return a;
@@ -269,6 +270,10 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
         return null;
       case "open_page":
         return null;
+      case "alerts_recent":
+        return alertRows.filter((x) => x.state === "done").slice(-8).reverse();
+      case "focus_list":
+        return [{ alert_id: 1, message: "Write the podcast intro", page_id: null, page_title: null, started_at: `${day(0)}T${new Date(Date.now() - 754_000).toTimeString().slice(0, 8)}` }];
       case "focus_get":
         return { alert_id: Number(a.alertId), message: "Call Sam about the podcast", page_id: null, page_title: null, started_at: `${day(0)}T${new Date().toTimeString().slice(0, 8)}` };
       case "focus_close":

@@ -1,5 +1,6 @@
 import { CalendarDays, TriangleAlert } from "lucide-react";
 import { HomeCover, ModuleTiles } from "../components/HomeHero";
+import { NowPlaying } from "../components/NowPlaying";
 import { DayList } from "../components/DayList";
 import { useI18n } from "../i18n";
 import type { AppStatus } from "../lib/api";
@@ -23,6 +24,8 @@ export function Today({ status }: { status: AppStatus | null }) {
 
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-8 px-10 py-10">
+      {/* What the user started from an alert comes first, in large. */}
+      <NowPlaying />
       {coverHidden ? (
         <PageHeader title={t("today.title")} />
       ) : (

@@ -4,7 +4,8 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::alerts::{self, Alert, AlertInput, Answer};
 use crate::notes::Result;
-use crate::{Db, alert_window, window};
+use crate::focus::{self, FocusItem};
+use crate::{Db, alert_window, db, focus_window, window};
 
 fn with<T>(db: &State<Db>, f: impl FnOnce(&rusqlite::Connection) -> Result<T>) -> Result<T> {
     let conn = db.0.lock().map_err(|_| "Database lock poisoned".to_string())?;
@@ -42,15 +43,69 @@ pub fn alert_delete(app: AppHandle, db: State<Db>, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// "Start" or "Done" from the alert screen. Starting opens the linked note.
+/// "Start" or "Done" from the alert screen. Starting shows the small "in progress"
+/// window (unless turned off in settings, then it opens the linked note instead).
 #[tauri::command]
 pub fn alert_answer(app: AppHandle, db: State<Db>, id: i64, answer: Answer) -> Result<Alert> {
     let (a, page) = with(&db, |c| alerts::answer(c, id, answer, &alerts::local_now()))?;
     alert_window::resync(&app);
-    if let (Answer::Start, Some(page)) = (answer, page) {
-        open_page(app, page);
+    if answer == Answer::Start {
+        let started = with(&db, |c| {
+            if !focus::popup_enabled(c) {
+                return Ok(None);
+            }
+            let item = FocusItem {
+                alert_id: a.id,
+                message: a.message.clone(),
+                page_id: page,
+                page_title: a.page_title.clone(),
+                started_at: alerts::local_now(),
+            };
+            focus::add(c, item.clone())?;
+            Ok(Some((item, focus::list(c)?.len() - 1)))
+        })?;
+        match (started, page) {
+            (Some((item, slot)), _) => {
+                // Not on the main thread: creating a window there deadlocks on Windows.
+                let app = app.clone();
+                std::thread::spawn(move || focus_window::open(&app, &item, slot));
+            }
+            (None, Some(page)) => open_page(app, page),
+            (None, None) => {}
+        }
     }
     Ok(a)
+}
+
+#[tauri::command]
+pub fn focus_get(db: State<Db>, alert_id: i64) -> Result<Option<FocusItem>> {
+    with(&db, |c| focus::get(c, alert_id))
+}
+
+/// Closes an "in progress" window; `done` also marks its note done.
+#[tauri::command]
+pub fn focus_close(app: AppHandle, db: State<Db>, alert_id: i64, done: bool) -> Result<()> {
+    with(&db, |c| {
+        let item = focus::remove(c, alert_id)?;
+        if let (true, Some(pid)) = (done, item.and_then(|i| i.page_id)) {
+            let patch = crate::notes::PagePatch { status: Some("done".into()), ..Default::default() };
+            // The note may have been deleted since: closing still works.
+            let _ = crate::notes::update_page(c, pid, &patch);
+        }
+        Ok(())
+    })?;
+    focus_window::close(&app, alert_id);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn start_popup_get(db: State<Db>) -> Result<bool> {
+    with(&db, |c| Ok(focus::popup_enabled(c)))
+}
+
+#[tauri::command]
+pub fn start_popup_set(db: State<Db>, enabled: bool) -> Result<bool> {
+    with(&db, |c| db::set_setting(c, focus::POPUP_KEY, if enabled { "1" } else { "0" }).map(|_| enabled))
 }
 
 #[tauri::command]

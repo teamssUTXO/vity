@@ -1,4 +1,4 @@
-import { alertWindows, at, cleanup, day, expect, invoke, test } from "./fixtures";
+import { alertWindows, at, cleanup, day, expect, focusWindows, invoke, test } from "./fixtures";
 
 type Note = { id: number; title: string; next_step_date: string | null };
 
@@ -104,6 +104,7 @@ test("an alert opens full screen, waits 5 minutes, comes back and is started", a
   await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBeGreaterThan(0);
   const again = alertWindows(app)[0];
   await expect(again.locator("h1")).toHaveText("e2e call Sam");
+  // "Already done" is there, but quiet; Enter starts.
   await expect(again.locator("[data-alert-done]")).toBeVisible();
   await again.locator("[data-alert-start]").focus();
   await again.keyboard.press("Enter");
@@ -112,6 +113,13 @@ test("an alert opens full screen, waits 5 minutes, comes back and is started", a
   expect(after.some((a) => a.id === alert.id)).toBe(false);
   // The list in the main window follows without a reload.
   await expect(app.locator("li", { hasText: "e2e call Sam" })).toHaveCount(0);
+
+  // Started: a small note stays on screen with it, until marked done.
+  await expect.poll(() => focusWindows(app).length, { timeout: 10_000 }).toBe(1);
+  const note = focusWindows(app)[0];
+  await expect(note.locator("[data-focus]")).toContainText("e2e call Sam");
+  await note.locator("[data-focus-done]").click();
+  await expect.poll(() => focusWindows(app).length, { timeout: 10_000 }).toBe(0);
 });
 
 test("drag a note from a list onto a space in the sidebar", async ({ app }) => {

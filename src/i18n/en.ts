@@ -236,11 +236,19 @@ export const en = {
   "alerts.snoozed": "Snoozed",
   "alerts.test": "Try an alert",
   "alerts.testMessage": "This is what an alert looks like",
-  "alert.start": "Start",
-  "alert.done": "Done",
-  "alert.later": "Later ({n} min)",
   "alert.waiting": "{n} more waiting",
-  "alert.hint": "Enter: start",
+  "alert.itsTime": "It's time",
+  "alert.start": "Start",
+  "alert.later": "In {n} minutes",
+  "alert.alreadyDone": "Already done",
+  "alert.hint": "starts it",
+  "focus.justStarted": "Just started",
+  "focus.since": "Started {n} min ago",
+  "focus.close": "Close",
+  "focus.done": "Done",
+  "settings.sectionAlerts": "Alerts",
+  "settings.startPopup": "Keep what I start on screen",
+  "settings.startPopupHint": "After “Start” on an alert, a small note stays on top of your windows until you close it or mark it done.",
 } as const;
 
 export type MessageKey = keyof typeof en;

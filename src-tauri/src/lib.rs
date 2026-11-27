@@ -2,6 +2,8 @@ mod alert_window;
 mod alerts;
 mod alerts_cmd;
 mod db;
+mod focus;
+mod focus_window;
 mod first_run;
 mod hotkey;
 mod i18n;
@@ -131,6 +133,11 @@ pub fn run() {
 
             let handle = app.handle().clone();
             alert_window::start(&handle);
+            {
+                let db = handle.state::<Db>();
+                let items = focus::list(&db.0.lock().unwrap()).unwrap_or_default();
+                focus_window::restore(&handle, items);
+            }
             let status = hotkey::register(&handle, &shortcut);
             tray::create(app, locale, &status.shortcut)?;
 
@@ -178,6 +185,10 @@ pub fn run() {
             alerts_cmd::alert_answer,
             alerts_cmd::alert_snooze,
             alerts_cmd::open_page,
+            alerts_cmd::focus_get,
+            alerts_cmd::focus_close,
+            alerts_cmd::start_popup_get,
+            alerts_cmd::start_popup_set,
             notes_cmd::spaces_list,
             notes_cmd::space_create,
             notes_cmd::space_rename,

@@ -5,6 +5,7 @@ import { ChevronDown, FolderOpen } from "lucide-react";
 import { Button, Menu, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import { api, type AppStatus } from "../lib/api";
+import { focus } from "../lib/focus";
 import { notes } from "../lib/notes";
 import { COVER_HIDDEN, useStoredFlag } from "../lib/prefs";
 import { useBump } from "../lib/data";
@@ -108,12 +109,29 @@ function useCarryOver() {
   return [enabled, change] as const;
 }
 
+function useStartPopup() {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    focus.popupEnabled().then(setEnabled).catch(() => setEnabled(null));
+  }, []);
+  const change = async (v: boolean) => {
+    setEnabled(v);
+    try {
+      setEnabled(await focus.setPopup(v));
+    } catch {
+      setEnabled(!v);
+    }
+  };
+  return [enabled, change] as const;
+}
+
 function General({ status }: { status: AppStatus | null }) {
   const { t, shortcut } = useI18n();
   const [autostart, setAutostart] = useAutostart();
   const [folderError, setFolderError] = useState<string | null>(null);
   const [coverHidden, setCoverHidden] = useStoredFlag(COVER_HIDDEN);
   const [carryOver, setCarryOver] = useCarryOver();
+  const [startPopup, setStartPopup] = useStartPopup();
   const hotkey = status?.hotkey;
 
   return (
@@ -161,6 +179,22 @@ function General({ status }: { status: AppStatus | null }) {
               checked={!!carryOver}
               disabled={carryOver === null}
               onChange={setCarryOver}
+              aria-labelledby={labelId}
+              aria-describedby={hintId}
+            />
+          )}
+        />
+      </Section>
+
+      <Section title={t("settings.sectionAlerts")}>
+        <Row
+          label={t("settings.startPopup")}
+          hint={t("settings.startPopupHint")}
+          control={({ labelId, hintId }) => (
+            <Switch
+              checked={!!startPopup}
+              disabled={startPopup === null}
+              onChange={setStartPopup}
               aria-labelledby={labelId}
               aria-describedby={hintId}
             />

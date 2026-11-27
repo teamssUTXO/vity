@@ -54,6 +54,7 @@ const day = (offset: number) => {
   return toIsoDay(d);
 };
 let carryOver = true;
+let startPopup = true;
 const alertRows: Alert[] = [];
 function addAlert(input: AlertInput): Alert {
   const message = input.message.trim();
@@ -268,6 +269,15 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
         return null;
       case "open_page":
         return null;
+      case "focus_get":
+        return { alert_id: Number(a.alertId), message: "Call Sam about the podcast", page_id: null, page_title: null, started_at: `${day(0)}T${new Date().toTimeString().slice(0, 8)}` };
+      case "focus_close":
+        return null;
+      case "start_popup_get":
+        return startPopup;
+      case "start_popup_set":
+        startPopup = Boolean(a.enabled);
+        return startPopup;
       case "carry_over_get":
         return carryOver;
       case "carry_over_set":

@@ -42,6 +42,16 @@ export function alertWindows(page: Page) {
     .filter((p) => p.url().includes("#alert"));
 }
 
+/** The small "in progress" windows opened by "Start", which load the app with "#focus=<id>". */
+export function focusWindows(page: Page) {
+  return page
+    .context()
+    .browser()!
+    .contexts()
+    .flatMap((c) => c.pages())
+    .filter((p) => p.url().includes("#focus="));
+}
+
 /** Local time `YYYY-MM-DDTHH:MM`, `minutes` from now. */
 export const at = (minutes = 0) => {
   const d = new Date(Date.now() + minutes * 60_000);

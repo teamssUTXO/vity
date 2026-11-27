@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CalendarClock, FilePlus2, Trash2 } from "lucide-react";
+import { useDraggableNote } from "../components/NoteDnd";
 import { Button, IconButton, PageIcon, StatusChip } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
@@ -15,8 +16,19 @@ function PageRow({ page }: { page: PageSummary }) {
   const { go } = useRoute();
   const bump = useBump();
   const title = page.title || t("common.untitled");
+  // Drag onto a space (or the inbox) in the sidebar to move the note there.
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggableNote(page);
   return (
-    <li className="group relative">
+    <li
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      // The row's own button is the keyboard target; the row only handles the drag.
+      role="listitem"
+      tabIndex={-1}
+      data-page-row={page.id}
+      className={`group relative ${isDragging ? "opacity-40" : ""}`}
+    >
       <button
         type="button"
         onClick={() => go({ view: "page", id: page.id, place: page.space_id ?? "inbox" })}

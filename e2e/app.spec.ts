@@ -71,7 +71,7 @@ test("a note with a next-step date shows in the calendar", async ({ app }) => {
   await expect(app.locator("textarea")).toHaveValue("e2e dated note");
 });
 
-test("an alert opens full screen, snoozes, comes back and is done", async ({ app }) => {
+test("an alert opens full screen, waits 5 minutes, comes back and is started", async ({ app }) => {
   // Planned from the Alerts view: typed, for tomorrow at 09:00, every day.
   await app.locator("[data-nav=alerts]").click();
   await app.locator("[data-alert-message]").fill("e2e water the plants");
@@ -88,15 +88,15 @@ test("an alert opens full screen, snoozes, comes back and is done", async ({ app
   const screen = alertWindows(app)[0];
   await expect(screen.locator("h1")).toHaveText("e2e call Sam");
 
-  // Snoozed: the windows close and the alert waits.
-  await screen.locator("[data-alert-snooze='5']").click();
+  // "Later": only 5 minutes; the windows close and the alert waits.
+  await screen.locator("[data-alert-later]").click();
   await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBe(0);
   const listed = await invoke<{ id: number; snoozed_until: string | null; state: string }[]>(app, "alerts_list");
   const snoozed = listed.find((a) => a.id === alert.id)!;
   expect(snoozed.state).toBe("pending");
   expect(snoozed.snoozed_until).toBeTruthy();
 
-  // Planned again for now: it comes back; Enter marks it done.
+  // Planned again for now: it comes back; Enter starts it, which closes it.
   await invoke(app, "alert_update", {
     id: alert.id,
     input: { message: "e2e call Sam", fire_at: at(0), recurrence: null, page_id: null },
@@ -104,9 +104,33 @@ test("an alert opens full screen, snoozes, comes back and is done", async ({ app
   await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBeGreaterThan(0);
   const again = alertWindows(app)[0];
   await expect(again.locator("h1")).toHaveText("e2e call Sam");
-  await again.locator("[data-alert-done]").focus();
+  await expect(again.locator("[data-alert-done]")).toBeVisible();
+  await again.locator("[data-alert-start]").focus();
   await again.keyboard.press("Enter");
   await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBe(0);
   const after = await invoke<{ id: number }[]>(app, "alerts_list");
   expect(after.some((a) => a.id === alert.id)).toBe(false);
+  // The list in the main window follows without a reload.
+  await expect(app.locator("li", { hasText: "e2e call Sam" })).toHaveCount(0);
+});
+
+test("drag a note from a list onto a space in the sidebar", async ({ app }) => {
+  const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e space" });
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e moving note" });
+  await app.reload();
+  await app.locator(`[data-drop-place="inbox"]`).click();
+  const row = app.locator(`[data-page-row="${page.id}"]`);
+  const target = app.locator(`[data-drop-place="${space.id}"]`);
+  const from = (await row.boundingBox())!;
+  const to = (await target.boundingBox())!;
+  await app.mouse.move(from.x + 60, from.y + from.height / 2);
+  await app.mouse.down();
+  await app.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 20 });
+  await expect(target).toHaveClass(/vity-drop-target/);
+  await app.mouse.up();
+  await expect
+    .poll(async () => (await invoke<{ space_id: number | null }>(app, "page_get", { id: page.id })).space_id)
+    .toBe(space.id);
+  // It left the inbox list.
+  await expect(row).toHaveCount(0);
 });

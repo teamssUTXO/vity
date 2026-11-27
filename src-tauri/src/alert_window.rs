@@ -57,6 +57,10 @@ pub fn sync(app: &AppHandle) {
         if !shown.is_empty() || app.get_webview_window(PRIMARY).is_some() {
             close_all(app);
         }
+        if !shown.is_empty() {
+            // The main window lists alerts too: tell it the last one was answered.
+            let _ = app.emit(CHANGED, Changed { chime: false });
+        }
         shown.clear();
         return;
     }

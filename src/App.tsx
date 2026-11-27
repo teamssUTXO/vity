@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { NoteDnd } from "./components/NoteDnd";
 import { Palette } from "./components/Palette";
 import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
@@ -132,6 +133,8 @@ function Shell() {
   return (
     <div className="flex h-full flex-col">
       <TitleBar sidebarOpen={sidebarOpen} onToggleSidebar={toggleSidebar} />
+      {/* Notes dragged from any list can be dropped on calendar days or sidebar spaces. */}
+      <NoteDnd>
       <div className="flex min-h-0 flex-1">
         <div
           inert={!sidebarOpen}
@@ -159,6 +162,7 @@ function Shell() {
           {route.view === "page" && <PageView id={route.id} />}
         </main>
       </div>
+      </NoteDnd>
       {palette && <Palette onClose={() => setPalette(false)} onNewSpace={() => setCreatingSpace(true)} />}
     </div>
   );

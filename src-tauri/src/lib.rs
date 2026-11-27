@@ -175,7 +175,7 @@ pub fn run() {
             alerts_cmd::alert_create,
             alerts_cmd::alert_update,
             alerts_cmd::alert_delete,
-            alerts_cmd::alert_dismiss,
+            alerts_cmd::alert_answer,
             alerts_cmd::alert_snooze,
             alerts_cmd::open_page,
             notes_cmd::spaces_list,

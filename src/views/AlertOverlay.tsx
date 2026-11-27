@@ -7,7 +7,8 @@ import { useI18n } from "../i18n";
 import { ALERTS_CHANGED, alerts as api, formatWhen, nextTime, type Alert } from "../lib/alerts";
 import { playChime } from "../lib/chime";
 
-const SNOOZES = [5, 10, 30];
+/** One short delay only, so putting things off stays the exception. */
+const LATER_MINUTES = 5;
 
 /** The primary screen's window ("alert-0") plays the sound and takes the keyboard. */
 const isPrimary = () => !isTauri() || getCurrentWindow().label === "alert-0";
@@ -48,12 +49,13 @@ export function AlertOverlay() {
       setBusy(false);
     }
   };
-  const done = () => current && act(() => api.dismiss(current.id));
-  const snooze = (m: number) => current && act(() => api.snooze(current.id, m));
+  const start = () => current && act(() => api.answer(current.id, "start"));
+  const done = () => current && act(() => api.answer(current.id, "done"));
+  const later = () => current && act(() => api.snooze(current.id, LATER_MINUTES));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Enter") void done();
+      if (e.key === "Enter") void start();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -76,7 +78,7 @@ export function AlertOverlay() {
           {current.page_title && (
             <button
               type="button"
-              onClick={() => current.page_id && act(() => api.openPage(current.page_id!).then(() => api.dismiss(current.id)))}
+              onClick={() => current.page_id && act(() => api.openPage(current.page_id!))}
               className="mt-1 flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[14px] text-muted hover:bg-soft hover:text-ink"
             >
               <FileText className="size-4" />
@@ -85,32 +87,38 @@ export function AlertOverlay() {
           )}
         </div>
 
+        {/* It is time to do it: start (default), or it's already done, or a short delay. */}
         <div className="flex flex-col items-center gap-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              autoFocus={primary.current}
+              data-alert-start
+              disabled={busy}
+              onClick={start}
+              className="h-12 min-w-[200px] rounded-xl bg-ink px-6 text-[15px] font-medium text-white transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60"
+            >
+              {t("alert.start")}
+            </button>
+            <button
+              type="button"
+              data-alert-done
+              disabled={busy}
+              onClick={done}
+              className="h-12 min-w-[160px] rounded-xl border border-line bg-white px-6 text-[15px] font-medium text-ink transition-colors hover:border-line-strong disabled:opacity-60"
+            >
+              {t("alert.done")}
+            </button>
+          </div>
           <button
             type="button"
-            autoFocus={primary.current}
-            data-alert-done
+            data-alert-later
             disabled={busy}
-            onClick={done}
-            className="h-12 min-w-[220px] rounded-xl bg-ink px-6 text-[15px] font-medium text-white transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60"
+            onClick={later}
+            className="h-9 rounded-lg px-3 text-[13px] text-faint transition-colors hover:bg-soft hover:text-muted"
           >
-            {current.recurrence ? t("alert.doneRepeat") : t("alert.done")}
+            {t("alert.later", { n: LATER_MINUTES })}
           </button>
-          <div className="flex items-center gap-1.5">
-            <span className="mr-1 text-[13px] text-faint">{t("alert.snooze")}</span>
-            {SNOOZES.map((m) => (
-              <button
-                key={m}
-                type="button"
-                disabled={busy}
-                data-alert-snooze={m}
-                onClick={() => snooze(m)}
-                className="h-9 rounded-lg border border-line bg-white px-3 text-[13px] text-muted transition-colors hover:border-line-strong hover:text-ink"
-              >
-                {t("alert.minutes", { n: m })}
-              </button>
-            ))}
-          </div>
         </div>
 
         {items.length > 1 && (

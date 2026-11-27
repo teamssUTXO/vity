@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
-import { useDraggable } from "@dnd-kit/core";
 import { CornerDownRight, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "../i18n";
 import { useBump } from "../lib/data";
@@ -9,6 +8,7 @@ import { isDone, lateSince, plannedDay } from "../lib/day";
 import { notePreview, notes, type PageSummary } from "../lib/notes";
 import { useRoute } from "../lib/route";
 import { DatePicker } from "./DatePicker";
+import { useDraggableNote } from "./NoteDnd";
 import { IconButton, PageIcon } from "./ui";
 
 const stop = {
@@ -95,10 +95,10 @@ function Row({ page }: { page: PageSummary }) {
   );
 }
 
-/** Same row, which can also be dropped on a calendar day (see DayDnd). */
+/** Same row, which can be dropped on a calendar day or a sidebar space (see NoteDnd). */
 function DraggableRow({ page }: { page: PageSummary }) {
   const open = useOpenNote();
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: page.id, data: { page } });
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggableNote(page);
   return (
     <li
       ref={setNodeRef}
@@ -111,17 +111,6 @@ function DraggableRow({ page }: { page: PageSummary }) {
     >
       <RowBody page={page} />
     </li>
-  );
-}
-
-/** What follows the pointer while a note is dragged. */
-export function DayNoteGhost({ page }: { page: PageSummary }) {
-  const { t } = useI18n();
-  return (
-    <div className="flex h-11 w-[300px] cursor-grabbing items-center gap-3 rounded-xl border border-line bg-white px-3 shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
-      <PageIcon className="text-faint" />
-      <span className="truncate font-medium">{page.title || t("common.untitled")}</span>
-    </div>
   );
 }
 
@@ -166,7 +155,7 @@ function AddRow({ date }: { date: string }) {
 
 /**
  * The notes planned on one day, with a quiet line to add more (a new note on that day).
- * `draggable` lets rows be dropped on calendar days; it needs a DayDnd parent.
+ * `draggable` lets rows be dropped on calendar days or sidebar spaces (NoteDnd, at the app root).
  */
 export function DayList({ date, pages, draggable = false }: { date: string; pages: PageSummary[]; draggable?: boolean }) {
   const RowKind = draggable ? DraggableRow : Row;

@@ -36,7 +36,8 @@ export const alerts = {
   create: (input: AlertInput) => call<Alert>("alert_create", { input }),
   update: (id: number, input: AlertInput) => call<Alert>("alert_update", { id, input }),
   remove: (id: number) => call<void>("alert_delete", { id }),
-  dismiss: (id: number) => call<Alert>("alert_dismiss", { id }),
+  /** "start": I'm doing it now (opens the linked note); "done": it's done. */
+  answer: (id: number, answer: "start" | "done") => call<Alert>("alert_answer", { id, answer }),
   snooze: (id: number, minutes: number) => call<Alert>("alert_snooze", { id, minutes }),
   openPage: (id: number) => call<void>("open_page", { id }),
 };

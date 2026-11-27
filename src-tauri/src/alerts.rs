@@ -208,6 +208,32 @@ pub fn dismiss(conn: &Connection, id: i64, now: &str) -> Result<Alert> {
     get(conn, id)
 }
 
+/// How the user answers an alert on screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Answer {
+    /// "I'm starting it now": the linked note becomes "active".
+    Start,
+    /// "It's done": the linked note becomes "done".
+    Done,
+}
+
+/// Closes the alert (a repeating one waits for its next time) and moves its linked
+/// note, if any, to the matching status. Returns the alert and the note's id.
+pub fn answer(conn: &Connection, id: i64, answer: Answer, now: &str) -> Result<(Alert, Option<i64>)> {
+    let alert = dismiss(conn, id, now)?;
+    let page = alert.page_id.filter(|_| alert.page_title.is_some());
+    if let Some(pid) = page {
+        let status = match answer {
+            Answer::Start => "active",
+            Answer::Done => "done",
+        };
+        let patch = crate::notes::PagePatch { status: Some(status.into()), ..Default::default() };
+        crate::notes::update_page(conn, pid, &patch)?;
+    }
+    Ok((alert, page))
+}
+
 /// Shows the alert again in `minutes`.
 pub fn snooze(conn: &Connection, id: i64, minutes: i64, now: &str) -> Result<Alert> {
     if !(1..=24 * 60).contains(&minutes) {
@@ -298,6 +324,27 @@ mod tests {
 
         // Away for days: missed times are skipped, not shown one after another.
         assert_eq!(next_occurrence("2026-11-20T09:00", "daily", "2026-11-27T10:00:00").unwrap(), "2026-11-28T09:00");
+    }
+
+    #[test]
+    fn answers_move_the_linked_note() {
+        let c = db();
+        let p = crate::notes::create_page(&c, None, "Podcast", "", "user").unwrap();
+        let mut i = input("Record", "2026-11-27T15:00", None);
+        i.page_id = Some(p.id);
+        let a = create(&c, &i, "user").unwrap();
+        fire_due(&c, "2026-11-27T15:00:00").unwrap();
+        let (a, page) = answer(&c, a.id, Answer::Start, "2026-11-27T15:00:05").unwrap();
+        assert_eq!((a.state.as_str(), page), ("done", Some(p.id)));
+        assert_eq!(crate::notes::get_page(&c, p.id).unwrap().status.as_deref(), Some("active"));
+
+        let b = create(&c, &i, "user").unwrap();
+        answer(&c, b.id, Answer::Done, "2026-11-27T15:01:00").unwrap();
+        assert_eq!(crate::notes::get_page(&c, p.id).unwrap().status.as_deref(), Some("done"));
+
+        // Without a note, answering just closes the alert.
+        let lone = create(&c, &input("Stretch", "2026-11-27T15:00", None), "user").unwrap();
+        assert_eq!(answer(&c, lone.id, Answer::Done, "2026-11-27T15:02:00").unwrap().1, None);
     }
 
     #[test]

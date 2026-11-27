@@ -260,7 +260,7 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       case "alert_delete":
         alertRows.splice(alertRows.findIndex((r) => r.id === id), 1);
         return null;
-      case "alert_dismiss":
+      case "alert_answer":
         alertRows.find((r) => r.id === id)!.state = "done";
         return null;
       case "alert_snooze":

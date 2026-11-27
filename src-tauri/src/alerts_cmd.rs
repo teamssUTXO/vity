@@ -2,7 +2,7 @@
 
 use tauri::{AppHandle, Emitter, State};
 
-use crate::alerts::{self, Alert, AlertInput};
+use crate::alerts::{self, Alert, AlertInput, Answer};
 use crate::notes::Result;
 use crate::{Db, alert_window, window};
 
@@ -42,10 +42,14 @@ pub fn alert_delete(app: AppHandle, db: State<Db>, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// "Start" or "Done" from the alert screen. Starting opens the linked note.
 #[tauri::command]
-pub fn alert_dismiss(app: AppHandle, db: State<Db>, id: i64) -> Result<Alert> {
-    let a = with(&db, |c| alerts::dismiss(c, id, &alerts::local_now()))?;
+pub fn alert_answer(app: AppHandle, db: State<Db>, id: i64, answer: Answer) -> Result<Alert> {
+    let (a, page) = with(&db, |c| alerts::answer(c, id, answer, &alerts::local_now()))?;
     alert_window::resync(&app);
+    if let (Answer::Start, Some(page)) = (answer, page) {
+        open_page(app, page);
+    }
     Ok(a)
 }
 

@@ -7,7 +7,6 @@ import multiMonthPlugin from "@fullcalendar/multimonth";
 import frLocale from "@fullcalendar/core/locales/fr";
 import type { DatesSetArg, DayCellContentArg } from "@fullcalendar/core";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { DayDnd } from "../components/DayDnd";
 import { DayList } from "../components/DayList";
 import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -298,7 +297,6 @@ export function CalendarView() {
         </div>
       </div>
 
-      <DayDnd>
       <div className="flex min-w-0 items-start gap-8">
         <div className="vity-cal-col shrink-0">
         <div
@@ -349,7 +347,6 @@ export function CalendarView() {
           <DayList date={selected} pages={dayPages ?? []} draggable />
         </section>
       </div>
-      </DayDnd>
       <p className="text-xs text-faint">{t("calendar.zoomHint")}</p>
     </div>
   );

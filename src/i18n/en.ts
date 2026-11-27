@@ -236,12 +236,11 @@ export const en = {
   "alerts.snoozed": "Snoozed",
   "alerts.test": "Try an alert",
   "alerts.testMessage": "This is what an alert looks like",
+  "alert.start": "Start",
   "alert.done": "Done",
-  "alert.doneRepeat": "Done until next time",
-  "alert.snooze": "Snooze",
-  "alert.minutes": "{n} min",
+  "alert.later": "Later ({n} min)",
   "alert.waiting": "{n} more waiting",
-  "alert.hint": "Enter: done",
+  "alert.hint": "Enter: start",
 } as const;
 
 export type MessageKey = keyof typeof en;

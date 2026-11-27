@@ -223,10 +223,9 @@ export const fr: Messages = {
   "alerts.snoozed": "Reportée",
   "alerts.test": "Essayer une alerte",
   "alerts.testMessage": "Voici à quoi ressemble une alerte",
+  "alert.start": "Commencer",
   "alert.done": "C'est fait",
-  "alert.doneRepeat": "Fait jusqu'à la prochaine fois",
-  "alert.snooze": "Plus tard",
-  "alert.minutes": "{n} min",
+  "alert.later": "Plus tard ({n} min)",
   "alert.waiting": "{n} autre(s) en attente",
-  "alert.hint": "Entrée : c'est fait",
+  "alert.hint": "Entrée : commencer",
 };

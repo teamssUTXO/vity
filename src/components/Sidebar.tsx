@@ -27,6 +27,7 @@ function NavButton({
   onClick,
   trailing,
   nav,
+  dropPlace,
 }: {
   icon: ReactNode;
   label: string;
@@ -35,12 +36,15 @@ function NavButton({
   trailing?: ReactNode;
   /** Stable hook for end-to-end tests. */
   nav?: string;
+  /** Notes dropped here move to this place ("inbox" or a space id), see NoteDnd. */
+  dropPlace?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       data-nav={nav}
+      data-drop-place={dropPlace}
       aria-current={active ? "page" : undefined}
       className={`group flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-colors ${
         active ? "bg-soft-2 text-ink" : "text-muted hover:bg-soft hover:text-ink"
@@ -126,6 +130,7 @@ function SpaceItem({ space }: { space: Space }) {
       <NavButton
         icon={<Hash />}
         label={space.name}
+        dropPlace={String(space.id)}
         active={active}
         onClick={() => go({ view: "place", place: space.id })}
         trailing={
@@ -228,6 +233,7 @@ export function Sidebar({
         <NavButton
           icon={<Inbox />}
           label={t("nav.inbox")}
+          dropPlace="inbox"
           active={inInbox}
           onClick={() => go({ view: "place", place: "inbox" })}
           trailing={<Count n={inbox.length} />}

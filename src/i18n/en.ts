@@ -25,7 +25,6 @@ export const en = {
     "{key} is already used by another app. Close it or pick another shortcut.",
 
   // Placeholder views
-  "upcoming.text": "This view arrives in step {step} of the plan.",
 
   // MCP
   "mcp.badge": "Step 6",
@@ -218,6 +217,31 @@ export const en = {
   "key.shift": "Shift",
   "key.esc": "Esc",
   "key.enter": "Enter",
+  // Alerts
+  "alerts.intro": "A message at the time you choose, full screen on every screen, with a soft chime.",
+  "alerts.message": "Message",
+  "alerts.messagePlaceholder": "What should vity remind you of?",
+  "alerts.day": "Day",
+  "alerts.time": "Time",
+  "alerts.repeat": "Repeat",
+  "alerts.repeatNone": "Once",
+  "alerts.repeatDaily": "Every day",
+  "alerts.repeatWeekdays": "Weekdays",
+  "alerts.repeatWeekly": "Every week",
+  "alerts.add": "Add alert",
+  "alerts.save": "Save",
+  "alerts.delete": "Delete alert",
+  "alerts.upcoming": "Coming up",
+  "alerts.empty": "No alert planned. Add one above, or try one now.",
+  "alerts.snoozed": "Snoozed",
+  "alerts.test": "Try an alert",
+  "alerts.testMessage": "This is what an alert looks like",
+  "alert.done": "Done",
+  "alert.doneRepeat": "Done until next time",
+  "alert.snooze": "Snooze",
+  "alert.minutes": "{n} min",
+  "alert.waiting": "{n} more waiting",
+  "alert.hint": "Enter: done",
 } as const;
 
 export type MessageKey = keyof typeof en;

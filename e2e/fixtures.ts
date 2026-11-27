@@ -26,7 +26,26 @@ export async function cleanup(page: Page) {
   for (const p of pages.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "page_trash", { id: p.id });
   const trash = await invoke<{ id: number; title: string }[]>(page, "trash_list");
   for (const p of trash.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "trash_purge", { id: p.id });
+  const alerts = await invoke<{ id: number; message: string }[]>(page, "alerts_list");
+  for (const a of alerts.filter((x) => x.message.startsWith("e2e"))) await invoke(page, "alert_delete", { id: a.id });
 }
+
+/** The full-screen alert windows (one per screen), which load the app with "#alert". */
+export function alertWindows(page: Page) {
+  return page
+    .context()
+    .browser()!
+    .contexts()
+    .flatMap((c) => c.pages())
+    .filter((p) => p.url().includes("#alert"));
+}
+
+/** Local time `YYYY-MM-DDTHH:MM`, `minutes` from now. */
+export const at = (minutes = 0) => {
+  const d = new Date(Date.now() + minutes * 60_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 export const test = base.extend<{ app: Page }>({
   // The app's own window, reached over remote debugging (no new browser is launched).
@@ -35,11 +54,22 @@ export const test = base.extend<{ app: Page }>({
     const page = browser
       .contexts()
       .flatMap((c) => c.pages())
-      .find((p) => p.url().startsWith(APP));
+      .find((p) => p.url().startsWith(APP) && !p.url().includes("#alert"));
     if (!page) throw new Error("vity window not found: start it with remote debugging (see README).");
+    // Tests use the sidebar: open it, and give the user back their choice afterwards.
+    const sidebar = await page.evaluate(() => {
+      const was = localStorage.getItem("vity.sidebarOpen");
+      localStorage.setItem("vity.sidebarOpen", "1");
+      return was;
+    });
     await page.reload();
     await page.locator("[data-nav=today]").waitFor();
     await use(page);
+    await page.evaluate((was) => {
+      if (was === null) localStorage.removeItem("vity.sidebarOpen");
+      else localStorage.setItem("vity.sidebarOpen", was);
+    }, sidebar);
+    await page.reload();
   },
 });
 

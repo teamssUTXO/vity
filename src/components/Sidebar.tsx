@@ -208,7 +208,7 @@ export function Sidebar({
           active={is("calendar")}
           onClick={() => go({ view: "calendar" })}
         />
-        <NavButton icon={<Bell />} label={t("nav.alerts")} active={is("alerts")} onClick={() => go({ view: "alerts" })} />
+        <NavButton nav="alerts" icon={<Bell />} label={t("nav.alerts")} active={is("alerts")} onClick={() => go({ view: "alerts" })} />
       </nav>
 
       <div className="mt-5 mb-1 flex items-center justify-between pr-1 pl-2.5">

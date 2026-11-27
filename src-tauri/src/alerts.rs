@@ -1,0 +1,314 @@
+//! Alerts: a message shown full screen at a local date and time, optionally repeating.
+//! Plain functions over a SQLite connection, shared with the future `--mcp` mode.
+//!
+//! Times are local and minute-precise: `fire_at` is "YYYY-MM-DDTHH:MM". A snooze
+//! stores the exact local moment it ends ("YYYY-MM-DDTHH:MM:SS"). Both compare as
+//! text with "now", formatted the same way. "Now" always comes from the caller,
+//! which keeps the logic testable.
+//!
+//! States: `pending` → `fired` (on screen) → `done`, or back to `pending` when
+//! snoozed or when a repeating alert moves to its next time.
+
+use chrono::{Datelike, Duration, NaiveDateTime, Weekday};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde::{Deserialize, Serialize};
+
+use crate::notes::{NOW, Result};
+
+pub const RECURRENCES: [&str; 3] = ["daily", "weekdays", "weekly"];
+const FIRE_AT: &str = "%Y-%m-%dT%H:%M";
+const MAX_MESSAGE: usize = 500;
+
+fn err(e: rusqlite::Error) -> String {
+    e.to_string()
+}
+
+#[derive(Debug, Serialize)]
+pub struct Alert {
+    pub id: i64,
+    pub message: String,
+    pub fire_at: String,
+    pub recurrence: Option<String>,
+    pub snoozed_until: Option<String>,
+    pub page_id: Option<i64>,
+    /// Title of the linked note, when there is one (and it is not in the trash).
+    pub page_title: Option<String>,
+    pub state: String,
+    pub source: String,
+    pub created_at: String,
+}
+
+/// What the user sets on an alert.
+#[derive(Debug, Default, Deserialize)]
+pub struct AlertInput {
+    pub message: String,
+    pub fire_at: String,
+    pub recurrence: Option<String>,
+    pub page_id: Option<i64>,
+}
+
+const COLS: &str = "a.id, a.message, a.fire_at, a.recurrence, a.snoozed_until, a.page_id,
+                    CASE WHEN p.deleted_at IS NULL THEN p.title END, a.state, a.source, a.created_at";
+const FROM: &str = "FROM alerts a LEFT JOIN pages p ON p.id = a.page_id";
+
+fn from_row(r: &Row) -> rusqlite::Result<Alert> {
+    Ok(Alert {
+        id: r.get(0)?,
+        message: r.get(1)?,
+        fire_at: r.get(2)?,
+        recurrence: r.get(3)?,
+        snoozed_until: r.get(4)?,
+        page_id: r.get(5)?,
+        page_title: r.get(6)?,
+        state: r.get(7)?,
+        source: r.get(8)?,
+        created_at: r.get(9)?,
+    })
+}
+
+/// Local "now" in the format alerts compare against.
+pub fn local_now() -> String {
+    chrono::Local::now().naive_local().format("%Y-%m-%dT%H:%M:%S").to_string()
+}
+
+fn parse_fire_at(s: &str) -> Result<NaiveDateTime> {
+    NaiveDateTime::parse_from_str(s, FIRE_AT).map_err(|_| format!("Invalid time '{s}', expected YYYY-MM-DDTHH:MM"))
+}
+
+fn parse_now(now: &str) -> Result<NaiveDateTime> {
+    NaiveDateTime::parse_from_str(now, "%Y-%m-%dT%H:%M:%S").map_err(|_| format!("Invalid now '{now}'"))
+}
+
+fn clean(input: &AlertInput) -> Result<(String, String, Option<String>)> {
+    let message = input.message.trim();
+    if message.is_empty() {
+        return Err("Alert message is empty".into());
+    }
+    if message.chars().count() > MAX_MESSAGE {
+        return Err(format!("Alert message is longer than {MAX_MESSAGE} characters"));
+    }
+    let fire_at = parse_fire_at(input.fire_at.trim())?.format(FIRE_AT).to_string();
+    let recurrence = match input.recurrence.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(r) if RECURRENCES.contains(&r) => Some(r.to_string()),
+        Some(r) => return Err(format!("Unknown repeat '{r}', expected one of {RECURRENCES:?}")),
+    };
+    Ok((message.to_string(), fire_at, recurrence))
+}
+
+pub fn get(conn: &Connection, id: i64) -> Result<Alert> {
+    conn.query_row(&format!("SELECT {COLS} {FROM} WHERE a.id = ?1"), params![id], from_row)
+        .optional()
+        .map_err(err)?
+        .ok_or_else(|| format!("Alert {id} not found"))
+}
+
+pub fn create(conn: &Connection, input: &AlertInput, source: &str) -> Result<Alert> {
+    let (message, fire_at, recurrence) = clean(input)?;
+    conn.execute(
+        "INSERT INTO alerts (message, fire_at, recurrence, page_id, source) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![message, fire_at, recurrence, input.page_id, source],
+    )
+    .map_err(err)?;
+    get(conn, conn.last_insert_rowid())
+}
+
+/// Changes an alert; it is planned again from its (new) time.
+pub fn update(conn: &Connection, id: i64, input: &AlertInput) -> Result<Alert> {
+    let (message, fire_at, recurrence) = clean(input)?;
+    let n = conn
+        .execute(
+            &format!(
+                "UPDATE alerts SET message = ?1, fire_at = ?2, recurrence = ?3, page_id = ?4,
+                   snoozed_until = NULL, state = 'pending', updated_at = {NOW} WHERE id = ?5"
+            ),
+            params![message, fire_at, recurrence, input.page_id, id],
+        )
+        .map_err(err)?;
+    if n == 0 {
+        return Err(format!("Alert {id} not found"));
+    }
+    get(conn, id)
+}
+
+pub fn delete(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute("DELETE FROM alerts WHERE id = ?1", params![id]).map_err(err)?;
+    Ok(())
+}
+
+fn list(conn: &Connection, filter: &str) -> Result<Vec<Alert>> {
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT {COLS} {FROM} WHERE {filter} ORDER BY COALESCE(a.snoozed_until, a.fire_at), a.id"
+        ))
+        .map_err(err)?;
+    stmt.query_map([], from_row).map_err(err)?.collect::<rusqlite::Result<_>>().map_err(err)
+}
+
+/// Alerts still to come or on screen, soonest first.
+pub fn list_upcoming(conn: &Connection) -> Result<Vec<Alert>> {
+    list(conn, "a.state IN ('pending', 'fired')")
+}
+
+/// Alerts on screen right now.
+pub fn list_fired(conn: &Connection) -> Result<Vec<Alert>> {
+    list(conn, "a.state = 'fired'")
+}
+
+/// Puts every pending alert whose time has come on screen. Returns how many.
+pub fn fire_due(conn: &Connection, now: &str) -> Result<usize> {
+    conn.execute(
+        &format!(
+            "UPDATE alerts SET state = 'fired', updated_at = {NOW}
+             WHERE state = 'pending' AND COALESCE(snoozed_until, fire_at) <= ?1"
+        ),
+        params![now],
+    )
+    .map_err(err)
+}
+
+/// Next time of a repeating alert strictly after `now` (missed ones are skipped).
+fn next_occurrence(fire_at: &str, recurrence: &str, now: &str) -> Result<String> {
+    let mut t = parse_fire_at(fire_at)?;
+    let now = parse_now(now)?;
+    loop {
+        t += match recurrence {
+            "weekly" => Duration::days(7),
+            _ => Duration::days(1),
+        };
+        if recurrence == "weekdays" && matches!(t.weekday(), Weekday::Sat | Weekday::Sun) {
+            continue;
+        }
+        if t > now {
+            return Ok(t.format(FIRE_AT).to_string());
+        }
+    }
+}
+
+/// The user is done with it: a repeating alert waits for its next time, any other is done.
+pub fn dismiss(conn: &Connection, id: i64, now: &str) -> Result<Alert> {
+    let alert = get(conn, id)?;
+    match alert.recurrence.as_deref() {
+        Some(r) => {
+            let next = next_occurrence(&alert.fire_at, r, now)?;
+            conn.execute(
+                &format!(
+                    "UPDATE alerts SET fire_at = ?1, snoozed_until = NULL, state = 'pending',
+                       updated_at = {NOW} WHERE id = ?2"
+                ),
+                params![next, id],
+            )
+        }
+        None => conn.execute(
+            &format!("UPDATE alerts SET snoozed_until = NULL, state = 'done', updated_at = {NOW} WHERE id = ?1"),
+            params![id],
+        ),
+    }
+    .map_err(err)?;
+    get(conn, id)
+}
+
+/// Shows the alert again in `minutes`.
+pub fn snooze(conn: &Connection, id: i64, minutes: i64, now: &str) -> Result<Alert> {
+    if !(1..=24 * 60).contains(&minutes) {
+        return Err(format!("Snooze of {minutes} minutes is out of range"));
+    }
+    let until = (parse_now(now)? + Duration::minutes(minutes)).format("%Y-%m-%dT%H:%M:%S").to_string();
+    let n = conn
+        .execute(
+            &format!(
+                "UPDATE alerts SET snoozed_until = ?1, state = 'pending', updated_at = {NOW} WHERE id = ?2"
+            ),
+            params![until, id],
+        )
+        .map_err(err)?;
+    if n == 0 {
+        return Err(format!("Alert {id} not found"));
+    }
+    get(conn, id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+        crate::db::migrate(&conn).unwrap();
+        conn
+    }
+
+    fn input(message: &str, fire_at: &str, recurrence: Option<&str>) -> AlertInput {
+        AlertInput { message: message.into(), fire_at: fire_at.into(), recurrence: recurrence.map(Into::into), page_id: None }
+    }
+
+    #[test]
+    fn create_validates() {
+        let c = db();
+        let a = create(&c, &input("  Call Sam ", "2026-11-27T15:00", None), "user").unwrap();
+        assert_eq!((a.message.as_str(), a.fire_at.as_str(), a.state.as_str()), ("Call Sam", "2026-11-27T15:00", "pending"));
+        assert!(create(&c, &input(" ", "2026-11-27T15:00", None), "user").is_err());
+        assert!(create(&c, &input("x", "2026-11-27 15:00", None), "user").is_err());
+        assert!(create(&c, &input("x", "2026-11-27T25:00", None), "user").is_err());
+        assert!(create(&c, &input("x", "2026-11-27T15:00", Some("monthly")), "user").is_err());
+    }
+
+    #[test]
+    fn fires_when_due_then_done() {
+        let c = db();
+        let a = create(&c, &input("a", "2026-11-27T15:00", None), "user").unwrap();
+        assert_eq!(fire_due(&c, "2026-11-27T14:59:59").unwrap(), 0);
+        assert_eq!(fire_due(&c, "2026-11-27T15:00:00").unwrap(), 1);
+        assert_eq!(list_fired(&c).unwrap()[0].id, a.id);
+        // Already on screen: not fired twice.
+        assert_eq!(fire_due(&c, "2026-11-27T15:00:05").unwrap(), 0);
+
+        let a = dismiss(&c, a.id, "2026-11-27T15:00:10").unwrap();
+        assert_eq!(a.state, "done");
+        assert!(list_upcoming(&c).unwrap().is_empty());
+    }
+
+    #[test]
+    fn snooze_shows_it_again_later() {
+        let c = db();
+        let a = create(&c, &input("a", "2026-11-27T15:00", None), "user").unwrap();
+        fire_due(&c, "2026-11-27T15:00:00").unwrap();
+        let a = snooze(&c, a.id, 10, "2026-11-27T15:00:30").unwrap();
+        assert_eq!((a.state.as_str(), a.snoozed_until.as_deref()), ("pending", Some("2026-11-27T15:10:30")));
+        assert_eq!(fire_due(&c, "2026-11-27T15:10:29").unwrap(), 0);
+        assert_eq!(fire_due(&c, "2026-11-27T15:10:30").unwrap(), 1);
+        assert!(snooze(&c, a.id, 0, "2026-11-27T15:11:00").is_err());
+    }
+
+    #[test]
+    fn repeating_alerts_move_to_their_next_time() {
+        let c = db();
+        // Friday 2026-11-27.
+        let daily = create(&c, &input("d", "2026-11-27T09:00", Some("daily")), "user").unwrap();
+        let weekdays = create(&c, &input("w", "2026-11-27T09:00", Some("weekdays")), "user").unwrap();
+        let weekly = create(&c, &input("k", "2026-11-27T09:00", Some("weekly")), "user").unwrap();
+        fire_due(&c, "2026-11-27T09:00:00").unwrap();
+
+        let now = "2026-11-27T09:01:00";
+        assert_eq!(dismiss(&c, daily.id, now).unwrap().fire_at, "2026-11-28T09:00");
+        assert_eq!(dismiss(&c, weekdays.id, now).unwrap().fire_at, "2026-11-30T09:00", "skips the weekend");
+        let k = dismiss(&c, weekly.id, now).unwrap();
+        assert_eq!((k.fire_at.as_str(), k.state.as_str()), ("2026-12-04T09:00", "pending"));
+
+        // Away for days: missed times are skipped, not shown one after another.
+        assert_eq!(next_occurrence("2026-11-20T09:00", "daily", "2026-11-27T10:00:00").unwrap(), "2026-11-28T09:00");
+    }
+
+    #[test]
+    fn linked_note_title_hides_when_trashed() {
+        let c = db();
+        let p = crate::notes::create_page(&c, None, "Podcast", "", "user").unwrap();
+        let mut i = input("Record", "2026-11-27T15:00", None);
+        i.page_id = Some(p.id);
+        let a = create(&c, &i, "user").unwrap();
+        assert_eq!(a.page_title.as_deref(), Some("Podcast"));
+        crate::notes::trash_page(&c, p.id).unwrap();
+        assert_eq!(get(&c, a.id).unwrap().page_title, None);
+    }
+}

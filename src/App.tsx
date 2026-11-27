@@ -4,7 +4,6 @@ import { listen } from "@tauri-apps/api/event";
 import { Palette } from "./components/Palette";
 import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
-import { useI18n } from "./i18n";
 import { api, type AppStatus } from "./lib/api";
 import { DataProvider, useBump } from "./lib/data";
 import { todayIso } from "./lib/dates";
@@ -17,7 +16,8 @@ import { PlaceView } from "./views/PlaceView";
 import { Settings } from "./views/Settings";
 import { Today } from "./views/Today";
 import { TrashView } from "./views/TrashView";
-import { Upcoming } from "./views/Upcoming";
+import { AlertsView } from "./views/AlertsView";
+import { ALERTS_CHANGED } from "./lib/alerts";
 
 function useAppStatus() {
   const [status, setStatus] = useState<AppStatus | null>(null);
@@ -57,7 +57,6 @@ function Shell() {
   const { route, go, place } = useRoute();
   const bump = useBump();
   const status = useAppStatus();
-  const { t } = useI18n();
   const [palette, setPalette] = useState(false);
   const [creatingSpace, setCreatingSpace] = useState(false);
 
@@ -108,11 +107,22 @@ function Shell() {
     };
   }, [bump]);
 
-  // The tray menu asks for a view ("MCP" entry).
+  // Alerts fired, done or snoozed: refresh what lists them.
+  useEffect(() => {
+    if (!isTauri()) return;
+    const unlisten = listen(ALERTS_CHANGED, () => bump());
+    return () => {
+      unlisten.then((off) => off());
+    };
+  }, [bump]);
+
+  // The backend asks for a view: "mcp" (tray menu) or "page:<id>" (an alert's note).
   useEffect(() => {
     if (!isTauri()) return;
     const unlisten = listen<string>("navigate", (e) => {
       if (e.payload === "mcp") go({ view: "mcp" });
+      const page = /^page:(\d+)$/.exec(e.payload);
+      if (page) go({ view: "page", id: Number(page[1]), place: "inbox" });
     });
     return () => {
       unlisten.then((off) => off());
@@ -141,7 +151,7 @@ function Shell() {
         <main className="min-w-0 flex-1 overflow-y-auto">
           {route.view === "today" && <Today status={status} />}
           {route.view === "calendar" && <CalendarView />}
-          {route.view === "alerts" && <Upcoming title={t("nav.alerts")} step={4} />}
+          {route.view === "alerts" && <AlertsView />}
           {route.view === "mcp" && <Mcp />}
           {route.view === "settings" && <Settings status={status} />}
           {route.view === "trash" && <TrashView />}

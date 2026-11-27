@@ -35,7 +35,7 @@ Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusq
 ## Testing
 
 - `cargo test` in `src-tauri`: database and notes logic (planning, carry-over). Runs in CI with `pnpm build` (type check + frontend build), see `.github/workflows/ci.yml`.
-- `pnpm e2e` (local only, not in CI): two Playwright checks of what unit tests can't see, dragging a note onto a calendar day and how planned notes show. Playwright attaches to the app's WebView2 over remote debugging (no browser download): it starts `pnpm tauri dev` with the debug port itself, or reuses an app already started like this:
+- `pnpm e2e` (local only, not in CI): Playwright checks of what unit tests can't see: dragging a note onto a calendar day, how planned notes show, and full-screen alert windows (open, snooze, done). Playwright attaches to the app's WebView2 over remote debugging (no browser download): it starts `pnpm tauri dev` with the debug port itself, or reuses an app already started like this:
 
   ```powershell
   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222"; pnpm tauri dev

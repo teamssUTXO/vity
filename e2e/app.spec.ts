@@ -1,4 +1,4 @@
-import { cleanup, day, expect, invoke, test } from "./fixtures";
+import { alertWindows, at, cleanup, day, expect, invoke, test } from "./fixtures";
 
 type Note = { id: number; title: string; next_step_date: string | null };
 
@@ -69,4 +69,44 @@ test("a note with a next-step date shows in the calendar", async ({ app }) => {
   await expect(row).not.toContainText("e2e dated note ·");
   await row.click();
   await expect(app.locator("textarea")).toHaveValue("e2e dated note");
+});
+
+test("an alert opens full screen, snoozes, comes back and is done", async ({ app }) => {
+  // Planned from the Alerts view: typed, for tomorrow at 09:00, every day.
+  await app.locator("[data-nav=alerts]").click();
+  await app.locator("[data-alert-message]").fill("e2e water the plants");
+  await app.locator("[data-alert-time]").fill("09:00");
+  await app.locator("[role=radiogroup] [role=radio]").nth(1).click();
+  await app.locator("[data-alert-message]").press("Enter");
+  await expect(app.locator("li", { hasText: "e2e water the plants" })).toBeVisible();
+
+  // Due now: a window opens on every screen, over everything.
+  const alert = await invoke<{ id: number }>(app, "alert_create", {
+    input: { message: "e2e call Sam", fire_at: at(0), recurrence: null, page_id: null },
+  });
+  await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBeGreaterThan(0);
+  const screen = alertWindows(app)[0];
+  await expect(screen.locator("h1")).toHaveText("e2e call Sam");
+
+  // Snoozed: the windows close and the alert waits.
+  await screen.locator("[data-alert-snooze='5']").click();
+  await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBe(0);
+  const listed = await invoke<{ id: number; snoozed_until: string | null; state: string }[]>(app, "alerts_list");
+  const snoozed = listed.find((a) => a.id === alert.id)!;
+  expect(snoozed.state).toBe("pending");
+  expect(snoozed.snoozed_until).toBeTruthy();
+
+  // Planned again for now: it comes back; Enter marks it done.
+  await invoke(app, "alert_update", {
+    id: alert.id,
+    input: { message: "e2e call Sam", fire_at: at(0), recurrence: null, page_id: null },
+  });
+  await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBeGreaterThan(0);
+  const again = alertWindows(app)[0];
+  await expect(again.locator("h1")).toHaveText("e2e call Sam");
+  await again.locator("[data-alert-done]").focus();
+  await again.keyboard.press("Enter");
+  await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBe(0);
+  const after = await invoke<{ id: number }[]>(app, "alerts_list");
+  expect(after.some((a) => a.id === alert.id)).toBe(false);
 });

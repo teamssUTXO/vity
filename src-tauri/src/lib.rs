@@ -1,3 +1,6 @@
+mod alert_window;
+mod alerts;
+mod alerts_cmd;
 mod db;
 mod first_run;
 mod hotkey;
@@ -127,6 +130,7 @@ pub fn run() {
             app.manage(db);
 
             let handle = app.handle().clone();
+            alert_window::start(&handle);
             let status = hotkey::register(&handle, &shortcut);
             tray::create(app, locale, &status.shortcut)?;
 
@@ -166,6 +170,14 @@ pub fn run() {
             open_data_dir,
             hide_main_window,
             quit_app,
+            alerts_cmd::alerts_list,
+            alerts_cmd::alerts_fired,
+            alerts_cmd::alert_create,
+            alerts_cmd::alert_update,
+            alerts_cmd::alert_delete,
+            alerts_cmd::alert_dismiss,
+            alerts_cmd::alert_snooze,
+            alerts_cmd::open_page,
             notes_cmd::spaces_list,
             notes_cmd::space_create,
             notes_cmd::space_rename,

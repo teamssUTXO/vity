@@ -2,6 +2,7 @@
 // It mirrors notes.rs closely enough to build and check the UI; it is not the source of truth.
 import type { Page, PagePatch, PageSummary, Scope, SearchHit, Space } from "./notes";
 import { MARK_END, MARK_START } from "./notes";
+import type { Alert, AlertInput } from "./alerts";
 import { toIsoDay } from "./dates";
 // Same welcome page the Rust side seeds on first launch.
 import welcome from "../../src-tauri/welcome/en.md?raw";
@@ -53,6 +54,25 @@ const day = (offset: number) => {
   return toIsoDay(d);
 };
 let carryOver = true;
+const alertRows: Alert[] = [];
+function addAlert(input: AlertInput): Alert {
+  const message = input.message.trim();
+  if (!message) throw new Error("Alert message is empty");
+  const a: Alert = {
+    id: nextId++,
+    message,
+    fire_at: input.fire_at,
+    recurrence: input.recurrence,
+    snoozed_until: null,
+    page_id: input.page_id,
+    page_title: pages.find((p) => p.id === input.page_id && !p.deleted_at)?.title ?? null,
+    state: "pending",
+    source: "user",
+    created_at: now(),
+  };
+  alertRows.push(a);
+  return a;
+}
 // Notes planned around today, so the calendar and Today have something to show.
 seed(null, "Reply to the printer", "Ask for the October invoice and the price of the new toner.", {
   next_step_date: day(0),
@@ -219,6 +239,35 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
         }
         return late.length;
       }
+      case "alerts_list":
+        return alertRows
+          .filter((x) => x.state === "pending" || x.state === "fired")
+          .sort((x, y) => (x.snoozed_until ?? x.fire_at).localeCompare(y.snoozed_until ?? y.fire_at));
+      case "alerts_fired":
+        // The browser has no alert windows: /#alert shows these as if they fired.
+        if (!alertRows.length) {
+          addAlert({ message: "Call Sam about the podcast", fire_at: `${day(0)}T15:00`, recurrence: null, page_id: null });
+          addAlert({ message: "Stretch and drink water", fire_at: `${day(0)}T15:30`, recurrence: "daily", page_id: null });
+        }
+        return alertRows.filter((x) => x.state !== "done").slice(0, 3);
+      case "alert_create":
+        return addAlert(a.input as AlertInput);
+      case "alert_update": {
+        const x = alertRows.find((r) => r.id === id)!;
+        Object.assign(x, a.input as AlertInput, { state: "pending", snoozed_until: null });
+        return x;
+      }
+      case "alert_delete":
+        alertRows.splice(alertRows.findIndex((r) => r.id === id), 1);
+        return null;
+      case "alert_dismiss":
+        alertRows.find((r) => r.id === id)!.state = "done";
+        return null;
+      case "alert_snooze":
+        alertRows.find((r) => r.id === id)!.state = "done";
+        return null;
+      case "open_page":
+        return null;
       case "carry_over_get":
         return carryOver;
       case "carry_over_set":

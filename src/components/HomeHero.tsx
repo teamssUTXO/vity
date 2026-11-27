@@ -21,7 +21,7 @@ const features: Feature[] = [
   { id: "notes", icon: <FileText />, ready: true },
   { id: "search", icon: <Search />, ready: true },
   { id: "calendar", icon: <CalendarDays />, ready: true },
-  { id: "alerts", icon: <Bell />, ready: false },
+  { id: "alerts", icon: <Bell />, ready: true },
   { id: "sticky", icon: <StickyNote />, ready: false },
   { id: "ai", icon: <Plug />, ready: false },
 ];

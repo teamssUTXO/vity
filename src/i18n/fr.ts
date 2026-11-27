@@ -22,7 +22,6 @@ export const fr: Messages = {
   "status.hotkeyConflict":
     "{key} est déjà utilisé par une autre application. Ferme-la ou choisis un autre raccourci.",
 
-  "upcoming.text": "Cette vue arrive à l'étape {step} du plan.",
 
   "mcp.badge": "Étape 6",
   "mcp.intro":
@@ -205,4 +204,29 @@ export const fr: Messages = {
   "key.shift": "Maj",
   "key.esc": "Échap",
   "key.enter": "Entrée",
+  // Alertes
+  "alerts.intro": "Un message à l'heure choisie, en plein écran sur tous les écrans, avec un carillon doux.",
+  "alerts.message": "Message",
+  "alerts.messagePlaceholder": "De quoi vity doit-il te rappeler ?",
+  "alerts.day": "Jour",
+  "alerts.time": "Heure",
+  "alerts.repeat": "Répétition",
+  "alerts.repeatNone": "Une fois",
+  "alerts.repeatDaily": "Tous les jours",
+  "alerts.repeatWeekdays": "En semaine",
+  "alerts.repeatWeekly": "Chaque semaine",
+  "alerts.add": "Ajouter l'alerte",
+  "alerts.save": "Enregistrer",
+  "alerts.delete": "Supprimer l'alerte",
+  "alerts.upcoming": "À venir",
+  "alerts.empty": "Aucune alerte prévue. Ajoute-en une au-dessus, ou essaie maintenant.",
+  "alerts.snoozed": "Reportée",
+  "alerts.test": "Essayer une alerte",
+  "alerts.testMessage": "Voici à quoi ressemble une alerte",
+  "alert.done": "C'est fait",
+  "alert.doneRepeat": "Fait jusqu'à la prochaine fois",
+  "alert.snooze": "Plus tard",
+  "alert.minutes": "{n} min",
+  "alert.waiting": "{n} autre(s) en attente",
+  "alert.hint": "Entrée : c'est fait",
 };

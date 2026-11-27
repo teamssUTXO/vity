@@ -25,6 +25,7 @@ serde_json = "1"
 dirs = "7.0.0"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 sys-locale = "0.3.2"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 
 # See https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

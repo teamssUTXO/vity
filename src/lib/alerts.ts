@@ -1,0 +1,54 @@
+import { call } from "./call";
+import { formatDay, todayIso, toIsoDay } from "./dates";
+
+export type Recurrence = "daily" | "weekdays" | "weekly";
+export const RECURRENCES: Recurrence[] = ["daily", "weekdays", "weekly"];
+
+export type Alert = {
+  id: number;
+  message: string;
+  /** Local time, `YYYY-MM-DDTHH:MM`. */
+  fire_at: string;
+  recurrence: Recurrence | null;
+  /** End of a snooze, local `YYYY-MM-DDTHH:MM:SS`. */
+  snoozed_until: string | null;
+  page_id: number | null;
+  page_title: string | null;
+  state: "pending" | "fired" | "done" | "cancelled";
+  source: string;
+  created_at: string;
+};
+
+export type AlertInput = {
+  message: string;
+  fire_at: string;
+  recurrence: Recurrence | null;
+  page_id: number | null;
+};
+
+/** Sent by the backend when the alerts on screen change. */
+export const ALERTS_CHANGED = "alerts-changed";
+
+export const alerts = {
+  /** Still to come or on screen, soonest first. */
+  list: () => call<Alert[]>("alerts_list"),
+  fired: () => call<Alert[]>("alerts_fired"),
+  create: (input: AlertInput) => call<Alert>("alert_create", { input }),
+  update: (id: number, input: AlertInput) => call<Alert>("alert_update", { id, input }),
+  remove: (id: number) => call<void>("alert_delete", { id }),
+  dismiss: (id: number) => call<Alert>("alert_dismiss", { id }),
+  snooze: (id: number, minutes: number) => call<Alert>("alert_snooze", { id, minutes }),
+  openPage: (id: number) => call<void>("open_page", { id }),
+};
+
+/** When the alert shows next: the end of its snooze, or its time. */
+export const nextTime = (a: Alert) => (a.snoozed_until ?? a.fire_at).slice(0, 16);
+
+/** "Today 15:00", "Tomorrow 09:30", "2 Dec 18:00". */
+export function formatWhen(localTime: string, intl: string, words: { today: string; tomorrow: string }) {
+  const [day, time] = localTime.split("T");
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const label = day === todayIso() ? words.today : day === toIsoDay(tomorrow) ? words.tomorrow : formatDay(day, intl);
+  return `${label} ${time.slice(0, 5)}`;
+}

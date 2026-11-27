@@ -72,6 +72,9 @@ test("a note with a next-step date shows in the calendar", async ({ app }) => {
 });
 
 test("an alert opens full screen, waits 5 minutes, comes back and is started", async ({ app }) => {
+  // The screen shows the oldest alert first: never answer one of the user's own.
+  const onScreen = await invoke<{ message: string }[]>(app, "alerts_fired");
+  test.skip(onScreen.some((a) => !a.message.startsWith("e2e")), "One of your alerts is on screen: answer it, then run again.");
   // Planned from the Alerts view: typed, later today, every day.
   const later = at(120).slice(0, 10) === day(0) ? at(120).slice(11) : "23:59";
   await app.locator("[data-nav=alerts]").click();
@@ -88,6 +91,11 @@ test("an alert opens full screen, waits 5 minutes, comes back and is started", a
   await expect.poll(() => alertWindows(app).length, { timeout: 10_000 }).toBeGreaterThan(0);
   const screen = alertWindows(app)[0];
   await expect(screen.locator("h1")).toHaveText("e2e call Sam");
+  // One chime, from the primary screen only (it used to ring twice).
+  await screen.waitForTimeout(2500);
+  let chimes = 0;
+  for (const w of alertWindows(app)) chimes += await w.evaluate(() => (window as { vityChimes?: number }).vityChimes ?? 0);
+  expect(chimes).toBe(1);
 
   // "Later": only 5 minutes; the windows close and the alert waits.
   await screen.locator("[data-alert-later]").click();
@@ -115,7 +123,7 @@ test("an alert opens full screen, waits 5 minutes, comes back and is started", a
   // The list in the main window follows without a reload.
   await expect(app.locator("[data-alert-row]", { hasText: "e2e call Sam" })).toHaveCount(0);
 
-  // Started: a thin bar stays on screen with it, until its cross closes it.
+  // Started: a thin bar stays on screen with it, until its check marks it done.
   await expect
     .poll(async () => {
       for (const w of focusWindows(app)) if ((await w.locator("[data-focus]").textContent())?.includes("e2e call Sam")) return true;
@@ -128,9 +136,25 @@ test("an alert opens full screen, waits 5 minutes, comes back and is started", a
   // Today shows it in large too.
   await app.locator("[data-nav=today]").click();
   await expect(app.locator("[data-now]", { hasText: "e2e call Sam" })).toBeVisible();
-  // Closing the bar ends it everywhere.
-  await note.locator("[data-focus-close]").click();
+  // Done from the bar ends it everywhere.
+  await note.locator("[data-focus-done]").click();
   await expect(app.locator("[data-now]", { hasText: "e2e call Sam" })).toHaveCount(0);
+});
+
+test("the alerts timeline loads a page at a time", async ({ app }) => {
+  for (let i = 0; i < 21; i++) {
+    const time = `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`;
+    await invoke(app, "alert_create", {
+      input: { message: `e2e page ${i}`, fire_at: `${day(2)}T${time}`, recurrence: null, page_id: null },
+    });
+  }
+  await app.locator("[data-nav=alerts]").click();
+  const rows = app.locator("[data-alert-row]", { hasText: "e2e page" });
+  await expect(rows.first()).toBeVisible();
+  expect(await rows.count()).toBeLessThan(21);
+  const more = app.locator("[data-alerts-more]");
+  while (await more.isVisible()) await more.click();
+  await expect(rows).toHaveCount(21);
 });
 
 test("drag a note from a list onto a space in the sidebar", async ({ app }) => {

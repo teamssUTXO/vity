@@ -13,6 +13,10 @@ export type FocusItem = {
 /** Sent by the backend when in-progress items start or end. */
 export const FOCUS_CHANGED = "focus-changed";
 
+/** Where the bars appear by default. */
+export const FOCUS_POSITIONS = ["top-center", "top-left", "top-right", "bottom-left", "bottom-right"] as const;
+export type FocusPosition = (typeof FOCUS_POSITIONS)[number];
+
 export const focus = {
   list: () => call<FocusItem[]>("focus_list"),
   get: (alertId: number) => call<FocusItem | null>("focus_get", { alertId }),
@@ -20,6 +24,10 @@ export const focus = {
   close: (alertId: number, done: boolean) => call<void>("focus_close", { alertId, done }),
   popupEnabled: () => call<boolean>("start_popup_get"),
   setPopup: (enabled: boolean) => call<boolean>("start_popup_set", { enabled }),
+  position: () => call<FocusPosition>("focus_position_get"),
+  setPosition: (position: FocusPosition) => call<FocusPosition>("focus_position_set", { position }),
+  /** After a drag: moves the bar back inside the screen, off the taskbar. */
+  fit: (alertId: number) => call<void>("focus_fit", { alertId }),
 };
 
 /** Time since a local `YYYY-MM-DDTHH:MM:SS`, like a call timer: "4:07", "1:02:30". */

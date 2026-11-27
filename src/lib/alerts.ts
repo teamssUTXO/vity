@@ -32,16 +32,20 @@ export type AlertInput = {
 export const ALERTS_CHANGED = "alerts-changed";
 
 export const alerts = {
-  /** Still to come or on screen, soonest first. */
-  list: () => call<Alert[]>("alerts_list"),
+  /** Still to come or on screen, soonest first; `limit` at a time when given. */
+  list: (limit?: number, offset = 0) => call<Alert[]>("alerts_list", { limit, offset }),
   fired: () => call<Alert[]>("alerts_fired"),
   /** Answered lately, most recent first. */
-  recent: () => call<Alert[]>("alerts_recent"),
+  recent: (limit = 5) => call<Alert[]>("alerts_recent", { limit }),
   create: (input: AlertInput) => call<Alert>("alert_create", { input }),
   update: (id: number, input: AlertInput) => call<Alert>("alert_update", { id, input }),
   remove: (id: number) => call<void>("alert_delete", { id }),
-  /** "start": I'm doing it now (opens the linked note); "done": it's done. */
-  answer: (id: number, answer: "start" | "done") => call<Alert>("alert_answer", { id, answer }),
+  /**
+   * "start": I'm doing it now (it goes "in progress"; without the bar, `openNote`
+   * opens the linked note); "done": it's done.
+   */
+  answer: (id: number, answer: "start" | "done", openNote = true) =>
+    call<Alert>("alert_answer", { id, answer, openNote }),
   snooze: (id: number, minutes: number) => call<Alert>("alert_snooze", { id, minutes }),
   openPage: (id: number) => call<void>("open_page", { id }),
 };

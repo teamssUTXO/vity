@@ -4,8 +4,9 @@ import { isTauri } from "@tauri-apps/api/core";
 import { ChevronDown, FolderOpen } from "lucide-react";
 import { Button, Menu, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
+import type { MessageKey } from "../i18n/en";
 import { api, type AppStatus } from "../lib/api";
-import { focus } from "../lib/focus";
+import { FOCUS_POSITIONS, focus, type FocusPosition } from "../lib/focus";
 import { notes } from "../lib/notes";
 import { COVER_HIDDEN, useStoredFlag } from "../lib/prefs";
 import { useBump } from "../lib/data";
@@ -125,6 +126,51 @@ function useStartPopup() {
   return [enabled, change] as const;
 }
 
+function useFocusPosition() {
+  const [value, setValue] = useState<FocusPosition | null>(null);
+  useEffect(() => {
+    focus.position().then(setValue).catch(() => setValue(null));
+  }, []);
+  const change = async (v: FocusPosition) => {
+    const before = value;
+    setValue(v);
+    try {
+      setValue(await focus.setPosition(v));
+    } catch {
+      setValue(before);
+    }
+  };
+  return [value, change] as const;
+}
+
+const POSITION_LABEL: Record<FocusPosition, MessageKey> = {
+  "top-center": "settings.posTopCenter",
+  "top-left": "settings.posTopLeft",
+  "top-right": "settings.posTopRight",
+  "bottom-left": "settings.posBottomLeft",
+  "bottom-right": "settings.posBottomRight",
+};
+
+function PositionSelect({ labelId }: { labelId: string }) {
+  const { t } = useI18n();
+  const [position, setPosition] = useFocusPosition();
+  return (
+    <Menu
+      trigger={(p) => (
+        <Button {...p} aria-labelledby={labelId} aria-haspopup="menu" disabled={!position} className="min-w-[132px] justify-between" data-focus-position>
+          <span>{position ? t(POSITION_LABEL[position]) : "…"}</span>
+          <ChevronDown aria-hidden className="size-3.5 text-muted" />
+        </Button>
+      )}
+      items={FOCUS_POSITIONS.map((v) => ({
+        label: t(POSITION_LABEL[v]),
+        checked: v === position,
+        onSelect: () => void setPosition(v),
+      }))}
+    />
+  );
+}
+
 function General({ status }: { status: AppStatus | null }) {
   const { t, shortcut } = useI18n();
   const [autostart, setAutostart] = useAutostart();
@@ -199,6 +245,11 @@ function General({ status }: { status: AppStatus | null }) {
               aria-describedby={hintId}
             />
           )}
+        />
+        <Row
+          label={t("settings.focusPosition")}
+          hint={t("settings.focusPositionHint")}
+          control={({ labelId }) => <PositionSelect labelId={labelId} />}
         />
       </Section>
 

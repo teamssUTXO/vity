@@ -3,6 +3,11 @@
  * slow attack and long fade, quiet enough not to startle.
  */
 export function playChime() {
+  // Counted in dev so the end-to-end tests can check an alert chimes once.
+  if (import.meta.env.DEV) {
+    const w = window as { vityChimes?: number };
+    w.vityChimes = (w.vityChimes ?? 0) + 1;
+  }
   const Ctx = window.AudioContext;
   if (!Ctx) return;
   const ctx = new Ctx();

@@ -54,6 +54,25 @@ const day = (offset: number) => {
   return toIsoDay(d);
 };
 let carryOver = true;
+/** Local `YYYY-MM-DDTHH:MM:SS`, `secondsAgo` in the past. */
+const localNow = (secondsAgo = 0) => {
+  const d = new Date(Date.now() - secondsAgo * 1000);
+  return `${toIsoDay(d)}T${d.toTimeString().slice(0, 8)}`;
+};
+type MockFocus = { alert_id: number; message: string; page_id: number | null; page_title: string | null; started_at: string };
+let focusRows: MockFocus[] = [
+  { alert_id: 1, message: "Write the podcast intro", page_id: null, page_title: null, started_at: localNow(754) },
+];
+let focusPosition = "top-center";
+/** Two alerts later today, so Today and the Alerts page have something to show. */
+const laterToday = (hours: number) => {
+  const d = new Date(Date.now() + hours * 3600_000);
+  return d.getDate() === new Date().getDate() ? `${toIsoDay(d)}T${d.toTimeString().slice(0, 5)}` : `${toIsoDay(new Date())}T23:30`;
+};
+queueMicrotask(() => {
+  addAlert({ message: "Call Sam about the podcast", fire_at: laterToday(1), recurrence: null, page_id: null });
+  addAlert({ message: "Stretch and drink water", fire_at: laterToday(3), recurrence: "daily", page_id: null });
+});
 let startPopup = true;
 const alertRows: Alert[] = [];
 function addAlert(input: AlertInput): Alert {
@@ -241,10 +260,13 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
         }
         return late.length;
       }
-      case "alerts_list":
-        return alertRows
+      case "alerts_list": {
+        const all = alertRows
           .filter((x) => x.state === "pending" || x.state === "fired")
           .sort((x, y) => (x.snoozed_until ?? x.fire_at).localeCompare(y.snoozed_until ?? y.fire_at));
+        const from = Number(a.offset ?? 0);
+        return a.limit == null ? all.slice(from) : all.slice(from, from + Number(a.limit));
+      }
       case "alerts_fired":
         // The browser has no alert windows: /#alert shows these as if they fired.
         if (!alertRows.length) {
@@ -262,21 +284,44 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       case "alert_delete":
         alertRows.splice(alertRows.findIndex((r) => r.id === id), 1);
         return null;
-      case "alert_answer":
-        alertRows.find((r) => r.id === id)!.state = "done";
-        return null;
+      case "alert_answer": {
+        const x = alertRows.find((r) => r.id === id)!;
+        x.state = "done";
+        x.updated_at = now();
+        if (a.answer === "start") {
+          focusRows = focusRows.filter((f) => f.alert_id !== x.id);
+          focusRows.push({ alert_id: x.id, message: x.message, page_id: x.page_id, page_title: x.page_title, started_at: localNow() });
+        }
+        return x;
+      }
       case "alert_snooze":
         alertRows.find((r) => r.id === id)!.state = "done";
         return null;
       case "open_page":
         return null;
       case "alerts_recent":
-        return alertRows.filter((x) => x.state === "done").slice(-8).reverse();
+        return alertRows.filter((x) => x.state === "done").slice(-Number(a.limit ?? 5)).reverse();
       case "focus_list":
-        return [{ alert_id: 1, message: "Write the podcast intro", page_id: null, page_title: null, started_at: `${day(0)}T${new Date(Date.now() - 754_000).toTimeString().slice(0, 8)}` }];
+        return focusRows;
       case "focus_get":
-        return { alert_id: Number(a.alertId), message: "Call Sam about the podcast", page_id: null, page_title: null, started_at: `${day(0)}T${new Date().toTimeString().slice(0, 8)}` };
+        return (
+          focusRows.find((f) => f.alert_id === Number(a.alertId)) ?? {
+            alert_id: Number(a.alertId),
+            message: "Call Sam about the podcast",
+            page_id: null,
+            page_title: null,
+            started_at: localNow(),
+          }
+        );
       case "focus_close":
+        focusRows = focusRows.filter((f) => f.alert_id !== Number(a.alertId));
+        return null;
+      case "focus_position_get":
+        return focusPosition;
+      case "focus_position_set":
+        focusPosition = String(a.position);
+        return focusPosition;
+      case "focus_fit":
         return null;
       case "start_popup_get":
         return startPopup;

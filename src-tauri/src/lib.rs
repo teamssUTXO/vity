@@ -135,8 +135,11 @@ pub fn run() {
             alert_window::start(&handle);
             {
                 let db = handle.state::<Db>();
-                let items = focus::list(&db.0.lock().unwrap()).unwrap_or_default();
-                focus_window::restore(&handle, items);
+                let conn = db.0.lock().unwrap();
+                if focus::popup_enabled(&conn) {
+                    let items = focus::list(&conn).unwrap_or_default();
+                    focus_window::restore(&handle, items, focus::position(&conn));
+                }
             }
             let status = hotkey::register(&handle, &shortcut);
             tray::create(app, locale, &status.shortcut)?;
@@ -191,6 +194,9 @@ pub fn run() {
             alerts_cmd::focus_close,
             alerts_cmd::start_popup_get,
             alerts_cmd::start_popup_set,
+            alerts_cmd::focus_position_get,
+            alerts_cmd::focus_position_set,
+            alerts_cmd::focus_fit,
             notes_cmd::spaces_list,
             notes_cmd::space_create,
             notes_cmd::space_rename,

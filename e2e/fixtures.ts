@@ -34,7 +34,7 @@ export async function cleanup(page: Page) {
   }
   const alerts = [
     ...(await invoke<{ id: number; message: string }[]>(page, "alerts_list")),
-    ...(await invoke<{ id: number; message: string }[]>(page, "alerts_recent")),
+    ...(await invoke<{ id: number; message: string }[]>(page, "alerts_recent", { limit: 50 })),
   ];
   for (const a of alerts.filter((x) => x.message.startsWith("e2e"))) await invoke(page, "alert_delete", { id: a.id });
 }

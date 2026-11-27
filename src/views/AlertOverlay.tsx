@@ -24,17 +24,23 @@ export function AlertOverlay() {
   const [items, setItems] = useState<Alert[]>([]);
   const [busy, setBusy] = useState(false);
   const primary = useRef(isPrimary());
+  // Alerts already chimed for: an alert put off comes back with a new fire time.
+  const chimed = useRef(new Set<string>());
 
-  const load = useCallback(async () => setItems(await api.fired()), []);
+  const load = useCallback(async () => {
+    const list = await api.fired();
+    const keys = list.map((a) => `${a.id}@${a.updated_at}`);
+    const fresh = keys.some((k) => !chimed.current.has(k));
+    for (const k of keys) chimed.current.add(k);
+    // One chime per new alert, however many times this loads (event, StrictMode).
+    if (fresh && primary.current) playChime();
+    setItems(list);
+  }, []);
 
   useEffect(() => {
     void load();
-    if (primary.current) playChime();
     if (!isTauri()) return;
-    const off = listen<{ chime: boolean }>(ALERTS_CHANGED, (e) => {
-      void load();
-      if (e.payload?.chime && primary.current) playChime();
-    });
+    const off = listen(ALERTS_CHANGED, () => void load());
     return () => {
       off.then((f) => f());
     };

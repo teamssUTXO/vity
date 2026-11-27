@@ -11,6 +11,24 @@ use crate::notes::Result;
 const ITEMS_KEY: &str = "focus_items";
 /// Setting: show the small window when starting from an alert (on unless turned off).
 pub const POPUP_KEY: &str = "start_popup";
+/// Setting: the screen corner (or top center) where the bars appear.
+pub const POSITION_KEY: &str = "focus_position";
+pub const POSITIONS: [&str; 5] = ["top-center", "top-left", "top-right", "bottom-left", "bottom-right"];
+
+pub fn position(conn: &Connection) -> String {
+    match db::get_setting(conn, POSITION_KEY) {
+        Ok(Some(v)) if POSITIONS.contains(&v.as_str()) => v,
+        _ => POSITIONS[0].to_string(),
+    }
+}
+
+pub fn set_position(conn: &Connection, value: &str) -> Result<String> {
+    if !POSITIONS.contains(&value) {
+        return Err(format!("Unknown position {value}"));
+    }
+    db::set_setting(conn, POSITION_KEY, value)?;
+    Ok(value.to_string())
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FocusItem {
@@ -85,5 +103,16 @@ mod tests {
         assert_eq!(get(&c, 1).unwrap(), Some(item(1)));
         db::set_setting(&c, POPUP_KEY, "0").unwrap();
         assert!(!popup_enabled(&c));
+    }
+
+    #[test]
+    fn position_defaults_to_top_center() {
+        let c = Connection::open_in_memory().unwrap();
+        db::migrate(&c).unwrap();
+        assert_eq!(position(&c), "top-center");
+        assert_eq!(set_position(&c, "bottom-right").unwrap(), "bottom-right");
+        assert_eq!(position(&c), "bottom-right");
+        assert!(set_position(&c, "middle").is_err());
+        assert_eq!(position(&c), "bottom-right");
     }
 }

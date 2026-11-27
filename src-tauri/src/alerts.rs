@@ -140,18 +140,23 @@ pub fn delete(conn: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
-fn list(conn: &Connection, filter: &str) -> Result<Vec<Alert>> {
+/// Soonest first. `limit` -1 means all.
+fn list(conn: &Connection, filter: &str, limit: i64, offset: i64) -> Result<Vec<Alert>> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT {COLS} {FROM} WHERE {filter} ORDER BY COALESCE(a.snoozed_until, a.fire_at), a.id"
+            "SELECT {COLS} {FROM} WHERE {filter} ORDER BY COALESCE(a.snoozed_until, a.fire_at), a.id
+             LIMIT ?1 OFFSET ?2"
         ))
         .map_err(err)?;
-    stmt.query_map([], from_row).map_err(err)?.collect::<rusqlite::Result<_>>().map_err(err)
+    stmt.query_map(params![limit, offset.max(0)], from_row)
+        .map_err(err)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(err)
 }
 
-/// Alerts still to come or on screen, soonest first.
-pub fn list_upcoming(conn: &Connection) -> Result<Vec<Alert>> {
-    list(conn, "a.state IN ('pending', 'fired')")
+/// Alerts still to come or on screen, soonest first, a page at a time.
+pub fn list_upcoming(conn: &Connection, limit: i64, offset: i64) -> Result<Vec<Alert>> {
+    list(conn, "a.state IN ('pending', 'fired')", limit, offset)
 }
 
 /// Alerts answered lately, most recent first.
@@ -164,7 +169,7 @@ pub fn list_recent(conn: &Connection, limit: i64) -> Result<Vec<Alert>> {
 
 /// Alerts on screen right now.
 pub fn list_fired(conn: &Connection) -> Result<Vec<Alert>> {
-    list(conn, "a.state = 'fired'")
+    list(conn, "a.state = 'fired'", -1, 0)
 }
 
 /// Puts every pending alert whose time has come on screen. Returns how many.
@@ -304,8 +309,20 @@ mod tests {
 
         let a = dismiss(&c, a.id, "2026-11-27T15:00:10").unwrap();
         assert_eq!(a.state, "done");
-        assert!(list_upcoming(&c).unwrap().is_empty());
+        assert!(list_upcoming(&c, -1, 0).unwrap().is_empty());
         assert_eq!(list_recent(&c, 5).unwrap()[0].id, a.id);
+    }
+
+    #[test]
+    fn upcoming_comes_a_page_at_a_time() {
+        let c = db();
+        for h in 10..15 {
+            create(&c, &input(&format!("a{h}"), &format!("2026-11-27T{h}:00"), None), "user").unwrap();
+        }
+        let msgs = |v: Vec<Alert>| v.into_iter().map(|a| a.message).collect::<Vec<_>>();
+        assert_eq!(msgs(list_upcoming(&c, 2, 0).unwrap()), ["a10", "a11"]);
+        assert_eq!(msgs(list_upcoming(&c, 2, 4).unwrap()), ["a14"]);
+        assert_eq!(list_upcoming(&c, -1, 0).unwrap().len(), 5);
     }
 
     #[test]

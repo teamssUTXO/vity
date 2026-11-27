@@ -1,7 +1,8 @@
-//! The thin always-on-top "in progress" bars, centered at the top of the primary
-//! screen (like a phone's live activity), stacked downward when there are several.
+//! The thin always-on-top "in progress" bars, like a phone's live activity. They
+//! appear at the place chosen in settings (top center by default), stacked away from
+//! the screen edge when there are several, and can be dragged anywhere on screen.
 
-use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::focus::FocusItem;
 
@@ -14,9 +15,32 @@ fn label(alert_id: i64) -> String {
     format!("{PREFIX}{alert_id}")
 }
 
+/// Puts a bar at its default place on the primary screen's work area (the screen
+/// without the taskbar), `slot` bars away from the edge.
+fn place(app: &AppHandle, w: &WebviewWindow, position: &str, slot: usize) {
+    let Ok(Some(m)) = app.primary_monitor() else { return };
+    let scale = m.scale_factor();
+    let area = m.work_area();
+    let (w_px, h_px, gap) = ((WIDTH * scale) as i32, (HEIGHT * scale) as i32, (MARGIN * scale) as i32);
+    let (ax, ay) = (area.position.x, area.position.y);
+    let (aw, ah) = (area.size.width as i32, area.size.height as i32);
+    let x = match position {
+        "top-left" | "bottom-left" => ax + gap,
+        "top-right" | "bottom-right" => ax + aw - w_px - gap,
+        _ => ax + (aw - w_px) / 2,
+    };
+    let y = if position.starts_with("bottom") {
+        ay + ah - gap - h_px * (slot as i32 + 1)
+    } else {
+        ay + gap + h_px * slot as i32
+    };
+    let _ = w.set_size(LogicalSize::new(WIDTH, HEIGHT));
+    let _ = w.set_position(PhysicalPosition::new(x, y));
+}
+
 /// Opens the window for an item, or shows it again if it is already open.
 /// Must not run on the main thread (see `alert_window::resync`).
-pub fn open(app: &AppHandle, item: &FocusItem, slot: usize) {
+pub fn open(app: &AppHandle, item: &FocusItem, position: &str, slot: usize) {
     if let Some(w) = app.get_webview_window(&label(item.alert_id)) {
         let _ = w.show();
         return;
@@ -35,16 +59,35 @@ pub fn open(app: &AppHandle, item: &FocusItem, slot: usize) {
         .visible(false)
         .build();
     let Ok(w) = built else { return };
-    if let Ok(Some(m)) = app.primary_monitor() {
-        let scale = m.scale_factor();
-        let area = m.work_area();
-        let (w_px, h_px, gap) = ((WIDTH * scale) as i32, (HEIGHT * scale) as i32, (MARGIN * scale) as i32);
-        let x = area.position.x + (area.size.width as i32 - w_px) / 2;
-        let y = area.position.y + gap + h_px * slot as i32;
-        let _ = w.set_size(LogicalSize::new(WIDTH, HEIGHT));
+    place(app, &w, position, slot);
+    let _ = w.show();
+}
+
+/// Moves the open bars back to their default place (after the setting changed).
+pub fn replace_all(app: &AppHandle, items: &[FocusItem], position: &str) {
+    for (slot, item) in items.iter().enumerate() {
+        if let Some(w) = app.get_webview_window(&label(item.alert_id)) {
+            place(app, &w, position, slot);
+        }
+    }
+}
+
+/// After a drag: keeps the bar inside its screen's work area. Over the taskbar it
+/// would be hidden whenever Windows brings the taskbar to the front (Start, Win key).
+pub fn fit(app: &AppHandle, alert_id: i64) {
+    let Some(w) = app.get_webview_window(&label(alert_id)) else { return };
+    let (Ok(pos), Ok(size)) = (w.outer_position(), w.outer_size()) else { return };
+    let monitor = w.current_monitor().ok().flatten().or_else(|| app.primary_monitor().ok().flatten());
+    let Some(m) = monitor else { return };
+    let area = m.work_area();
+    let (ax, ay) = (area.position.x, area.position.y);
+    let max_x = ax + area.size.width as i32 - size.width as i32;
+    let max_y = ay + area.size.height as i32 - size.height as i32;
+    let x = pos.x.clamp(ax, max_x.max(ax));
+    let y = pos.y.clamp(ay, max_y.max(ay));
+    if (x, y) != (pos.x, pos.y) {
         let _ = w.set_position(PhysicalPosition::new(x, y));
     }
-    let _ = w.show();
 }
 
 pub fn close(app: &AppHandle, alert_id: i64) {
@@ -53,12 +96,20 @@ pub fn close(app: &AppHandle, alert_id: i64) {
     }
 }
 
-/// Reopens the windows of items left in progress when vity quit.
-pub fn restore(app: &AppHandle, items: Vec<FocusItem>) {
+pub fn close_all(app: &AppHandle) {
+    for (l, w) in app.webview_windows() {
+        if l.starts_with(PREFIX) {
+            let _ = w.destroy();
+        }
+    }
+}
+
+/// Opens the windows of items in progress (at launch, or when the bar is turned on).
+pub fn restore(app: &AppHandle, items: Vec<FocusItem>, position: String) {
     let app = app.clone();
     std::thread::spawn(move || {
         for (slot, item) in items.iter().enumerate() {
-            open(&app, item, slot);
+            open(&app, item, &position, slot);
         }
     });
 }

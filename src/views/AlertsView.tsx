@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type React from "react";
-import { Bell, Check, Clock, FileText, Pencil, Repeat, Trash2 } from "lucide-react";
+import { Bell, Check, ChevronRight, Clock, FileText, Pencil, Repeat, Trash2 } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
 import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { alerts as api, nextTime, RECURRENCES, type Alert, type Recurrence } from "../lib/alerts";
+import { useCountdown, useMinuteTick } from "../lib/countdown";
 import { useBump, useData } from "../lib/data";
 import { fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
+import { useStoredFlag } from "../lib/prefs";
 import { useRoute } from "../lib/route";
 import { PageHeader } from "./PageHeader";
 
@@ -19,38 +21,15 @@ const REPEAT_LABEL: Record<Recurrence | "none", MessageKey> = {
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const localDate = (local: string) => new Date(local.length === 16 ? `${local}:00` : local);
-
+/** Alerts shown in the timeline per page. */
+const PAGE = 20;
+/** Remembers whether "Lately" is open. */
+const RECENT_OPEN = "vity.alertsRecentOpen";
 /** The next full hour, as a default time. */
 function nextHour() {
   const d = new Date();
   d.setHours(d.getHours() + 1, 0, 0, 0);
   return { day: toIsoDay(d), time: `${pad(d.getHours())}:00` };
-}
-
-/** Re-renders every 30 s so countdowns stay right. */
-function useMinuteTick() {
-  const [, set] = useState(0);
-  useEffect(() => {
-    const t = window.setInterval(() => set((n) => n + 1), 30_000);
-    return () => window.clearInterval(t);
-  }, []);
-}
-
-/** "in 5 min", "in 2 h 15", "in 3 days", or "now". */
-function useCountdown() {
-  const { t } = useI18n();
-  return (local: string) => {
-    const min = Math.round((localDate(local).getTime() - Date.now()) / 60_000);
-    if (min <= 0) return t("alerts.now");
-    if (min < 60) return t("alerts.inMinutes", { n: min });
-    if (min < 24 * 60) {
-      const h = Math.floor(min / 60);
-      const m = min % 60;
-      return t("alerts.inHours", { h, m: m ? pad(m) : "" }).trim();
-    }
-    return t("alerts.inDays", { n: Math.round(min / (24 * 60)) });
-  };
 }
 
 /** "Today", "Tomorrow", or "Monday 30 November". */
@@ -152,34 +131,6 @@ function Composer({ draft, setDraft }: { draft: Draft; setDraft: React.Dispatch<
       </div>
       {error && <p className="px-4 pb-3 text-[13px] text-warn">{error}</p>}
     </form>
-  );
-}
-
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-2xl border border-line bg-white px-4 py-3">
-      <span className="text-xs text-faint">{label}</span>
-      <span className="truncate font-head text-[20px] font-semibold tracking-[-0.01em] tabular-nums">{value}</span>
-      {sub && <span className="truncate text-xs text-muted">{sub}</span>}
-    </div>
-  );
-}
-
-function Stats({ list }: { list: Alert[] }) {
-  const { t } = useI18n();
-  const countdown = useCountdown();
-  const today = todayIso();
-  const week = new Date();
-  week.setDate(week.getDate() + 7);
-  const weekEnd = toIsoDay(week);
-  const next = list[0];
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <Stat label={t("alerts.statNext")} value={next ? countdown(nextTime(next)) : "—"} sub={next?.message} />
-      <Stat label={t("alerts.statToday")} value={String(list.filter((a) => nextTime(a).slice(0, 10) === today).length)} />
-      <Stat label={t("alerts.statWeek")} value={String(list.filter((a) => nextTime(a).slice(0, 10) <= weekEnd).length)} />
-      <Stat label={t("alerts.statRepeat")} value={String(list.filter((a) => a.recurrence).length)} />
-    </div>
   );
 }
 
@@ -285,22 +236,35 @@ function Timeline({ list, onEdit }: { list: Alert[]; onEdit: (a: Alert) => void 
 
 function Recent({ list }: { list: Alert[] }) {
   const { t, intl } = useI18n();
+  const [open, setOpen] = useStoredFlag(RECENT_OPEN);
   if (!list.length) return null;
   const fmt = new Intl.DateTimeFormat(intl, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="px-1 text-[13px] font-medium text-muted">{t("alerts.recent")}</h2>
-      <ul className="flex flex-col rounded-2xl border border-line bg-white px-2 py-1.5">
-        {list.map((a) => (
-          <li key={a.id} className="flex items-center gap-3 px-2 py-1.5 text-[13px]">
-            <span className="grid size-5 shrink-0 place-items-center rounded-full bg-soft text-faint">
-              <Check className="size-3" />
-            </span>
-            <span className="min-w-0 flex-1 truncate text-muted">{a.message}</span>
-            <span className="shrink-0 text-xs text-faint tabular-nums">{fmt.format(new Date(a.updated_at))}</span>
-          </li>
-        ))}
-      </ul>
+    <section className="flex flex-col gap-2.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="vity-alerts-recent"
+        data-alerts-recent
+        onClick={() => setOpen(!open)}
+        className="flex w-fit items-center gap-1.5 px-1 text-[13px] font-medium text-muted hover:text-ink"
+      >
+        <ChevronRight aria-hidden className={`size-3.5 transition-transform ${open ? "rotate-90" : ""}`} />
+        {t("alerts.recent")}
+      </button>
+      {open && (
+        <ul id="vity-alerts-recent" className="flex flex-col rounded-2xl border border-line bg-white px-2 py-1.5">
+          {list.map((a) => (
+            <li key={a.id} className="flex items-center gap-3 px-2 py-1.5 text-[13px]">
+              <span className="grid size-5 shrink-0 place-items-center rounded-full bg-soft text-faint">
+                <Check className="size-3" />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-muted">{a.message}</span>
+              <span className="shrink-0 text-xs text-faint tabular-nums">{fmt.format(new Date(a.updated_at))}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -310,8 +274,12 @@ export function AlertsView() {
   const { t } = useI18n();
   const bump = useBump();
   useMinuteTick();
-  const { data: list } = useData(api.list, []);
-  const { data: recent } = useData(api.recent, []);
+  // A page of the timeline at a time; one more than shown tells if there are more.
+  const [limit, setLimit] = useState(PAGE);
+  const { data: page } = useData(() => api.list(limit + 1), [limit]);
+  const list = page?.slice(0, limit);
+  const more = (page?.length ?? 0) > limit;
+  const { data: recent } = useData(() => api.recent(5), []);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
 
   const test = async () => {
@@ -335,8 +303,6 @@ export function AlertsView() {
         </Button>
       </div>
 
-      <Stats list={list ?? []} />
-
       <Composer draft={draft} setDraft={setDraft} />
 
       <section className="flex flex-col gap-3">
@@ -356,6 +322,16 @@ export function AlertsView() {
               setDraft({ id: a.id, message: a.message, day: a.fire_at.slice(0, 10), time: a.fire_at.slice(11, 16), repeat: a.recurrence })
             }
           />
+        )}
+        {more && (
+          <button
+            type="button"
+            data-alerts-more
+            onClick={() => setLimit((n) => n + PAGE)}
+            className="mx-auto rounded-lg px-3 py-1.5 text-[13px] text-muted hover:bg-soft hover:text-ink"
+          >
+            {t("alerts.more")}
+          </button>
         )}
       </section>
 

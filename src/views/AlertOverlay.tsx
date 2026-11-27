@@ -107,8 +107,7 @@ export function AlertOverlay() {
             </h1>
           </div>
 
-          <div className="flex flex-col items-center gap-5">
-            <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3">
               <button
                 type="button"
                 autoFocus={primary.current}
@@ -129,16 +128,6 @@ export function AlertOverlay() {
               >
                 {t("alert.later", { n: LATER_MINUTES })}
               </button>
-            </div>
-            <button
-              type="button"
-              data-alert-done
-              disabled={busy}
-              onClick={done}
-              className="text-[13px] text-faint underline-offset-4 transition-colors hover:text-muted hover:underline"
-            >
-              {t("alert.alreadyDone")}
-            </button>
           </div>
 
           {items.length > 1 && (
@@ -155,10 +144,15 @@ export function AlertOverlay() {
         </div>
       )}
       {current && (
-        <p className="absolute bottom-8 left-0 flex w-full items-center justify-center gap-1.5 text-xs text-faint">
-          <kbd>{t("key.enter")}</kbd>
-          {t("alert.hint")}
-        </p>
+        <button
+          type="button"
+          data-alert-done
+          disabled={busy}
+          onClick={done}
+          className="absolute bottom-8 left-1/2 -translate-x-1/2 rounded-md px-2 py-1 text-[13px] text-faint underline-offset-4 transition-colors hover:text-muted hover:underline"
+        >
+          {t("alert.alreadyDone")}
+        </button>
       )}
     </div>
   );

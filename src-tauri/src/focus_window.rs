@@ -1,13 +1,17 @@
 //! The thin always-on-top "in progress" bars, like a phone's live activity. They
 //! appear at the place chosen in settings (top center by default), stacked away from
 //! the screen edge when there are several, and can be dragged anywhere on screen.
+//! At rest a bar is only its timer; hovering widens it to the full bar.
 
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::focus::FocusItem;
 
 pub const PREFIX: &str = "focus-";
-const WIDTH: f64 = 340.0;
+/// The full bar, shown while hovered.
+const WIDTH: f64 = 360.0;
+/// At rest: just the timer.
+const COMPACT: f64 = 92.0;
 const HEIGHT: f64 = 40.0;
 const MARGIN: f64 = 6.0;
 
@@ -21,7 +25,7 @@ fn place(app: &AppHandle, w: &WebviewWindow, position: &str, slot: usize) {
     let Ok(Some(m)) = app.primary_monitor() else { return };
     let scale = m.scale_factor();
     let area = m.work_area();
-    let (w_px, h_px, gap) = ((WIDTH * scale) as i32, (HEIGHT * scale) as i32, (MARGIN * scale) as i32);
+    let (w_px, h_px, gap) = ((COMPACT * scale) as i32, (HEIGHT * scale) as i32, (MARGIN * scale) as i32);
     let (ax, ay) = (area.position.x, area.position.y);
     let (aw, ah) = (area.size.width as i32, area.size.height as i32);
     let x = match position {
@@ -34,8 +38,35 @@ fn place(app: &AppHandle, w: &WebviewWindow, position: &str, slot: usize) {
     } else {
         ay + gap + h_px * slot as i32
     };
-    let _ = w.set_size(LogicalSize::new(WIDTH, HEIGHT));
+    let _ = w.set_size(LogicalSize::new(COMPACT, HEIGHT));
     let _ = w.set_position(PhysicalPosition::new(x, y));
+}
+
+/// Widens a bar to the full bar (`open`) or back to its timer. It grows from the
+/// side of the screen it is on, so it stays in place under the pointer: returns
+/// that side, "left", "center" or "right", for the page to grow the same way.
+pub fn expand(app: &AppHandle, alert_id: i64, open: bool) -> String {
+    let side = String::from("center");
+    let Some(w) = app.get_webview_window(&label(alert_id)) else { return side };
+    let (Ok(pos), Ok(size)) = (w.outer_position(), w.outer_size()) else { return side };
+    let Some(m) = w.current_monitor().ok().flatten() else { return side };
+    let area = m.work_area();
+    let (ax, aw) = (area.position.x, area.size.width as i32);
+    let old = size.width as i32;
+    let new = ((if open { WIDTH } else { COMPACT }) * m.scale_factor()) as i32;
+    let mid = pos.x + old / 2 - ax;
+    let (side, x) = if mid < aw / 3 {
+        ("left", pos.x)
+    } else if mid > aw * 2 / 3 {
+        ("right", pos.x + old - new)
+    } else {
+        ("center", pos.x + (old - new) / 2)
+    };
+    if new != old {
+        let _ = w.set_size(LogicalSize::new(if open { WIDTH } else { COMPACT }, HEIGHT));
+        let _ = w.set_position(PhysicalPosition::new(x, pos.y));
+    }
+    side.into()
 }
 
 /// Opens the window for an item, or shows it again if it is already open.

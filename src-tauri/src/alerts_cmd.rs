@@ -144,6 +144,12 @@ pub fn focus_position_set(app: AppHandle, db: State<Db>, position: String) -> Re
     Ok(saved)
 }
 
+/// Hovered, a bar widens from its timer to the full bar; it shrinks back after.
+#[tauri::command]
+pub fn focus_expand(app: AppHandle, alert_id: i64, open: bool) -> String {
+    focus_window::expand(&app, alert_id, open)
+}
+
 /// Called by a bar after it was dragged: keeps it out of the taskbar.
 #[tauri::command]
 pub fn focus_fit(app: AppHandle, alert_id: i64) {

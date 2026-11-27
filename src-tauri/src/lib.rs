@@ -197,6 +197,7 @@ pub fn run() {
             alerts_cmd::focus_position_get,
             alerts_cmd::focus_position_set,
             alerts_cmd::focus_fit,
+            alerts_cmd::focus_expand,
             notes_cmd::spaces_list,
             notes_cmd::space_create,
             notes_cmd::space_rename,

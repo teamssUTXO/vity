@@ -136,6 +136,10 @@ test("an alert opens full screen, waits 5 minutes, comes back and is started", a
   // Today shows it in large too.
   await app.locator("[data-nav=today]").click();
   await expect(app.locator("[data-now]", { hasText: "e2e call Sam" })).toBeVisible();
+  // At rest the bar is only its timer; hovered, it widens and shows its check.
+  await expect(note.locator("[data-focus]")).not.toHaveAttribute("data-open");
+  await note.locator("[data-focus]").hover();
+  await expect(note.locator("[data-focus]")).toHaveAttribute("data-open", "true");
   // Done from the bar ends it everywhere.
   await note.locator("[data-focus-done]").click();
   await expect(app.locator("[data-now]", { hasText: "e2e call Sam" })).toHaveCount(0);
@@ -158,6 +162,35 @@ test("the alerts timeline loads a page at a time", async ({ app }) => {
   const more = app.locator("[data-alerts-more]");
   while (await more.isVisible()) await more.click();
   await expect(rows).toHaveCount(21);
+});
+
+test("an alert being edited is left as it was by clicking elsewhere", async ({ app }) => {
+  const alert = await invoke<{ id: number }>(app, "alert_create", {
+    input: { message: "e2e edit me", fire_at: `${day(2)}T10:00`, recurrence: null, page_id: null },
+  });
+  await app.locator("[data-nav=alerts]").click();
+  const row = app.locator(`[data-alert-row="${alert.id}"] button[aria-pressed]`);
+  const message = app.locator("[data-alert-message]");
+  const time = app.locator("[data-alert-time]");
+  await row.click();
+  await expect(message).toHaveValue("e2e edit me");
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+  // The time is typed the way people write it; the list of quarter hours opens with it.
+  await time.fill("9h30");
+  await expect(app.locator("[role=listbox] [data-slot='09:30']")).toHaveAttribute("aria-selected", "true");
+  // A click elsewhere drops the changes.
+  await app.locator("main h1").click();
+  await expect(message).toHaveValue("");
+  await expect(app.locator("[data-alert-form]")).toHaveAttribute("data-alert-form", "new");
+  const fireAt = async () => (await invoke<{ id: number; fire_at: string }[]>(app, "alerts_list")).find((a) => a.id === alert.id)?.fire_at;
+  expect(await fireAt()).toBe(`${day(2)}T10:00`);
+  // Picked from the list and saved, it moves.
+  await row.click();
+  await time.click();
+  await app.locator("[role=listbox] [data-slot='10:45']").click();
+  await expect(time).toHaveValue("10:45");
+  await message.press("Enter");
+  await expect.poll(fireAt).toBe(`${day(2)}T10:45`);
 });
 
 test("drag a note from a list onto a space in the sidebar", async ({ app }) => {

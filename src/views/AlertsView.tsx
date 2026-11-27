@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import type { ReactNode } from "react";
 import { Bell, Check, CheckCheck, ChevronRight, Clock, FileText, Pencil, Play, Repeat, Square, Trash2 } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
+import { TimePicker } from "../components/TimePicker";
 import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
@@ -52,6 +53,29 @@ function Composer({ draft, setDraft }: { draft: Draft; setDraft: React.Dispatch<
   const { t } = useI18n();
   const bump = useBump();
   const [error, setError] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  const editing = draft.id !== null;
+
+  // Editing an alert: a click anywhere else, or Escape, leaves it as it was.
+  useEffect(() => {
+    if (!editing) return;
+    const cancel = () => {
+      setDraft(emptyDraft());
+      setError("");
+    };
+    const onDown = (e: MouseEvent) => {
+      if (!form.current?.contains(e.target as Node)) cancel();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") cancel();
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [editing, setDraft]);
 
   const save = async () => {
     const input = { message: draft.message, fire_at: `${draft.day}T${draft.time}`, recurrence: draft.repeat, page_id: null };
@@ -70,7 +94,11 @@ function Composer({ draft, setDraft }: { draft: Draft; setDraft: React.Dispatch<
 
   return (
     <form
-      className="rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] focus-within:border-line-strong"
+      ref={form}
+      data-alert-form={editing ? "edit" : "new"}
+      className={`rounded-2xl border bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] focus-within:border-line-strong ${
+        editing ? "border-line-strong" : "border-line"
+      }`}
       onSubmit={(e) => {
         e.preventDefault();
         void save();
@@ -91,14 +119,12 @@ function Composer({ draft, setDraft }: { draft: Draft; setDraft: React.Dispatch<
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">
         <DatePicker value={draft.day} clearable={false} label={t("alerts.day")} onChange={(day) => day && setDraft({ ...draft, day })} />
-        <input
-          type="time"
+        <TimePicker
           value={draft.time}
           data-alert-time
           required
           aria-label={t("alerts.time")}
-          onChange={(e) => setDraft({ ...draft, time: e.target.value })}
-          className="h-8 rounded-lg border border-line bg-white px-2 text-[13px] tabular-nums outline-none focus:border-line-strong"
+          onChange={(time) => setDraft((d) => ({ ...d, time }))}
         />
         <div role="radiogroup" aria-label={t("alerts.repeat")} className="flex gap-0.5 rounded-lg bg-soft p-0.5">
           {(["none", ...RECURRENCES] as const).map((r) => {
@@ -135,7 +161,7 @@ function Composer({ draft, setDraft }: { draft: Draft; setDraft: React.Dispatch<
   );
 }
 
-function TimelineRow({ alert, next, onEdit }: { alert: Alert; next: boolean; onEdit: () => void }) {
+function TimelineRow({ alert, next, editing, onEdit }: { alert: Alert; next: boolean; editing: boolean; onEdit: () => void }) {
   const { t } = useI18n();
   const bump = useBump();
   const { go } = useRoute();
@@ -155,7 +181,10 @@ function TimelineRow({ alert, next, onEdit }: { alert: Alert; next: boolean; onE
       <button
         type="button"
         onClick={onEdit}
-        className="mb-1 flex min-w-0 flex-1 items-start gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-soft"
+        aria-pressed={editing}
+        className={`mb-1 flex min-w-0 flex-1 items-start gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-soft ${
+          editing ? "bg-soft" : ""
+        }`}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex min-w-0 items-center gap-2">
@@ -209,7 +238,7 @@ function TimelineRow({ alert, next, onEdit }: { alert: Alert; next: boolean; onE
   );
 }
 
-function Timeline({ list, onEdit }: { list: Alert[]; onEdit: (a: Alert) => void }) {
+function Timeline({ list, editing, onEdit }: { list: Alert[]; editing: number | null; onEdit: (a: Alert) => void }) {
   const dayLabel = useDayLabel();
   const groups = new Map<string, Alert[]>();
   for (const a of list) {
@@ -226,7 +255,7 @@ function Timeline({ list, onEdit }: { list: Alert[]; onEdit: (a: Alert) => void 
           </h3>
           <ul className="flex flex-col">
             {items.map((a) => (
-              <TimelineRow key={a.id} alert={a} next={a.id === list[0].id} onEdit={() => onEdit(a)} />
+              <TimelineRow key={a.id} alert={a} next={a.id === list[0].id} editing={a.id === editing} onEdit={() => onEdit(a)} />
             ))}
           </ul>
         </section>
@@ -250,7 +279,7 @@ function Recent({ list }: { list: AlertLogEntry[] }) {
   if (!list.length) return null;
   const fmt = new Intl.DateTimeFormat(intl, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
-    <section className="flex flex-col gap-3 border-t border-line pt-8">
+    <section className="flex flex-col gap-3">
       <button
         type="button"
         aria-expanded={open}
@@ -332,6 +361,7 @@ export function AlertsView() {
         ) : (
           <Timeline
             list={list ?? []}
+            editing={draft.id}
             onEdit={(a) =>
               setDraft({ id: a.id, message: a.message, day: a.fire_at.slice(0, 10), time: a.fire_at.slice(11, 16), repeat: a.recurrence })
             }

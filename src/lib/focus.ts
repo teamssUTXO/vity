@@ -28,6 +28,8 @@ export const focus = {
   setPosition: (position: FocusPosition) => call<FocusPosition>("focus_position_set", { position }),
   /** After a drag: moves the bar back inside the screen, off the taskbar. */
   fit: (alertId: number) => call<void>("focus_fit", { alertId }),
+  /** Widens the bar's window to the full bar, or back to its timer; says which way it grows. */
+  expand: (alertId: number, open: boolean) => call<"left" | "center" | "right">("focus_expand", { alertId, open }),
 };
 
 /** Time since a local `YYYY-MM-DDTHH:MM:SS`, like a call timer: "4:07", "1:02:30". */

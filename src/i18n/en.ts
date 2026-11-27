@@ -240,7 +240,6 @@ export const en = {
   "alert.start": "Start",
   "alert.later": "In {n} minutes",
   "alert.alreadyDone": "Already done",
-  "alert.hint": "starts it",
   "settings.sectionAlerts": "Alerts",
   "settings.startPopup": "Show the in-progress bar",
   "settings.startPopupHint": "When you start an alert, a thin bar at the top of the screen shows what you are doing and for how long. Its check marks it done.",

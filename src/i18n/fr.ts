@@ -227,7 +227,6 @@ export const fr: Messages = {
   "alert.start": "Commencer",
   "alert.later": "Dans {n} minutes",
   "alert.alreadyDone": "C'est déjà fait",
-  "alert.hint": "pour commencer",
   "settings.sectionAlerts": "Alertes",
   "settings.startPopup": "Afficher le bandeau « en cours »",
   "settings.startPopupHint": "Quand tu commences une alerte, une fine barre en haut de l'écran montre ce que tu fais et depuis combien de temps. Sa croix la ferme.",

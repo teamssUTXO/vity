@@ -334,6 +334,8 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
         return focusPosition;
       case "focus_fit":
         return null;
+      case "focus_expand":
+        return "center";
       case "start_popup_get":
         return startPopup;
       case "start_popup_set":

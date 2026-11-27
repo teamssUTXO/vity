@@ -64,6 +64,10 @@ let focusRows: MockFocus[] = [
   { alert_id: 1, message: "Write the podcast intro", page_id: null, page_title: null, started_at: localNow(754) },
 ];
 let focusPosition = "top-center";
+type MockLog = { id: number; alert_id: number | null; message: string; action: string; at: string };
+const alertLog: MockLog[] = [];
+const logAnswer = (x: { id: number; message: string }, action: string) =>
+  alertLog.push({ id: alertLog.length + 1, alert_id: x.id, message: x.message, action, at: localNow() });
 /** Two alerts later today, so Today and the Alerts page have something to show. */
 const laterToday = (hours: number) => {
   const d = new Date(Date.now() + hours * 3600_000);
@@ -288,19 +292,23 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
         const x = alertRows.find((r) => r.id === id)!;
         x.state = "done";
         x.updated_at = now();
+        logAnswer(x, a.answer === "start" ? "started" : "done");
         if (a.answer === "start") {
           focusRows = focusRows.filter((f) => f.alert_id !== x.id);
           focusRows.push({ alert_id: x.id, message: x.message, page_id: x.page_id, page_title: x.page_title, started_at: localNow() });
         }
         return x;
       }
-      case "alert_snooze":
-        alertRows.find((r) => r.id === id)!.state = "done";
-        return null;
+      case "alert_snooze": {
+        const x = alertRows.find((r) => r.id === id)!;
+        x.state = "done";
+        logAnswer(x, "snoozed");
+        return x;
+      }
       case "open_page":
         return null;
       case "alerts_recent":
-        return alertRows.filter((x) => x.state === "done").slice(-Number(a.limit ?? 5)).reverse();
+        return alertLog.slice(-Number(a.limit ?? 5)).reverse();
       case "focus_list":
         return focusRows;
       case "focus_get":
@@ -313,9 +321,12 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
             started_at: localNow(),
           }
         );
-      case "focus_close":
+      case "focus_close": {
+        const started = [...alertLog].reverse().find((e) => e.alert_id === Number(a.alertId) && e.action === "started");
+        if (started) Object.assign(started, { action: a.done ? "finished" : "stopped", at: localNow() });
         focusRows = focusRows.filter((f) => f.alert_id !== Number(a.alertId));
         return null;
+      }
       case "focus_position_get":
         return focusPosition;
       case "focus_position_set":

@@ -32,11 +32,14 @@ export async function cleanup(page: Page) {
   for (const f of started.filter((x) => x.message.startsWith("e2e"))) {
     await invoke(page, "focus_close", { alertId: f.alert_id, done: false });
   }
-  const alerts = [
-    ...(await invoke<{ id: number; message: string }[]>(page, "alerts_list")),
-    ...(await invoke<{ id: number; message: string }[]>(page, "alerts_recent", { limit: 50 })),
-  ];
-  for (const a of alerts.filter((x) => x.message.startsWith("e2e"))) await invoke(page, "alert_delete", { id: a.id });
+  const upcoming = await invoke<{ id: number; message: string }[]>(page, "alerts_list");
+  const answered = await invoke<{ alert_id: number | null; message: string }[]>(page, "alerts_recent", { limit: 50 });
+  const ids = new Set([
+    ...upcoming.filter((a) => a.message.startsWith("e2e")).map((a) => a.id),
+    ...answered.filter((a) => a.message.startsWith("e2e") && a.alert_id !== null).map((a) => a.alert_id!),
+  ]);
+  // Deleting an alert also deletes its answers.
+  for (const id of ids) await invoke(page, "alert_delete", { id });
 }
 
 /** The full-screen alert windows (one per screen), which load the app with "#alert". */

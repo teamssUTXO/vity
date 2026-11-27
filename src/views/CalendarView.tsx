@@ -340,11 +340,14 @@ export function CalendarView() {
 
         </div>
 
-        <section className="flex min-w-[220px] flex-1 flex-col gap-2">
-          <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
-            {selectedLabel}
-          </h2>
-          <DayList date={selected} pages={dayPages ?? []} draggable />
+        {/* The day's notes keep to the right edge, under the view switcher. */}
+        <section className="flex min-w-[220px] flex-1 justify-end">
+          <div className="flex w-full max-w-[520px] flex-col gap-2" data-cal-day>
+            <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
+              {selectedLabel}
+            </h2>
+            <DayList date={selected} pages={dayPages ?? []} draggable />
+          </div>
         </section>
       </div>
       <p className="text-xs text-faint">{t("calendar.zoomHint")}</p>

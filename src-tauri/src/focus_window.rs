@@ -85,9 +85,21 @@ pub fn fit(app: &AppHandle, alert_id: i64) {
     let max_y = ay + area.size.height as i32 - size.height as i32;
     let x = pos.x.clamp(ax, max_x.max(ax));
     let y = pos.y.clamp(ay, max_y.max(ay));
-    if (x, y) != (pos.x, pos.y) {
-        let _ = w.set_position(PhysicalPosition::new(x, y));
+    if (x, y) == (pos.x, pos.y) {
+        return;
     }
+    // Glide there (ease-out, about 200 ms) rather than jump. Not on the main thread:
+    // the sleeps would freeze the app.
+    std::thread::spawn(move || {
+        const STEPS: i32 = 14;
+        for i in 1..=STEPS {
+            let t = f64::from(i) / f64::from(STEPS);
+            let k = 1.0 - (1.0 - t).powi(3);
+            let step = |from: i32, to: i32| from + (f64::from(to - from) * k).round() as i32;
+            let _ = w.set_position(PhysicalPosition::new(step(pos.x, x), step(pos.y, y)));
+            std::thread::sleep(std::time::Duration::from_millis(14));
+        }
+    });
 }
 
 pub fn close(app: &AppHandle, alert_id: i64) {

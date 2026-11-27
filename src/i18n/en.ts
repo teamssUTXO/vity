@@ -271,6 +271,11 @@ export const en = {
   "today.alerts": "Today's alerts",
   "today.noAlerts": "No more alerts today.",
   "alerts.more": "Show more",
+  "alerts.actionFinished": "Done",
+  "alerts.actionDone": "Already done",
+  "alerts.actionStarted": "In progress",
+  "alerts.actionStopped": "Stopped",
+  "alerts.actionSnoozed": "Put off",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -25,22 +25,22 @@ const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 function Stamp() {
   const { t } = useI18n();
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
       {/* The ink spreading out where the stamp lands. */}
       <motion.span
-        className="absolute size-40 rounded-full bg-ok/15"
+        className="absolute size-56 rounded-full bg-ok/15"
         initial={{ scale: 0.3, opacity: 0 }}
         animate={{ scale: [0.3, 1.5], opacity: [0, 0.9, 0] }}
         transition={{ duration: 0.7, delay: 0.14, ease: "easeOut" }}
       />
       <motion.span
         data-stamp
-        className="vity-stamp relative flex items-center gap-2 rounded-xl border-[3px] border-ok px-4 py-1.5 font-head text-[22px] font-bold tracking-[0.08em] text-ok uppercase"
+        className="vity-stamp relative flex items-center gap-3 rounded-2xl border-4 border-ok px-6 py-2.5 font-head text-[34px] leading-none font-bold tracking-[0.08em] text-ok uppercase"
         initial={{ scale: 2.6, opacity: 0, rotate: -26 }}
         animate={{ scale: 1, opacity: 1, rotate: -9 }}
         transition={{ type: "spring", stiffness: 560, damping: 22, mass: 0.9 }}
       >
-        <Check className="size-6" strokeWidth={3} />
+        <Check className="size-8" strokeWidth={3.2} />
         {t("card.stamp")}
       </motion.span>
     </div>
@@ -93,7 +93,7 @@ function Slide({
   });
   // A head shake, "no": stopping is allowed, but it's not the goal.
   const refuse = once(async () => {
-    await animate(scope.current, { x: [0, -18, 15, -11, 7, -3, 0] }, { duration: 0.5, ease: "easeInOut" });
+    await animate(scope.current, { x: [0, -18, 15, -11, 7, -3, 0] }, { duration: 0.8, ease: "easeInOut" });
   });
   const go = once(async () => {});
 

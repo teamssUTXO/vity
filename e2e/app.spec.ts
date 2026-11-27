@@ -139,6 +139,9 @@ test("an alert opens full screen, waits 5 minutes, comes back and is started", a
   // Done from the bar ends it everywhere.
   await note.locator("[data-focus-done]").click();
   await expect(app.locator("[data-now]", { hasText: "e2e call Sam" })).toHaveCount(0);
+  // "Lately" tells how it was answered: put off once, then started and finished.
+  const log = await invoke<{ alert_id: number; action: string }[]>(app, "alerts_recent", { limit: 50 });
+  expect(log.filter((e) => e.alert_id === alert.id).map((e) => e.action)).toEqual(["finished", "snoozed"]);
 });
 
 test("the alerts timeline loads a page at a time", async ({ app }) => {

@@ -21,6 +21,17 @@ export type Alert = {
   updated_at: string;
 };
 
+/** One answer to an alert, for "Lately". */
+export type AlertAction = "started" | "done" | "snoozed" | "stopped" | "finished";
+export type AlertLogEntry = {
+  id: number;
+  alert_id: number | null;
+  message: string;
+  action: AlertAction;
+  /** Local time, `YYYY-MM-DDTHH:MM:SS`. */
+  at: string;
+};
+
 export type AlertInput = {
   message: string;
   fire_at: string;
@@ -36,7 +47,7 @@ export const alerts = {
   list: (limit?: number, offset = 0) => call<Alert[]>("alerts_list", { limit, offset }),
   fired: () => call<Alert[]>("alerts_fired"),
   /** Answered lately, most recent first. */
-  recent: (limit = 5) => call<Alert[]>("alerts_recent", { limit }),
+  recent: (limit = 5) => call<AlertLogEntry[]>("alerts_recent", { limit }),
   create: (input: AlertInput) => call<Alert>("alert_create", { input }),
   update: (id: number, input: AlertInput) => call<Alert>("alert_update", { id, input }),
   remove: (id: number) => call<void>("alert_delete", { id }),

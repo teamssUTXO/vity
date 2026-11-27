@@ -103,7 +103,7 @@ function Preview() {
 export function HomeCover({ onHide }: { onHide: () => void }) {
   const { t, rich } = useI18n();
   return (
-    <section className="vity-rise relative isolate -mx-10 -mt-10 flex items-center justify-between gap-8 px-10 pt-14 pb-6">
+    <section className="vity-rise relative isolate -mx-10 flex items-center justify-between gap-8 px-10 pt-8 pb-6 first:-mt-10 first:pt-14">
       {/* Background effect: a dotted field that fades into the page, no box around it. */}
       <div aria-hidden className="vity-hero-bg" />
       <IconButton

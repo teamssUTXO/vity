@@ -159,12 +159,50 @@ pub fn list_upcoming(conn: &Connection, limit: i64, offset: i64) -> Result<Vec<A
     list(conn, "a.state IN ('pending', 'fired')", limit, offset)
 }
 
-/// Alerts answered lately, most recent first.
-pub fn list_recent(conn: &Connection, limit: i64) -> Result<Vec<Alert>> {
+/// One answer to an alert: "started" (until it is "stopped" or "finished"),
+/// "done" (already done), or "snoozed" (put off).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LogEntry {
+    pub id: i64,
+    pub alert_id: Option<i64>,
+    pub message: String,
+    pub action: String,
+    /// Local time, `YYYY-MM-DDTHH:MM:SS`.
+    pub at: String,
+}
+
+fn log(conn: &Connection, alert: &Alert, action: &str, now: &str) -> Result<()> {
+    conn.execute(
+        "INSERT INTO alert_log (alert_id, message, action, at) VALUES (?1, ?2, ?3, ?4)",
+        params![alert.id, alert.message, action, now],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+
+/// What was started from an alert ended: its "started" line becomes "finished"
+/// (marked done) or "stopped".
+pub fn log_end(conn: &Connection, alert_id: i64, finished: bool, now: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE alert_log SET action = ?1, at = ?2 WHERE id =
+            (SELECT id FROM alert_log WHERE alert_id = ?3 AND action = 'started' ORDER BY id DESC LIMIT 1)",
+        params![if finished { "finished" } else { "stopped" }, now, alert_id],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+
+/// Answers lately, most recent first.
+pub fn list_recent(conn: &Connection, limit: i64) -> Result<Vec<LogEntry>> {
     let mut stmt = conn
-        .prepare(&format!("SELECT {COLS} {FROM} WHERE a.state = 'done' ORDER BY a.updated_at DESC, a.id DESC LIMIT ?1"))
+        .prepare("SELECT id, alert_id, message, action, at FROM alert_log ORDER BY at DESC, id DESC LIMIT ?1")
         .map_err(err)?;
-    stmt.query_map(params![limit], from_row).map_err(err)?.collect::<rusqlite::Result<_>>().map_err(err)
+    stmt.query_map(params![limit], |r| {
+        Ok(LogEntry { id: r.get(0)?, alert_id: r.get(1)?, message: r.get(2)?, action: r.get(3)?, at: r.get(4)? })
+    })
+    .map_err(err)?
+    .collect::<rusqlite::Result<_>>()
+    .map_err(err)
 }
 
 /// Alerts on screen right now.
@@ -239,6 +277,7 @@ pub enum Answer {
 /// note, if any, to the matching status. Returns the alert and the note's id.
 pub fn answer(conn: &Connection, id: i64, answer: Answer, now: &str) -> Result<(Alert, Option<i64>)> {
     let alert = dismiss(conn, id, now)?;
+    log(conn, &alert, if answer == Answer::Start { "started" } else { "done" }, now)?;
     let page = alert.page_id.filter(|_| alert.page_title.is_some());
     if let Some(pid) = page {
         let status = match answer {
@@ -268,7 +307,9 @@ pub fn snooze(conn: &Connection, id: i64, minutes: i64, now: &str) -> Result<Ale
     if n == 0 {
         return Err(format!("Alert {id} not found"));
     }
-    get(conn, id)
+    let alert = get(conn, id)?;
+    log(conn, &alert, "snoozed", now)?;
+    Ok(alert)
 }
 
 #[cfg(test)]
@@ -310,7 +351,32 @@ mod tests {
         let a = dismiss(&c, a.id, "2026-11-27T15:00:10").unwrap();
         assert_eq!(a.state, "done");
         assert!(list_upcoming(&c, -1, 0).unwrap().is_empty());
-        assert_eq!(list_recent(&c, 5).unwrap()[0].id, a.id);
+        assert!(list_recent(&c, 5).unwrap().is_empty(), "dismissed by the clock, not answered");
+    }
+
+    #[test]
+    fn answers_are_logged() {
+        let c = db();
+        let a = create(&c, &input("Call", "2026-11-27T15:00", None), "user").unwrap();
+        fire_due(&c, "2026-11-27T15:00:00").unwrap();
+        snooze(&c, a.id, 5, "2026-11-27T15:00:10").unwrap();
+        fire_due(&c, "2026-11-27T15:05:10").unwrap();
+        answer(&c, a.id, Answer::Start, "2026-11-27T15:05:20").unwrap();
+        let b = create(&c, &input("Water", "2026-11-27T16:00", Some("daily")), "user").unwrap();
+        answer(&c, b.id, Answer::Done, "2026-11-27T16:00:05").unwrap();
+        let actions = |c: &Connection| list_recent(c, 5).unwrap().into_iter().map(|e| (e.message, e.action)).collect::<Vec<_>>();
+        let pair = |m: &str, a: &str| (m.to_string(), a.to_string());
+        assert_eq!(actions(&c), [pair("Water", "done"), pair("Call", "started"), pair("Call", "snoozed")]);
+        // A repeating alert stays listed although it is pending again.
+        assert_eq!(get(&c, b.id).unwrap().state, "pending");
+
+        log_end(&c, a.id, true, "2026-11-27T16:30:00").unwrap();
+        assert_eq!(actions(&c)[0], pair("Call", "finished"));
+        log_end(&c, a.id, false, "2026-11-27T16:31:00").unwrap();
+        assert_eq!(actions(&c)[0], pair("Call", "finished"), "only a started line ends");
+        assert_eq!(list_recent(&c, 1).unwrap().len(), 1);
+        delete(&c, a.id).unwrap();
+        assert_eq!(actions(&c), [pair("Water", "done")]);
     }
 
     #[test]

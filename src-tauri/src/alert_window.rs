@@ -4,7 +4,6 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 use crate::Db;
@@ -18,12 +17,6 @@ pub const CHANGED: &str = "alerts-changed";
 
 /// Ids on screen at the last sync, to notice new ones.
 static SHOWN: Mutex<Vec<i64>> = Mutex::new(Vec::new());
-
-#[derive(Clone, Serialize)]
-struct Changed {
-    /// A new alert appeared: play the sound.
-    chime: bool,
-}
 
 /// Checks the clock every second. Alerts left on screen when vity closed come back.
 pub fn start(app: &AppHandle) {
@@ -61,20 +54,21 @@ pub fn sync(app: &AppHandle) {
         }
         if !shown.is_empty() {
             // The main window lists alerts too: tell it the last one was answered.
-            let _ = app.emit(CHANGED, Changed { chime: false });
+            let _ = app.emit(CHANGED, ());
         }
         shown.clear();
         return;
     }
-    let chime = fired.iter().any(|id| !shown.contains(id));
+    let new = fired.iter().any(|id| !shown.contains(id));
     // Closed by hand (Alt+F4): an alert you can't miss comes back until answered.
     if app.get_webview_window(PRIMARY).is_none() {
         open_all(app);
-    } else if chime {
+    } else if new {
         bring_to_front(app);
     }
     if fired != *shown {
-        let _ = app.emit(CHANGED, Changed { chime });
+        // The alert windows reload and chime for alerts they had not shown yet.
+        let _ = app.emit(CHANGED, ());
         *shown = fired;
     }
 }

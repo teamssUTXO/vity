@@ -1,11 +1,12 @@
 import { useState } from "react";
 import type React from "react";
-import { Bell, Check, ChevronRight, Clock, FileText, Pencil, Repeat, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
+import { Bell, Check, CheckCheck, ChevronRight, Clock, FileText, Pencil, Play, Repeat, Square, Trash2 } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
 import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { alerts as api, nextTime, RECURRENCES, type Alert, type Recurrence } from "../lib/alerts";
+import { alerts as api, nextTime, RECURRENCES, type Alert, type AlertAction, type AlertLogEntry, type Recurrence } from "../lib/alerts";
 import { useCountdown, useMinuteTick } from "../lib/countdown";
 import { useBump, useData } from "../lib/data";
 import { fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
@@ -216,9 +217,9 @@ function Timeline({ list, onEdit }: { list: Alert[]; onEdit: (a: Alert) => void 
     groups.set(day, [...(groups.get(day) ?? []), a]);
   }
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col rounded-2xl border border-line bg-white px-3 py-4">
       {[...groups].map(([day, items]) => (
-        <section key={day} className="flex flex-col gap-1">
+        <section key={day} className="flex flex-col gap-1 border-t border-line pt-4 first:border-t-0 first:pt-0 [&:not(:last-child)]:pb-4">
           <h3 className="flex items-baseline gap-2 pb-1 pl-[88px] font-head text-[15px] font-semibold first-letter:uppercase">
             {dayLabel(day)}
             <span className="font-sans text-xs font-normal text-faint">{items.length}</span>
@@ -234,35 +235,48 @@ function Timeline({ list, onEdit }: { list: Alert[]; onEdit: (a: Alert) => void 
   );
 }
 
-function Recent({ list }: { list: Alert[] }) {
+/** How an answer looks in "Lately": its icon, colors and words. */
+const ACTION: Record<AlertAction, { icon: ReactNode; className: string; label: MessageKey }> = {
+  finished: { icon: <CheckCheck className="size-3" />, className: "bg-ok-bg text-ok", label: "alerts.actionFinished" },
+  done: { icon: <Check className="size-3" />, className: "bg-ok-bg text-ok", label: "alerts.actionDone" },
+  started: { icon: <Play className="size-2.5 fill-current" />, className: "bg-ok-bg text-ok", label: "alerts.actionStarted" },
+  stopped: { icon: <Square className="size-2.5" />, className: "bg-soft text-muted", label: "alerts.actionStopped" },
+  snoozed: { icon: <Clock className="size-3" />, className: "bg-warn-bg text-warn", label: "alerts.actionSnoozed" },
+};
+
+function Recent({ list }: { list: AlertLogEntry[] }) {
   const { t, intl } = useI18n();
   const [open, setOpen] = useStoredFlag(RECENT_OPEN);
   if (!list.length) return null;
   const fmt = new Intl.DateTimeFormat(intl, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
-    <section className="flex flex-col gap-2.5">
+    <section className="flex flex-col gap-3 border-t border-line pt-8">
       <button
         type="button"
         aria-expanded={open}
         aria-controls="vity-alerts-recent"
         data-alerts-recent
         onClick={() => setOpen(!open)}
-        className="flex w-fit items-center gap-1.5 px-1 text-[13px] font-medium text-muted hover:text-ink"
+        className="flex w-fit items-center gap-1.5 text-[13px] font-medium text-muted hover:text-ink"
       >
         <ChevronRight aria-hidden className={`size-3.5 transition-transform ${open ? "rotate-90" : ""}`} />
         {t("alerts.recent")}
       </button>
       {open && (
         <ul id="vity-alerts-recent" className="flex flex-col rounded-2xl border border-line bg-white px-2 py-1.5">
-          {list.map((a) => (
-            <li key={a.id} className="flex items-center gap-3 px-2 py-1.5 text-[13px]">
-              <span className="grid size-5 shrink-0 place-items-center rounded-full bg-soft text-faint">
-                <Check className="size-3" />
-              </span>
-              <span className="min-w-0 flex-1 truncate text-muted">{a.message}</span>
-              <span className="shrink-0 text-xs text-faint tabular-nums">{fmt.format(new Date(a.updated_at))}</span>
-            </li>
-          ))}
+          {list.map((e) => {
+            const look = ACTION[e.action];
+            return (
+              <li key={e.id} data-recent={e.action} className="flex items-center gap-3 px-2 py-1.5 text-[13px]">
+                <span title={t(look.label)} className={`grid size-5 shrink-0 place-items-center rounded-full ${look.className}`}>
+                  {look.icon}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{e.message}</span>
+                <span className="shrink-0 text-xs text-muted">{t(look.label)}</span>
+                <span className="w-32 shrink-0 text-right text-xs whitespace-nowrap text-faint tabular-nums">{fmt.format(new Date(e.at))}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
@@ -294,7 +308,7 @@ export function AlertsView() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[820px] flex-col gap-8 px-10 py-10">
+    <div className="mx-auto flex w-full max-w-[820px] flex-col gap-10 px-10 py-10">
       <div className="flex items-end justify-between gap-4">
         <PageHeader title={t("nav.alerts")}>{t("alerts.intro")}</PageHeader>
         <Button onClick={test} data-alert-test>
@@ -305,8 +319,8 @@ export function AlertsView() {
 
       <Composer draft={draft} setDraft={setDraft} />
 
-      <section className="flex flex-col gap-3">
-        <h2 className="px-1 text-[13px] font-medium text-muted">{t("alerts.upcoming")}</h2>
+      <section className="flex flex-col gap-3 border-t border-line pt-8">
+        <h2 className="text-[13px] font-medium text-muted">{t("alerts.upcoming")}</h2>
         {list && list.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line px-6 py-10 text-center">
             <span className="grid size-10 place-items-center rounded-full bg-soft text-muted">

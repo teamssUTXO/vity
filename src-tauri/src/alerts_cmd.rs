@@ -2,7 +2,7 @@
 
 use tauri::{AppHandle, Emitter, State};
 
-use crate::alerts::{self, Alert, AlertInput, Answer};
+use crate::alerts::{self, Alert, AlertInput, Answer, LogEntry};
 use crate::notes::Result;
 use crate::focus::{self, FocusItem};
 use crate::{Db, alert_window, db, focus_window, window};
@@ -19,7 +19,7 @@ pub fn alerts_list(db: State<Db>, limit: Option<i64>, offset: Option<i64>) -> Re
 }
 
 #[tauri::command]
-pub fn alerts_recent(db: State<Db>, limit: Option<i64>) -> Result<Vec<Alert>> {
+pub fn alerts_recent(db: State<Db>, limit: Option<i64>) -> Result<Vec<LogEntry>> {
     with(&db, |c| alerts::list_recent(c, limit.unwrap_or(5).clamp(1, 50)))
 }
 
@@ -97,6 +97,7 @@ pub fn focus_get(db: State<Db>, alert_id: i64) -> Result<Option<FocusItem>> {
 #[tauri::command]
 pub fn focus_close(app: AppHandle, db: State<Db>, alert_id: i64, done: bool) -> Result<()> {
     with(&db, |c| {
+        alerts::log_end(c, alert_id, done, &alerts::local_now())?;
         let item = focus::remove(c, alert_id)?;
         if let (true, Some(pid)) = (done, item.and_then(|i| i.page_id)) {
             let patch = crate::notes::PagePatch { status: Some("done".into()), ..Default::default() };

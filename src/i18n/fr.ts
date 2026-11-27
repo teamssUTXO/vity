@@ -258,4 +258,9 @@ export const fr: Messages = {
   "today.alerts": "Alertes du jour",
   "today.noAlerts": "Plus d'alerte aujourd'hui.",
   "alerts.more": "Voir plus",
+  "alerts.actionFinished": "Fait",
+  "alerts.actionDone": "Déjà fait",
+  "alerts.actionStarted": "En cours",
+  "alerts.actionStopped": "Arrêtée",
+  "alerts.actionSnoozed": "Repoussée",
 };

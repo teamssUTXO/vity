@@ -76,7 +76,9 @@ export function FocusWindow({ alertId }: { alertId: number }) {
           data-focus-text
           title={item.page_title ?? undefined}
           onClick={open}
-          className="min-w-0 flex-1 truncate text-center text-[12px] font-medium text-ink"
+          className={`min-w-0 flex-1 truncate text-center text-[12px] font-medium text-ink ${
+            item.page_id ? "cursor-pointer hover:underline" : ""
+          }`}
         >
           {item.message}
         </span>

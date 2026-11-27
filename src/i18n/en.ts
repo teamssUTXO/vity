@@ -242,13 +242,10 @@ export const en = {
   "alert.later": "In {n} minutes",
   "alert.alreadyDone": "Already done",
   "alert.hint": "starts it",
-  "focus.justStarted": "Just started",
-  "focus.since": "Started {n} min ago",
   "focus.close": "Close",
-  "focus.done": "Done",
   "settings.sectionAlerts": "Alerts",
-  "settings.startPopup": "Keep what I start on screen",
-  "settings.startPopupHint": "After “Start” on an alert, a small note stays on top of your windows until you close it or mark it done.",
+  "settings.startPopup": "Show the in-progress bar",
+  "settings.startPopupHint": "When you start an alert, a thin bar at the top of the screen shows what you are doing and for how long. Its cross closes it.",
 } as const;
 
 export type MessageKey = keyof typeof en;

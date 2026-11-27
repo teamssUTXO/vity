@@ -229,11 +229,8 @@ export const fr: Messages = {
   "alert.later": "Dans {n} minutes",
   "alert.alreadyDone": "C'est déjà fait",
   "alert.hint": "pour commencer",
-  "focus.justStarted": "Commencé à l'instant",
-  "focus.since": "Commencé il y a {n} min",
   "focus.close": "Fermer",
-  "focus.done": "C'est fait",
   "settings.sectionAlerts": "Alertes",
-  "settings.startPopup": "Garder à l'écran ce que je commence",
-  "settings.startPopupHint": "Après « Commencer » sur une alerte, une petite note reste au-dessus de tes fenêtres jusqu'à ce que tu la fermes ou la marques faite.",
+  "settings.startPopup": "Afficher le bandeau « en cours »",
+  "settings.startPopupHint": "Quand tu commences une alerte, une fine barre en haut de l'écran montre ce que tu fais et depuis combien de temps. Sa croix la ferme.",
 };

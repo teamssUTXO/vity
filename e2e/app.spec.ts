@@ -114,11 +114,11 @@ test("an alert opens full screen, waits 5 minutes, comes back and is started", a
   // The list in the main window follows without a reload.
   await expect(app.locator("li", { hasText: "e2e call Sam" })).toHaveCount(0);
 
-  // Started: a small note stays on screen with it, until marked done.
+  // Started: a thin bar stays on screen with it, until its cross closes it.
   await expect.poll(() => focusWindows(app).length, { timeout: 10_000 }).toBe(1);
   const note = focusWindows(app)[0];
   await expect(note.locator("[data-focus]")).toContainText("e2e call Sam");
-  await note.locator("[data-focus-done]").click();
+  await note.locator("[data-focus-close]").click();
   await expect.poll(() => focusWindows(app).length, { timeout: 10_000 }).toBe(0);
 });
 

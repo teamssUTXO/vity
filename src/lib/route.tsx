@@ -6,6 +6,7 @@ export type Route =
   | { view: "today" }
   | { view: "calendar" }
   | { view: "alerts" }
+  | { view: "review" }
   | { view: "mcp" }
   | { view: "settings" }
   | { view: "trash" }

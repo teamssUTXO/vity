@@ -18,6 +18,7 @@ import { Settings } from "./views/Settings";
 import { Today } from "./views/Today";
 import { TrashView } from "./views/TrashView";
 import { AlertsView } from "./views/AlertsView";
+import { ReviewView } from "./views/ReviewView";
 import { ALERTS_CHANGED } from "./lib/alerts";
 
 function useAppStatus() {
@@ -133,6 +134,7 @@ function Shell() {
           {route.view === "today" && <Today status={status} />}
           {route.view === "calendar" && <CalendarView />}
           {route.view === "alerts" && <AlertsView />}
+          {route.view === "review" && <ReviewView />}
           {route.view === "mcp" && <Mcp />}
           {route.view === "settings" && <Settings status={status} />}
           {route.view === "trash" && <TrashView />}

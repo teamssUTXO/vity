@@ -1,19 +1,23 @@
 import { call } from "./call";
 
-/** Colours a session or a space can take (see sessions.rs); none is grey. */
-export const COLORS = ["indigo", "sky", "teal", "green", "amber", "orange", "rose", "violet"] as const;
+/**
+ * Colours a session or a space can take (see sessions.rs); none is grey. In the
+ * order new spaces take them: neighbours stay apart, colour blindness included
+ * (checked with the dataviz palette validator).
+ */
+export const COLORS = ["indigo", "amber", "teal", "rose", "sky", "orange", "green", "violet"] as const;
 export type Color = (typeof COLORS)[number];
 
 /** Ink and tint of each colour, grey included: soft enough for a calm agenda. */
 export const TINT: Record<Color | "gray", { ink: string; bg: string }> = {
   indigo: { ink: "#4f46e5", bg: "#eef0ff" },
-  sky: { ink: "#0284c7", bg: "#e6f4fd" },
-  teal: { ink: "#0f8a7e", bg: "#e3f5f2" },
-  green: { ink: "#15803d", bg: "#e7f7ec" },
-  amber: { ink: "#b45309", bg: "#fdf3e1" },
-  orange: { ink: "#c2410c", bg: "#fdeee3" },
+  amber: { ink: "#ca8a04", bg: "#fdf6dc" },
+  teal: { ink: "#0d9488", bg: "#e2f5f2" },
   rose: { ink: "#e11d48", bg: "#fdebee" },
-  violet: { ink: "#7c3aed", bg: "#f2ecfe" },
+  sky: { ink: "#0284c7", bg: "#e6f4fd" },
+  orange: { ink: "#ea580c", bg: "#fdeee3" },
+  green: { ink: "#16a34a", bg: "#e7f7ec" },
+  violet: { ink: "#9333ea", bg: "#f4ebfe" },
   gray: { ink: "#737373", bg: "#f2f2f2" },
 };
 

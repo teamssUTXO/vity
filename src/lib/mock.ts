@@ -5,7 +5,7 @@ import { MARK_END, MARK_START } from "./notes";
 import type { Alert, AlertInput } from "./alerts";
 import { toIsoDay } from "./dates";
 import { seedSessions, sessionCall } from "./mock-sessions";
-import type { Color } from "./sessions";
+import { COLORS, type Color } from "./sessions";
 // Same welcome page the Rust side seeds on first launch.
 import welcome from "../../src-tauri/welcome/en.md?raw";
 
@@ -185,7 +185,7 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       case "spaces_list":
         return withCounts();
       case "space_create": {
-        const colors = ["indigo", "sky", "teal", "green", "amber", "orange", "rose", "violet"] as const;
+        const colors = COLORS;
         const s = { id: nextId++, name: String(a.name).trim(), color: colors[spaces.length % 8], position: spaces.length, page_count: 0 };
         if (!s.name) throw new Error("Space name is empty");
         spaces.push(s);

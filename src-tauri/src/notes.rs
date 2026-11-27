@@ -544,7 +544,7 @@ mod tests {
         let c = db();
         let a = create_space(&c, "a").unwrap();
         let b = create_space(&c, "b").unwrap();
-        assert_eq!((a.color.as_deref(), b.color.as_deref()), (Some("indigo"), Some("sky")));
+        assert_eq!((a.color.as_deref(), b.color.as_deref()), (Some("indigo"), Some("amber")));
         set_space_color(&c, a.id, "rose").unwrap();
         assert_eq!(list_spaces(&c).unwrap()[0].color.as_deref(), Some("rose"));
         assert!(set_space_color(&c, a.id, "pink").is_err());

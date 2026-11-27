@@ -23,8 +23,9 @@ use serde::{Deserialize, Serialize};
 use crate::db;
 use crate::notes::{NOW, Result};
 
-/// Colours a session or a space can take; none means grey.
-pub const COLORS: [&str; 8] = ["indigo", "sky", "teal", "green", "amber", "orange", "rose", "violet"];
+/// Colours a session or a space can take; none means grey. New spaces take them in
+/// this order, which keeps neighbours apart (see `COLORS` in sessions.ts).
+pub const COLORS: [&str; 8] = ["indigo", "amber", "teal", "rose", "sky", "orange", "green", "violet"];
 /// Setting: sessions for the day left undone move to the next day.
 pub const CARRY_OVER_KEY: &str = "carry_over";
 /// Setting: minutes on a break before "still on a break?" rings; 0 turns it off.

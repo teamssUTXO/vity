@@ -344,6 +344,21 @@ export const en = {
   "calendar.recap": "{count} sessions",
   "calendar.recapOne": "1 session",
   "calendar.recapWorked": "{count} sessions · {time} worked",
+  "nav.review": "Review",
+  "review.intro": "How the time you set aside was really spent: worked, planned, and on what.",
+  "review.period": "Period",
+  "review.worked": "Time worked",
+  "review.planned": "Time planned",
+  "review.ofPlanned": "{n} % of what was planned",
+  "review.done": "Sessions done",
+  "review.skipped": "Skipped or missed",
+  "review.byProject": "Time per project",
+  "review.byDay": "Time per day",
+  "review.history": "History",
+  "review.noProject": "No project",
+  "review.share": "{name} · {time} · {share} %",
+  "review.empty": "Nothing worked on yet over this period.",
+  "space.color": "Colour",
 } as const;
 
 export type MessageKey = keyof typeof en;

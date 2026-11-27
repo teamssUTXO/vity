@@ -3,9 +3,11 @@ import type { ReactNode } from "react";
 import {
   Bell,
   CalendarDays,
+  ChartNoAxesColumn,
   Ellipsis,
   Hash,
   Inbox,
+  Palette,
   Pencil,
   Plug,
   Plus,
@@ -17,6 +19,7 @@ import {
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, type Space } from "../lib/notes";
+import { COLORS, TINT } from "../lib/sessions";
 import { useRoute, type Route } from "../lib/route";
 import { ConfirmDialog, Menu } from "./ui";
 
@@ -107,7 +110,22 @@ function SpaceItem({ space }: { space: Space }) {
   const { route, go } = useRoute();
   const bump = useBump();
   const [renaming, setRenaming] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const tint = TINT[space.color ?? "gray"];
+  const swatches = useRef<HTMLDivElement>(null);
+  // Picking a colour ends with a pick, a click elsewhere or Escape.
+  useEffect(() => {
+    if (!picking) return;
+    const onDown = (e: MouseEvent) => !swatches.current?.contains(e.target as Node) && setPicking(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPicking(false);
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [picking]);
   const active =
     (route.view === "place" || route.view === "page") && route.place === space.id;
 
@@ -128,7 +146,7 @@ function SpaceItem({ space }: { space: Space }) {
   return (
     <div className="group/space relative">
       <NavButton
-        icon={<Hash />}
+        icon={<Hash style={{ color: tint.ink }} />}
         label={space.name}
         dropPlace={String(space.id)}
         active={active}
@@ -153,10 +171,38 @@ function SpaceItem({ space }: { space: Space }) {
           )}
           items={[
             { label: t("space.rename"), icon: <Pencil />, onSelect: () => setRenaming(true) },
+            { label: t("space.color"), icon: <Palette />, onSelect: () => setPicking(true) },
             { label: t("space.delete"), icon: <Trash2 />, danger: true, onSelect: () => setConfirm(true) },
           ]}
         />
       </div>
+      {picking && (
+        // Its colour: the one its sessions take, everywhere they show.
+        <div ref={swatches} role="radiogroup" aria-label={t("space.color")} className="animate-pop flex flex-wrap gap-1 px-2.5 pt-1 pb-2">
+          {COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={space.color === c}
+              aria-label={t(`color.${c}`)}
+              title={t(`color.${c}`)}
+              data-space-color={c}
+              onClick={async () => {
+                setPicking(false);
+                await notes.setSpaceColor(space.id, c);
+                bump();
+              }}
+              className={`grid size-5 place-items-center rounded-full transition-shadow ${
+                space.color === c ? "shadow-[0_0_0_2px_#fafafa,0_0_0_3.5px_currentColor]" : "hover:shadow-[0_0_0_2px_#fafafa,0_0_0_3.5px_var(--color-line-strong)]"
+              }`}
+              style={{ background: TINT[c].bg, color: TINT[c].ink }}
+            >
+              <span className="size-2 rounded-full" style={{ background: TINT[c].ink }} />
+            </button>
+          ))}
+        </div>
+      )}
       {confirm && (
         <ConfirmDialog
           title={t("space.deleteTitle", { name: space.name })}
@@ -214,6 +260,7 @@ export function Sidebar({
           onClick={() => go({ view: "calendar" })}
         />
         <NavButton nav="alerts" icon={<Bell />} label={t("nav.alerts")} active={is("alerts")} onClick={() => go({ view: "alerts" })} />
+        <NavButton nav="review" icon={<ChartNoAxesColumn />} label={t("nav.review")} active={is("review")} onClick={() => go({ view: "review" })} />
       </nav>
 
       <div className="mt-5 mb-1 flex items-center justify-between pr-1 pl-2.5">

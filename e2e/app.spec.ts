@@ -66,6 +66,24 @@ test("the week shows each day's sessions by the hour, and those at no set time o
   await expect(app.locator("main section [data-day-session]", { hasText: "e2e week block" })).toBeVisible();
 });
 
+test("the review counts the sessions of the week, per project and in the history", async ({ app }) => {
+  const active = await invoke<Session | null>(app, "session_active");
+  test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");
+  test.skip(at(0).slice(11) > "23:30", "Too late in the day for a session.");
+  const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e review space" });
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: space.id, title: "e2e review note" });
+  const s = await invoke<Session>(app, "session_create", {
+    input: { title: "", day: day(0), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
+  });
+  await invoke(app, "session_start", { id: s.id, until: at(30).slice(11) });
+  await invoke(app, "session_finish", { id: s.id, done: true });
+  await app.locator("[data-nav=review]").click();
+  await expect(app.locator(`[data-review-session="${s.id}"]`)).toContainText("e2e review note");
+  await expect(app.locator(`[data-review-project="${space.id}"]`)).toHaveCount(0);
+  await app.locator("[data-review-period=month]").click();
+  await expect(app.locator(`[data-review-session="${s.id}"]`)).toBeVisible();
+});
+
 test("a note planned in a session shows on its day, on Today and in the note", async ({ app }) => {
   const today = day(0);
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e planned note" });

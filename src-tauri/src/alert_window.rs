@@ -7,7 +7,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 use crate::alerts;
-use crate::{Db, db, notes, sessions, sessions_cmd};
+use crate::{Db, db, sessions, sessions_cmd};
 
 /// Alert windows are labelled "alert-0" (primary screen, plays the sound), "alert-1"…
 pub const PREFIX: &str = "alert-";
@@ -44,7 +44,7 @@ pub fn sync(app: &AppHandle) {
         let db = app.state::<Db>();
         let Ok(conn) = db.0.lock() else { return };
         let now = alerts::local_now();
-        match sessions::tick(&conn, &now, db::setting_enabled(&conn, notes::CARRY_OVER_KEY)) {
+        match sessions::tick(&conn, &now, db::setting_enabled(&conn, sessions::CARRY_OVER_KEY)) {
             Ok(true) => {
                 let _ = app.emit(sessions_cmd::CHANGED, ());
             }

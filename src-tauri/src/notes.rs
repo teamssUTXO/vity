@@ -33,6 +33,8 @@ pub enum Scope {
 pub struct Space {
     pub id: i64,
     pub name: String,
+    /// One of `sessions::COLORS`: what its sessions are coloured with.
+    pub color: Option<String>,
     pub position: i64,
     pub page_count: i64,
 }
@@ -44,9 +46,8 @@ pub struct PageSummary {
     pub title: String,
     pub status: Option<String>,
     pub next_step: Option<String>,
-    pub next_step_date: Option<String>,
-    /// First day it was planned on, when carry-over moved it since.
-    pub carried_from: Option<String>,
+    /// Day of its next session still to do, if any.
+    pub next_session: Option<String>,
     pub tags: Vec<String>,
     pub excerpt: String,
     pub updated_at: String,
@@ -61,8 +62,6 @@ pub struct Page {
     pub content: String,
     pub status: Option<String>,
     pub next_step: Option<String>,
-    pub next_step_date: Option<String>,
-    pub carried_from: Option<String>,
     pub tags: Vec<String>,
     pub source: String,
     pub created_at: String,
@@ -77,7 +76,6 @@ pub struct PagePatch {
     pub content: Option<String>,
     pub status: Option<String>,
     pub next_step: Option<String>,
-    pub next_step_date: Option<String>,
     pub tags: Option<Vec<String>>,
 }
 
@@ -96,14 +94,14 @@ pub struct SearchHit {
 pub fn list_spaces(conn: &Connection) -> Result<Vec<Space>> {
     let mut stmt = conn
         .prepare(
-            "SELECT s.id, s.name, s.position,
+            "SELECT s.id, s.name, s.color, s.position,
                     (SELECT COUNT(*) FROM pages p WHERE p.space_id = s.id AND p.deleted_at IS NULL)
              FROM spaces s WHERE s.archived = 0
              ORDER BY s.position, s.id",
         )
         .map_err(err)?;
     stmt.query_map([], |r| {
-        Ok(Space { id: r.get(0)?, name: r.get(1)?, position: r.get(2)?, page_count: r.get(3)? })
+        Ok(Space { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, position: r.get(3)?, page_count: r.get(4)? })
     })
     .map_err(err)?
     .collect::<rusqlite::Result<_>>()
@@ -118,16 +116,32 @@ fn clean_name(name: &str) -> Result<String> {
     Ok(name.chars().take(80).collect())
 }
 
+/// A new space takes the next colour in turn.
 pub fn create_space(conn: &Connection, name: &str) -> Result<Space> {
     let name = clean_name(name)?;
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM spaces", [], |r| r.get(0)).map_err(err)?;
+    let colors = crate::sessions::COLORS;
     conn.execute(
-        "INSERT INTO spaces (name, position)
-         VALUES (?1, (SELECT COALESCE(MAX(position), -1) + 1 FROM spaces))",
-        params![name],
+        "INSERT INTO spaces (name, color, position)
+         VALUES (?1, ?2, (SELECT COALESCE(MAX(position), -1) + 1 FROM spaces))",
+        params![name, colors[count as usize % colors.len()]],
     )
     .map_err(err)?;
     let id = conn.last_insert_rowid();
     list_spaces(conn)?.into_iter().find(|s| s.id == id).ok_or_else(|| "Space not found".into())
+}
+
+pub fn set_space_color(conn: &Connection, id: i64, color: &str) -> Result<()> {
+    if !crate::sessions::COLORS.contains(&color) {
+        return Err(format!("Unknown colour '{color}'"));
+    }
+    let n = conn
+        .execute(&format!("UPDATE spaces SET color = ?1, updated_at = {NOW} WHERE id = ?2"), params![color, id])
+        .map_err(err)?;
+    if n == 0 {
+        return Err(format!("Space {id} not found"));
+    }
+    Ok(())
 }
 
 pub fn rename_space(conn: &Connection, id: i64, name: &str) -> Result<()> {
@@ -160,8 +174,10 @@ fn tags_from_json(s: String) -> Vec<String> {
     serde_json::from_str(&s).unwrap_or_default()
 }
 
-const SUMMARY_COLS: &str = "id, space_id, title, status, next_step, next_step_date, tags,
-                            substr(content, 1, 600), updated_at, deleted_at, carried_from";
+const SUMMARY_COLS: &str = "id, space_id, title, status, next_step,
+    (SELECT MIN(s.day) FROM session_pages sp JOIN sessions s ON s.id = sp.session_id
+      WHERE sp.page_id = pages.id AND s.state IN ('planned', 'running', 'paused')),
+    tags, substr(content, 1, 600), updated_at, deleted_at";
 
 fn summary_from_row(r: &Row) -> rusqlite::Result<PageSummary> {
     let content: String = r.get(7)?;
@@ -171,12 +187,11 @@ fn summary_from_row(r: &Row) -> rusqlite::Result<PageSummary> {
         title: r.get(2)?,
         status: r.get(3)?,
         next_step: r.get(4)?,
-        next_step_date: r.get(5)?,
+        next_session: r.get(5)?,
         tags: tags_from_json(r.get(6)?),
         excerpt: excerpt(&content, 160),
         updated_at: r.get(8)?,
         deleted_at: r.get(9)?,
-        carried_from: r.get(10)?,
     })
 }
 
@@ -200,49 +215,6 @@ pub fn list_pages(conn: &Connection, scope: Scope) -> Result<Vec<PageSummary>> {
     rows.collect::<rusqlite::Result<_>>().map_err(err)
 }
 
-/// Pages whose next step falls between two days included, for the calendar.
-pub fn list_due(conn: &Connection, from: &str, to: &str) -> Result<Vec<PageSummary>> {
-    for d in [from, to] {
-        if !valid_date(d) {
-            return Err(format!("Invalid date '{d}', expected YYYY-MM-DD"));
-        }
-    }
-    let sql = format!(
-        "SELECT {SUMMARY_COLS} FROM pages
-         WHERE deleted_at IS NULL AND next_step_date BETWEEN ?1 AND ?2
-         ORDER BY next_step_date, id"
-    );
-    let mut stmt = conn.prepare(&sql).map_err(err)?;
-    stmt.query_map(params![from, to], summary_from_row)
-        .map_err(err)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(err)
-}
-
-pub const CARRY_OVER_KEY: &str = "carry_over";
-
-/// Moves every unfinished note planned on a past day to `today`, and remembers the
-/// day it was first planned on. Returns how many moved. Does nothing when the user
-/// turned carry-over off. `today` comes from the frontend, which knows the timezone.
-pub fn carry_over(conn: &Connection, today: &str) -> Result<usize> {
-    if !valid_date(today) {
-        return Err(format!("Invalid date '{today}', expected YYYY-MM-DD"));
-    }
-    if !crate::db::setting_enabled(conn, CARRY_OVER_KEY) {
-        return Ok(0);
-    }
-    conn.execute(
-        &format!(
-            "UPDATE pages SET carried_from = COALESCE(carried_from, next_step_date),
-                              next_step_date = ?1, updated_at = {NOW}
-             WHERE deleted_at IS NULL AND next_step_date < ?1
-               AND (status IS NULL OR status != 'done')"
-        ),
-        params![today],
-    )
-    .map_err(err)
-}
-
 pub fn list_trash(conn: &Connection) -> Result<Vec<PageSummary>> {
     let sql = format!(
         "SELECT {SUMMARY_COLS} FROM pages WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC"
@@ -256,8 +228,7 @@ pub fn list_trash(conn: &Connection) -> Result<Vec<PageSummary>> {
 
 pub fn get_page(conn: &Connection, id: i64) -> Result<Page> {
     conn.query_row(
-        "SELECT id, space_id, title, content, status, next_step, next_step_date, tags,
-                source, created_at, updated_at, carried_from
+        "SELECT id, space_id, title, content, status, next_step, tags, source, created_at, updated_at
          FROM pages WHERE id = ?1 AND deleted_at IS NULL",
         params![id],
         |r| {
@@ -268,12 +239,10 @@ pub fn get_page(conn: &Connection, id: i64) -> Result<Page> {
                 content: r.get(3)?,
                 status: r.get(4)?,
                 next_step: r.get(5)?,
-                next_step_date: r.get(6)?,
-                tags: tags_from_json(r.get(7)?),
-                source: r.get(8)?,
-                created_at: r.get(9)?,
-                updated_at: r.get(10)?,
-                carried_from: r.get(11)?,
+                tags: tags_from_json(r.get(6)?),
+                source: r.get(7)?,
+                created_at: r.get(8)?,
+                updated_at: r.get(9)?,
             })
         },
     )
@@ -301,25 +270,10 @@ pub fn create_page(
     content: &str,
     source: &str,
 ) -> Result<Page> {
-    create_page_on(conn, space_id, title, content, source, None)
-}
-
-/// Creates a page, planned on `date` (its next-step date) when given.
-pub fn create_page_on(
-    conn: &Connection,
-    space_id: Option<i64>,
-    title: &str,
-    content: &str,
-    source: &str,
-    date: Option<&str>,
-) -> Result<Page> {
     ensure_space(conn, space_id)?;
-    if let Some(d) = date.filter(|d| !valid_date(d)) {
-        return Err(format!("Invalid date '{d}', expected YYYY-MM-DD"));
-    }
     conn.execute(
-        "INSERT INTO pages (space_id, title, content, source, next_step_date) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![space_id, title.trim(), content, source, date],
+        "INSERT INTO pages (space_id, title, content, source) VALUES (?1, ?2, ?3, ?4)",
+        params![space_id, title.trim(), content, source],
     )
     .map_err(err)?;
     get_page(conn, conn.last_insert_rowid())
@@ -328,14 +282,6 @@ pub fn create_page_on(
 fn empty_to_null(v: &str) -> Option<&str> {
     let v = v.trim();
     (!v.is_empty()).then_some(v)
-}
-
-pub(crate) fn valid_date(d: &str) -> bool {
-    let b = d.as_bytes();
-    b.len() == 10
-        && b[4] == b'-'
-        && b[7] == b'-'
-        && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
 pub fn update_page(conn: &Connection, id: i64, patch: &PagePatch) -> Result<Page> {
@@ -365,17 +311,6 @@ pub fn update_page(conn: &Connection, id: i64, patch: &PagePatch) -> Result<Page
     }
     if let Some(n) = &patch.next_step {
         push("next_step", opt(empty_to_null(n)));
-    }
-    if let Some(d) = &patch.next_step_date {
-        let d = empty_to_null(d);
-        if let Some(v) = d {
-            if !valid_date(v) {
-                return Err(format!("Invalid date '{v}', expected YYYY-MM-DD"));
-            }
-        }
-        push("next_step_date", opt(d));
-        // Planned again by hand: no longer "carried over".
-        push("carried_from", Value::Null);
     }
     if let Some(tags) = &patch.tags {
         let mut clean: Vec<String> = Vec::new();
@@ -588,23 +523,42 @@ mod tests {
             &PagePatch {
                 status: Some("active".into()),
                 next_step: Some("Call Bob".into()),
-                next_step_date: Some("2026-12-01".into()),
                 tags: Some(vec!["#mvp".into(), "MVP".into(), " ".into(), "ui".into()]),
                 ..Default::default()
             },
         )
         .unwrap();
         assert_eq!(p.status.as_deref(), Some("active"));
-        assert_eq!(p.next_step_date.as_deref(), Some("2026-12-01"));
+        assert_eq!(p.next_step.as_deref(), Some("Call Bob"));
         assert_eq!(p.tags, vec!["mvp", "ui"]);
 
         let bad_status = PagePatch { status: Some("later".into()), ..Default::default() };
         assert!(update_page(&c, p.id, &bad_status).is_err());
-        let bad_date = PagePatch { next_step_date: Some("01/12/2026".into()), ..Default::default() };
-        assert!(update_page(&c, p.id, &bad_date).is_err());
 
-        let cleared = PagePatch { next_step_date: Some("".into()), ..Default::default() };
-        assert_eq!(update_page(&c, p.id, &cleared).unwrap().next_step_date, None);
+        let cleared = PagePatch { next_step: Some(" ".into()), ..Default::default() };
+        assert_eq!(update_page(&c, p.id, &cleared).unwrap().next_step, None);
+    }
+
+    #[test]
+    fn spaces_take_colours_in_turn_and_notes_show_their_next_session() {
+        let c = db();
+        let a = create_space(&c, "a").unwrap();
+        let b = create_space(&c, "b").unwrap();
+        assert_eq!((a.color.as_deref(), b.color.as_deref()), (Some("indigo"), Some("sky")));
+        set_space_color(&c, a.id, "rose").unwrap();
+        assert_eq!(list_spaces(&c).unwrap()[0].color.as_deref(), Some("rose"));
+        assert!(set_space_color(&c, a.id, "pink").is_err());
+
+        let p = create_page(&c, None, "Report", "", "user").unwrap();
+        let plan = |day: &str| crate::sessions::SessionInput {
+            day: day.into(),
+            page_ids: vec![p.id],
+            ..Default::default()
+        };
+        crate::sessions::create(&c, &plan("2026-12-03"), "user").unwrap();
+        crate::sessions::create(&c, &plan("2026-12-01"), "user").unwrap();
+        let next = |c: &Connection| list_pages(c, Scope::Inbox).unwrap()[0].next_session.clone();
+        assert_eq!(next(&c).as_deref(), Some("2026-12-01"));
     }
 
     #[test]
@@ -656,60 +610,13 @@ mod tests {
     }
 
     #[test]
-    fn carry_over_moves_open_notes_to_today() {
-        let c = db();
-        let open = create_page_on(&c, None, "open", "", "user", Some("2026-11-20")).unwrap();
-        let done = create_page_on(&c, None, "done", "", "user", Some("2026-11-20")).unwrap();
-        update_page(&c, done.id, &PagePatch { status: Some("done".into()), ..Default::default() }).unwrap();
-        let future = create_page_on(&c, None, "future", "", "user", Some("2026-11-30")).unwrap();
-
-        assert_eq!(carry_over(&c, "2026-11-26").unwrap(), 1);
-        let p = get_page(&c, open.id).unwrap();
-        assert_eq!(p.next_step_date.as_deref(), Some("2026-11-26"));
-        assert_eq!(p.carried_from.as_deref(), Some("2026-11-20"));
-        assert_eq!(get_page(&c, done.id).unwrap().next_step_date.as_deref(), Some("2026-11-20"));
-        assert_eq!(get_page(&c, future.id).unwrap().carried_from, None);
-
-        // Carried again the next day: it keeps its first day.
-        carry_over(&c, "2026-11-27").unwrap();
-        assert_eq!(get_page(&c, open.id).unwrap().carried_from.as_deref(), Some("2026-11-20"));
-        // Planned by hand: no longer carried.
-        let moved = PagePatch { next_step_date: Some("2026-12-01".into()), ..Default::default() };
-        assert_eq!(update_page(&c, open.id, &moved).unwrap().carried_from, None);
-    }
-
-    #[test]
-    fn carry_over_respects_the_setting() {
-        let c = db();
-        let p = create_page_on(&c, None, "a", "", "user", Some("2026-11-20")).unwrap();
-        crate::db::set_setting(&c, CARRY_OVER_KEY, "0").unwrap();
-        assert_eq!(carry_over(&c, "2026-11-26").unwrap(), 0);
-        assert_eq!(get_page(&c, p.id).unwrap().next_step_date.as_deref(), Some("2026-11-20"));
-    }
-
-    #[test]
-    fn due_pages_by_next_step_date() {
-        let c = db();
-        let a = create_page(&c, None, "a", "", "user").unwrap();
-        let b = create_page(&c, None, "b", "", "user").unwrap();
-        create_page(&c, None, "no date", "", "user").unwrap();
-        update_page(&c, a.id, &PagePatch { next_step_date: Some("2026-11-26".into()), ..Default::default() }).unwrap();
-        update_page(&c, b.id, &PagePatch { next_step_date: Some("2026-12-02".into()), ..Default::default() }).unwrap();
-        let due = list_due(&c, "2026-11-01", "2026-11-30").unwrap();
-        assert_eq!(due.iter().map(|p| p.id).collect::<Vec<_>>(), vec![a.id]);
-        trash_page(&c, a.id).unwrap();
-        assert!(list_due(&c, "2026-11-01", "2026-11-30").unwrap().is_empty());
-        assert!(list_due(&c, "bad", "2026-11-30").is_err());
-    }
-
-    #[test]
     fn accepts_frontend_json_shapes() {
         // Exactly what src/lib/notes.ts sends.
         assert!(matches!(serde_json::from_str::<Scope>(r#""inbox""#).unwrap(), Scope::Inbox));
         assert!(matches!(serde_json::from_str::<Scope>(r#""all""#).unwrap(), Scope::All));
         assert!(matches!(serde_json::from_str::<Scope>(r#"{"space":3}"#).unwrap(), Scope::Space(3)));
         let p: PagePatch =
-            serde_json::from_str(r#"{"status":"","next_step_date":"2026-12-01","tags":["a"]}"#).unwrap();
+            serde_json::from_str(r#"{"status":"","next_step":"Call","tags":["a"]}"#).unwrap();
         assert_eq!(p.status.as_deref(), Some(""));
         assert!(p.title.is_none());
     }

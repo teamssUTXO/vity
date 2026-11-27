@@ -25,6 +25,8 @@ use crate::notes::{NOW, Result};
 
 /// Colours a session or a space can take; none means grey.
 pub const COLORS: [&str; 8] = ["indigo", "sky", "teal", "green", "amber", "orange", "rose", "violet"];
+/// Setting: sessions for the day left undone move to the next day.
+pub const CARRY_OVER_KEY: &str = "carry_over";
 /// Setting: minutes on a break before "still on a break?" rings; 0 turns it off.
 pub const PAUSE_REMINDER_KEY: &str = "pause_reminder";
 pub const PAUSE_REMINDER_DEFAULT: i64 = 10;
@@ -44,6 +46,7 @@ fn err(e: rusqlite::Error) -> String {
 pub struct SessionPage {
     pub id: i64,
     pub title: String,
+    pub space_id: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -199,14 +202,14 @@ fn load(conn: &Connection, filter: &str, args: &[&dyn rusqlite::ToSql]) -> Resul
         .map_err(err)?;
     let rows = stmt
         .query_map(params_from_iter(&ids), |r| {
-            Ok((r.get::<_, i64>(0)?, SessionPage { id: r.get(1)?, title: r.get(2)? }, r.get(3)?, r.get(4)?))
+            Ok((r.get::<_, i64>(0)?, SessionPage { id: r.get(1)?, title: r.get(2)?, space_id: r.get(3)? }, r.get(4)?))
         })
         .map_err(err)?;
     for row in rows {
-        let (sid, page, space_id, space_color): (i64, SessionPage, Option<i64>, Option<String>) = row.map_err(err)?;
+        let (sid, page, space_color): (i64, SessionPage, Option<String>) = row.map_err(err)?;
         if let Some(s) = list.iter_mut().find(|s| s.id == sid) {
             if s.pages.is_empty() {
-                s.space_id = space_id;
+                s.space_id = page.space_id;
                 s.space_color = space_color;
             }
             s.pages.push(page);
@@ -224,6 +227,13 @@ pub fn list_range(conn: &Connection, from: &str, to: &str) -> Result<Vec<Session
     parse_day(from)?;
     parse_day(to)?;
     load(conn, "s.day BETWEEN ?1 AND ?2", &[&from, &to])
+}
+
+/// Sessions carrying a note, latest first.
+pub fn list_for_page(conn: &Connection, page_id: i64) -> Result<Vec<Session>> {
+    let mut list = load(conn, "s.id IN (SELECT session_id FROM session_pages WHERE page_id = ?1)", &[&page_id])?;
+    list.reverse();
+    Ok(list)
 }
 
 /// The session running or on a break, if any (there is at most one).

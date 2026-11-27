@@ -1,4 +1,5 @@
 import { call } from "./call";
+import type { Color } from "./sessions";
 
 export type Status = "idea" | "active" | "paused" | "done";
 export const STATUSES: Status[] = ["idea", "active", "paused", "done"];
@@ -10,7 +11,7 @@ export type Scope = "inbox" | "all" | { space: number };
 export const placeToScope = (p: Place): Scope => (p === "inbox" ? "inbox" : { space: p });
 export const placeOf = (spaceId: number | null): Place => spaceId ?? "inbox";
 
-export type Space = { id: number; name: string; position: number; page_count: number };
+export type Space = { id: number; name: string; color: Color | null; position: number; page_count: number };
 
 export type PageSummary = {
   id: number;
@@ -18,9 +19,8 @@ export type PageSummary = {
   title: string;
   status: Status | null;
   next_step: string | null;
-  next_step_date: string | null;
-  /** First day it was planned on, when carry-over moved it since. */
-  carried_from: string | null;
+  /** Day of its next session still to do. */
+  next_session: string | null;
   tags: string[];
   excerpt: string;
   updated_at: string;
@@ -34,8 +34,6 @@ export type Page = {
   content: string;
   status: Status | null;
   next_step: string | null;
-  next_step_date: string | null;
-  carried_from: string | null;
   tags: string[];
   source: string;
   created_at: string;
@@ -48,7 +46,6 @@ export type PagePatch = Partial<{
   content: string;
   status: Status | "";
   next_step: string;
-  next_step_date: string;
   tags: string[];
 }>;
 
@@ -69,14 +66,12 @@ export const notes = {
   createSpace: (name: string) => call<Space>("space_create", { name }),
   renameSpace: (id: number, name: string) => call<void>("space_rename", { id, name }),
   deleteSpace: (id: number) => call<void>("space_delete", { id }),
+  setSpaceColor: (id: number, color: Color) => call<void>("space_set_color", { id, color }),
 
   pages: (scope: Scope) => call<PageSummary[]>("pages_list", { scope }),
   page: (id: number) => call<Page>("page_get", { id }),
-  /** Pages whose next step falls between two days (YYYY-MM-DD), for the calendar. */
-  due: (from: string, to: string) => call<PageSummary[]>("pages_due", { from, to }),
-  /** `date` plans the new page on that day (its next-step date). */
-  createPage: (place: Place, title?: string, date?: string) =>
-    call<Page>("page_create", { spaceId: place === "inbox" ? null : place, title, date }),
+  createPage: (place: Place, title?: string) =>
+    call<Page>("page_create", { spaceId: place === "inbox" ? null : place, title }),
   updatePage: (id: number, patch: PagePatch) => call<Page>("page_update", { id, patch }),
   movePage: (id: number, place: Place) =>
     call<void>("page_move", { id, spaceId: place === "inbox" ? null : place }),
@@ -87,11 +82,6 @@ export const notes = {
   purge: (id: number | null) => call<void>("trash_purge", { id }),
 
   search: (query: string, limit = 20) => call<SearchHit[]>("search", { query, limit }),
-
-  /** Moves unfinished notes of past days to `today` (when enabled); returns how many moved. */
-  carryOver: (today: string) => call<number>("pages_carry_over", { today }),
-  carryOverEnabled: () => call<boolean>("carry_over_get"),
-  setCarryOver: (enabled: boolean) => call<boolean>("carry_over_set", { enabled }),
 };
 
 /**

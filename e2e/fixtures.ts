@@ -28,6 +28,8 @@ export async function cleanup(page: Page) {
   for (const p of pages.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "page_trash", { id: p.id });
   const trash = await invoke<{ id: number; title: string }[]>(page, "trash_list");
   for (const p of trash.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "trash_purge", { id: p.id });
+  const sessions = await invoke<{ id: number; title: string }[]>(page, "sessions_list", { from: day(-40), to: day(40) });
+  for (const s of sessions.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "session_delete", { id: s.id });
   const started = await invoke<{ alert_id: number; message: string }[]>(page, "focus_list");
   for (const f of started.filter((x) => x.message.startsWith("e2e"))) {
     await invoke(page, "focus_close", { alertId: f.alert_id, done: false });

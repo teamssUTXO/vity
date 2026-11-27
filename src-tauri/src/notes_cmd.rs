@@ -3,8 +3,7 @@
 use tauri::State;
 
 use crate::Db;
-use crate::db;
-use crate::notes::{self, CARRY_OVER_KEY, Page, PagePatch, PageSummary, Result, Scope, SearchHit, Space};
+use crate::notes::{self, Page, PagePatch, PageSummary, Result, Scope, SearchHit, Space};
 
 fn with<T>(db: &State<Db>, f: impl FnOnce(&rusqlite::Connection) -> Result<T>) -> Result<T> {
     let conn = db.0.lock().map_err(|_| "Database lock poisoned".to_string())?;
@@ -27,6 +26,11 @@ pub fn space_rename(db: State<Db>, id: i64, name: String) -> Result<()> {
 }
 
 #[tauri::command]
+pub fn space_set_color(db: State<Db>, id: i64, color: String) -> Result<()> {
+    with(&db, |c| notes::set_space_color(c, id, &color))
+}
+
+#[tauri::command]
 pub fn space_delete(db: State<Db>, id: i64) -> Result<()> {
     with(&db, |c| notes::delete_space(c, id))
 }
@@ -37,41 +41,13 @@ pub fn pages_list(db: State<Db>, scope: Scope) -> Result<Vec<PageSummary>> {
 }
 
 #[tauri::command]
-pub fn pages_due(db: State<Db>, from: String, to: String) -> Result<Vec<PageSummary>> {
-    with(&db, |c| notes::list_due(c, &from, &to))
-}
-
-#[tauri::command]
 pub fn page_get(db: State<Db>, id: i64) -> Result<Page> {
     with(&db, |c| notes::get_page(c, id))
 }
 
 #[tauri::command]
-pub fn page_create(
-    db: State<Db>,
-    space_id: Option<i64>,
-    title: Option<String>,
-    date: Option<String>,
-) -> Result<Page> {
-    with(&db, |c| {
-        notes::create_page_on(c, space_id, title.as_deref().unwrap_or(""), "", "user", date.as_deref())
-    })
-}
-
-/// `today` is the user's local day, sent by the frontend.
-#[tauri::command]
-pub fn pages_carry_over(db: State<Db>, today: String) -> Result<usize> {
-    with(&db, |c| notes::carry_over(c, &today))
-}
-
-#[tauri::command]
-pub fn carry_over_get(db: State<Db>) -> Result<bool> {
-    with(&db, |c| Ok(db::setting_enabled(c, CARRY_OVER_KEY)))
-}
-
-#[tauri::command]
-pub fn carry_over_set(db: State<Db>, enabled: bool) -> Result<bool> {
-    with(&db, |c| db::set_setting(c, CARRY_OVER_KEY, if enabled { "1" } else { "0" }).map(|_| enabled))
+pub fn page_create(db: State<Db>, space_id: Option<i64>, title: Option<String>) -> Result<Page> {
+    with(&db, |c| notes::create_page(c, space_id, title.as_deref().unwrap_or(""), "", "user"))
 }
 
 #[tauri::command]

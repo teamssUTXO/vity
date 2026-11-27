@@ -14,6 +14,8 @@ export type Alert = {
   snoozed_until: string | null;
   page_id: number | null;
   page_title: string | null;
+  /** Full screen; otherwise a card in a corner. */
+  important: boolean;
   state: "pending" | "fired" | "done" | "cancelled";
   source: string;
   created_at: string;
@@ -37,6 +39,7 @@ export type AlertInput = {
   fire_at: string;
   recurrence: Recurrence | null;
   page_id: number | null;
+  important?: boolean;
 };
 
 /** Sent by the backend when the alerts on screen change. */

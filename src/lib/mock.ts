@@ -4,6 +4,8 @@ import type { Page, PagePatch, PageSummary, Scope, SearchHit, Space } from "./no
 import { MARK_END, MARK_START } from "./notes";
 import type { Alert, AlertInput } from "./alerts";
 import { toIsoDay } from "./dates";
+import { seedSessions, sessionCall } from "./mock-sessions";
+import type { Color } from "./sessions";
 // Same welcome page the Rust side seeds on first launch.
 import welcome from "../../src-tauri/welcome/en.md?raw";
 
@@ -11,8 +13,8 @@ const now = () => new Date().toISOString();
 let nextId = 100;
 
 const spaces: Space[] = [
-  { id: 1, name: "vity", position: 0, page_count: 0 },
-  { id: 2, name: "Garden", position: 1, page_count: 0 },
+  { id: 1, name: "vity", color: "indigo", position: 0, page_count: 0 },
+  { id: 2, name: "Garden", color: "green", position: 1, page_count: 0 },
 ];
 
 type Row = Page & { deleted_at: string | null };
@@ -26,8 +28,6 @@ function seed(space_id: number | null, title: string, content: string, extra: Pa
     content,
     status: null,
     next_step: null,
-    next_step_date: null,
-    carried_from: null,
     tags: [],
     source: "user",
     created_at: now(),
@@ -40,19 +40,12 @@ seed(null, "Welcome to vity", welcome.trim(), { source: "vity" });
 seed(1, "MCP server", "Expose **spaces**, pages and the calendar to Claude.\n\n- [ ] list tools\n- [ ] write skill", {
   status: "active",
   next_step: "Draft the tool list",
-  next_step_date: "2026-12-02",
   tags: ["ai", "mcp"],
 });
 seed(1, "Release checklist", "# Before release\n\n1. Bump version\n2. Build NSIS installer");
 seed(2, "Tomatoes", "Plant in **May**, water every evening.");
 seed(null, "Idea: weekly review", "Every Friday, look back at done tasks.", { status: "idea", tags: ["habit"] });
 
-// Days around today.
-const day = (offset: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + offset);
-  return toIsoDay(d);
-};
 let carryOver = true;
 /** Local `YYYY-MM-DDTHH:MM:SS`, `secondsAgo` in the past. */
 const localNow = (secondsAgo = 0) => {
@@ -90,6 +83,7 @@ function addAlert(input: AlertInput): Alert {
     snoozed_until: null,
     page_id: input.page_id,
     page_title: pages.find((p) => p.id === input.page_id && !p.deleted_at)?.title ?? null,
+    important: input.important ?? false,
     state: "pending",
     source: "user",
     created_at: now(),
@@ -99,17 +93,19 @@ function addAlert(input: AlertInput): Alert {
   return a;
 }
 // Notes planned around today, so the calendar and Today have something to show.
-seed(null, "Reply to the printer", "Ask for the October invoice and the price of the new toner.", {
-  next_step_date: day(0),
-  carried_from: day(-2),
+seed(null, "Reply to the printer", "Ask for the October invoice and the price of the new toner.");
+seed(1, "Review the MCP tool list", "Check names and descriptions. Remove the tools nobody uses.");
+seed(null, "Book the dentist", "");
+const sessionCtx = {
+  notes: () => pages.filter((p) => !p.deleted_at),
+  spaceColor: (id: number | null) => (spaces.find((s) => s.id === id)?.color ?? null) as Color | null,
+  nextId: () => nextId++,
+};
+seedSessions(sessionCtx, {
+  printer: pages.find((p) => p.title === "Reply to the printer")!.id,
+  review: pages.find((p) => p.title === "Review the MCP tool list")!.id,
+  dentist: pages.find((p) => p.title === "Book the dentist")!.id,
 });
-seed(null, "Send the invoice", "", { next_step_date: day(-1), status: "done" });
-seed(null, "Review the MCP tool list", "Check names and descriptions. Remove the tools nobody uses.", {
-  next_step_date: day(0),
-});
-seed(null, "Book the dentist", "", { next_step_date: day(0) });
-seed(null, "Write the release notes", "", { next_step_date: day(2) });
-seed(null, "Team lunch", "", { next_step_date: day(5) });
 
 const strip = (md: string) =>
   md
@@ -127,8 +123,11 @@ const summary = (p: Row): PageSummary => ({
   title: p.title,
   status: p.status,
   next_step: p.next_step,
-  next_step_date: p.next_step_date,
-  carried_from: p.carried_from,
+  next_session:
+    (sessionCall("sessions_for_page", { pageId: p.id }, sessionCtx) as { day: string; state: string }[])
+      .filter((x) => x.state === "planned" || x.state === "running" || x.state === "paused")
+      .map((x) => x.day)
+      .sort()[0] ?? null,
   tags: p.tags,
   excerpt: excerpt(p.content),
   updated_at: p.updated_at,
@@ -183,15 +182,21 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
   await new Promise((r) => setTimeout(r, 30));
   const id = a.id as number;
   const result = ((): unknown => {
+    const session = sessionCall(cmd, a, sessionCtx);
+    if (session !== undefined) return session;
     switch (cmd) {
       case "spaces_list":
         return withCounts();
       case "space_create": {
-        const s = { id: nextId++, name: String(a.name).trim(), position: spaces.length, page_count: 0 };
+        const colors = ["indigo", "sky", "teal", "green", "amber", "orange", "rose", "violet"] as const;
+        const s = { id: nextId++, name: String(a.name).trim(), color: colors[spaces.length % 8], position: spaces.length, page_count: 0 };
         if (!s.name) throw new Error("Space name is empty");
         spaces.push(s);
         return s;
       }
+      case "space_set_color":
+        spaces.find((s) => s.id === id)!.color = a.color as Color;
+        return null;
       case "space_rename":
         spaces.find((s) => s.id === id)!.name = String(a.name).trim();
         return null;
@@ -211,17 +216,10 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
           .sort(byUpdated)
           .map(summary);
       }
-      case "pages_due":
-        return live()
-          .filter((p) => p.next_step_date && p.next_step_date >= String(a.from) && p.next_step_date <= String(a.to))
-          .sort((x, y) => x.next_step_date!.localeCompare(y.next_step_date!) || x.id - y.id)
-          .map(summary);
       case "page_get":
         return { ...find(id) };
       case "page_create": {
-        seed((a.spaceId as number | null) ?? null, String(a.title ?? ""), "", {
-          next_step_date: (a.date as string | null) ?? null,
-        });
+        seed((a.spaceId as number | null) ?? null, String(a.title ?? ""), "");
         return { ...pages[pages.length - 1] };
       }
       case "page_update": {
@@ -231,7 +229,6 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
           (p as Record<string, unknown>)[k] = v === "" && k !== "title" && k !== "content" ? null : v;
         }
         p.updated_at = now();
-        if (patch.next_step_date !== undefined) p.carried_from = null;
         return { ...p };
       }
       case "page_move":
@@ -254,16 +251,6 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       }
       case "search":
         return search(String(a.query), Number(a.limit ?? 20));
-      case "pages_carry_over": {
-        if (!carryOver) return 0;
-        const today = String(a.today);
-        const late = live().filter((p) => p.next_step_date && p.next_step_date < today && p.status !== "done");
-        for (const p of late) {
-          p.carried_from ??= p.next_step_date;
-          p.next_step_date = today;
-        }
-        return late.length;
-      }
       case "alerts_list": {
         const all = alertRows
           .filter((x) => x.state === "pending" || x.state === "fired")
@@ -274,8 +261,8 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       case "alerts_fired":
         // The browser has no alert windows: /#alert shows these as if they fired.
         if (!alertRows.length) {
-          addAlert({ message: "Call Sam about the podcast", fire_at: `${day(0)}T15:00`, recurrence: null, page_id: null });
-          addAlert({ message: "Stretch and drink water", fire_at: `${day(0)}T15:30`, recurrence: "daily", page_id: null });
+          addAlert({ message: "Call Sam about the podcast", fire_at: `${toIsoDay(new Date())}T15:00`, recurrence: null, page_id: null });
+          addAlert({ message: "Stretch and drink water", fire_at: `${toIsoDay(new Date())}T15:30`, recurrence: "daily", page_id: null });
         }
         return alertRows.filter((x) => x.state !== "done").slice(0, 3);
       case "alert_create":

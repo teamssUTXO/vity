@@ -18,13 +18,14 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { DatePicker } from "../components/DatePicker";
 import { MarkdownTips } from "../components/MarkdownTips";
+import { NoteSessions } from "../components/NoteSessions";
 import { IconButton, Menu, statusChipClass } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, STATUSES, type Page, type PagePatch, type Place, type Status } from "../lib/notes";
 import { useRoute } from "../lib/route";
+import type { NoteRef } from "../components/SessionEditor";
 
 const SAVE_DELAY = 500;
 
@@ -135,7 +136,7 @@ function TagsInput({ tags, onChange }: { tags: string[]; onChange: (tags: string
   );
 }
 
-type Props = Pick<Page, "status" | "next_step" | "next_step_date" | "tags">;
+type Props = Pick<Page, "status" | "next_step" | "tags">;
 
 const statusDot: Record<Status, string> = {
   idea: "bg-info",
@@ -182,12 +183,14 @@ function StatusPicker({ status, onChange }: { status: Status | null; onChange: (
 
 /**
  * Optional properties of any page, always in one row and in the same order:
- * status, next step (with its date), tags. Empty ones show as faint prompts.
+ * status, next step, tags, then its sessions. Empty ones show as faint prompts.
  */
 function Properties({
+  page,
   props,
   onChange,
 }: {
+  page: NoteRef;
   props: Props;
   onChange: (patch: PagePatch) => void;
 }) {
@@ -195,7 +198,7 @@ function Properties({
   const [editingStep, setEditingStep] = useState(false);
   const stepRef = useRef<HTMLInputElement>(null);
   const step = props.next_step ?? "";
-  const showStep = editingStep || !!step || !!props.next_step_date;
+  const showStep = editingStep || !!step;
   const placeholder = t("page.nextStepPlaceholder");
 
   useEffect(() => {
@@ -226,11 +229,6 @@ function Properties({
               />
             </span>
           </label>
-          <DatePicker
-            value={props.next_step_date}
-            label={t("page.date")}
-            onChange={(next_step_date) => onChange({ next_step_date })}
-          />
         </span>
       ) : (
         <button type="button" className={ghost} onClick={() => setEditingStep(true)}>
@@ -239,6 +237,7 @@ function Properties({
         </button>
       )}
       <TagsInput tags={props.tags} onChange={(tags) => onChange({ tags })} />
+      <NoteSessions note={page} />
     </section>
   );
 }
@@ -254,7 +253,6 @@ function PageEditor({ page }: { page: Page }) {
   const [props, setProps] = useState<Props>({
     status: page.status,
     next_step: page.next_step,
-    next_step_date: page.next_step_date,
     tags: page.tags,
   });
   const [place, setPlace] = useState<Place>(page.space_id ?? "inbox");
@@ -382,7 +380,11 @@ function PageEditor({ page }: { page: Page }) {
           }}
           className="resize-none overflow-hidden bg-transparent font-head text-[30px] leading-tight font-semibold tracking-[-0.02em] outline-none placeholder:text-faint"
         />
-        <Properties props={props} onChange={changeProps} />
+        <Properties
+          page={{ id: page.id, title, space_id: place === "inbox" ? null : place }}
+          props={props}
+          onChange={changeProps}
+        />
         <EditorContent editor={editor} className="flex-1 cursor-text" onClick={() => editor?.commands.focus()} />
         <MarkdownTips />
       </div>

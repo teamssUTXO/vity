@@ -1,6 +1,6 @@
 import { alertWindows, at, cleanup, day, expect, focusWindows, invoke, test } from "./fixtures";
 
-type Note = { id: number; title: string; next_step_date: string | null };
+type Session = { id: number; title: string; state: string };
 
 test.describe.configure({ mode: "serial" });
 
@@ -8,23 +8,22 @@ test.afterEach(async ({ app }) => {
   await cleanup(app);
 });
 
-test("add a note to a day by typing, drag it onto another day, open it", async ({ app }) => {
+test("plan a session on a day by typing, drag it onto another day, open it", async ({ app }) => {
   const today = day(0);
-  const other = day(new Date().getDate() > 20 ? -3 : 3);
+  // A day to come (shown in this month's six weeks): a past one would carry over back to today.
+  const other = day(2);
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
   await app.locator(`td[data-date="${today}"]`).click();
 
   const input = app.locator(`[data-day-input="${today}"]`);
-  await input.fill("e2e typed note");
+  await input.fill("e2e typed session");
   await input.press("Enter");
   // The row keeps its look and stays ready for the next one.
   await expect(input).toHaveValue("");
   await expect(input).toHaveAttribute("placeholder", /./);
-  // The day list shows it as a note line: no checkbox anywhere.
-  const row = app.locator("main section [data-day-item]", { hasText: "e2e typed note" });
+  const row = app.locator("main section [data-day-session]", { hasText: "e2e typed session" });
   await expect(row).toBeVisible();
-  await expect(app.locator("[role=checkbox]")).toHaveCount(0);
   // The day shows how much is planned on it.
   await expect(app.locator(`td[data-date="${today}"] .vity-day-mark`)).toBeVisible();
 
@@ -36,39 +35,90 @@ test("add a note to a day by typing, drag it onto another day, open it", async (
   await app.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 20 });
   await app.mouse.up();
   await expect
-    .poll(async () => (await invoke<Note[]>(app, "pages_due", { from: other, to: other })).some((n) => n.title === "e2e typed note"))
+    .poll(async () => (await invoke<Session[]>(app, "sessions_list", { from: other, to: other })).some((s) => s.title === "e2e typed session"))
     .toBe(true);
   await expect(row).toHaveCount(0);
 
-  // On its new day, clicking the row opens its note, which has no checkbox.
+  // On its new day, clicking the row opens it; Escape leaves it as it was.
   await app.locator(`td[data-date="${other}"]`).click();
   await row.click();
-  await expect(app.locator("textarea")).toHaveValue("e2e typed note");
-  await expect(app.locator("section[aria-label] [role=checkbox]")).toHaveCount(0);
+  await expect(app.locator("[data-session-title]")).toHaveValue("e2e typed session");
+  await app.keyboard.press("Escape");
+  await expect(app.locator("[data-session-editor]")).toHaveCount(0);
 });
 
-test("a note with a next-step date shows in the calendar", async ({ app }) => {
+test("a note planned in a session shows on its day, on Today and in the note", async ({ app }) => {
   const today = day(0);
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e dated note" });
-  await invoke(app, "page_update", {
-    id: page.id,
-    patch: { content: "# e2e dated note\ne2e first line of the note", next_step: "e2e call", next_step_date: today },
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e planned note" });
+  await invoke(app, "session_create", {
+    input: { title: "", day: today, start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
   });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
   await app.locator("[data-cal-today]").click();
-  // Next step first; the note's text only shows when there is no next step.
-  const row = app.locator("main section [data-day-item]", { hasText: "e2e dated note" });
-  await expect(row).toContainText("e2e call");
-  await expect(row).not.toContainText("e2e first line of the note");
-  await invoke(app, "page_update", { id: page.id, patch: { next_step: "" } });
+  // Named after its note, which it lists.
+  await expect(app.locator("main section [data-day-session]", { hasText: "e2e planned note" })).toBeVisible();
+  // With no set time, it waits in "to fit in" on Today.
   await app.locator("[data-nav=today]").click();
+  await expect(app.locator("[data-fit]", { hasText: "e2e planned note" })).toBeVisible();
+  // The note shows it among its properties.
+  await app.locator(`[data-drop-place="inbox"]`).click();
+  await app.locator(`[data-page-row="${page.id}"] button`).first().click();
+  await expect(app.locator("[data-note-next-session]")).toBeVisible();
+});
+
+test("Today: a session to fit in starts with ▶, takes a break, ends done", async ({ app }) => {
+  const active = await invoke<Session | null>(app, "session_active");
+  test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");
+  test.skip(new Date().getHours() === 23 && new Date().getMinutes() > 30, "Too late in the day to start a 25 minute session.");
+  const s = await invoke<Session>(app, "session_create", {
+    input: { title: "e2e fit me", day: day(0), start: null, end: null, color: "teal", page_ids: [], alert_start: false, alert_end: false },
+  });
   await app.locator("[data-nav=calendar]").click();
-  // The note repeats its title as first line: the preview skips it.
-  await expect(row).toContainText("e2e first line of the note");
-  await expect(row).not.toContainText("e2e dated note ·");
-  await row.click();
-  await expect(app.locator("textarea")).toHaveValue("e2e dated note");
+  await app.locator("[data-nav=today]").click();
+  const fit = app.locator(`[data-fit="${s.id}"]`);
+  await expect(fit).toBeVisible();
+
+  // ▶ asks until when; the first choice starts it now.
+  await fit.locator("[data-session-play]").click();
+  await app.locator("[data-play-go]").click();
+  const card = app.locator(`[data-now="${s.id}"]`);
+  await expect(card).toHaveAttribute("data-state", "running");
+  await expect(fit).toHaveCount(0);
+  await expect(app.locator(`[data-session-block="${s.id}"]`)).toBeVisible();
+
+  await card.locator("[data-now-pause]").click();
+  await expect(card).toHaveAttribute("data-state", "paused");
+  await card.locator("[data-now-pause]").click();
+  await expect(card).toHaveAttribute("data-state", "running");
+  await card.locator("[data-now-done]").click();
+  await expect(card).toHaveCount(0);
+  expect((await invoke<Session>(app, "session_get", { id: s.id })).state).toBe("done");
+});
+
+test("Today: dragging on the day plans a session there", async ({ app }) => {
+  await app.locator("[data-nav=today]").click();
+  const scroller = app.locator("[data-agenda]");
+  await scroller.scrollIntoViewIfNeeded();
+  // The end of the day, where the user rarely plans: never drag one of their sessions.
+  await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const view = (await scroller.boundingBox())!;
+  const x = view.x + view.width * 0.7;
+  const y = view.y + view.height - 120;
+  const busy = await app.evaluate(
+    ([px, py]) => document.elementsFromPoint(px, py).some((e) => e.closest("[data-session-block]")),
+    [x, y] as const,
+  );
+  test.skip(busy, "That part of the day is taken.");
+  await app.mouse.move(x, y);
+  await app.mouse.down();
+  await app.mouse.move(x, y + 60, { steps: 8 });
+  await app.mouse.up();
+  const title = app.locator("[data-session-title]");
+  await expect(title).toBeFocused();
+  await title.fill("e2e dragged session");
+  await title.press("Enter");
+  await expect(app.locator("[data-session-block]", { hasText: "e2e dragged session" })).toBeVisible();
 });
 
 test("an alert opens full screen, waits 5 minutes, comes back and is started", async ({ app }) => {
@@ -133,16 +183,13 @@ test("an alert opens full screen, waits 5 minutes, comes back and is started", a
   let note = focusWindows(app)[0];
   for (const w of focusWindows(app)) if ((await w.locator("[data-focus]").textContent())?.includes("e2e call Sam")) note = w;
   await expect(note.locator("[data-focus]")).toContainText("e2e call Sam");
-  // Today shows it in large too.
-  await app.locator("[data-nav=today]").click();
-  await expect(app.locator("[data-now]", { hasText: "e2e call Sam" })).toBeVisible();
   // At rest the bar is only its timer; hovered, it widens and shows its check.
   await expect(note.locator("[data-focus]")).not.toHaveAttribute("data-open");
   await note.locator("[data-focus]").hover();
   await expect(note.locator("[data-focus]")).toHaveAttribute("data-open", "true");
   // Done from the bar ends it everywhere.
   await note.locator("[data-focus-done]").click();
-  await expect(app.locator("[data-now]", { hasText: "e2e call Sam" })).toHaveCount(0);
+  await expect.poll(async () => (await invoke<unknown[]>(app, "focus_list")).length).toBe(0);
   // "Lately" tells how it was answered: put off once, then started and finished.
   const log = await invoke<{ alert_id: number; action: string }[]>(app, "alerts_recent", { limit: 50 });
   expect(log.filter((e) => e.alert_id === alert.id).map((e) => e.action)).toEqual(["finished", "snoozed"]);

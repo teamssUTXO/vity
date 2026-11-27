@@ -6,7 +6,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::alerts::local_now;
 use crate::notes::Result;
 use crate::sessions::{self, Session, SessionInput};
-use crate::{Db, alert_window};
+use crate::{Db, alert_window, db};
 
 /// Sent to every window when sessions change (by the user or by the clock).
 pub const CHANGED: &str = "sessions-changed";
@@ -32,6 +32,12 @@ pub fn sessions_list(db: State<Db>, from: String, to: String) -> Result<Vec<Sess
 #[tauri::command]
 pub fn session_get(db: State<Db>, id: i64) -> Result<Session> {
     with(&db, |c| sessions::get(c, id))
+}
+
+/// Sessions carrying a note, latest first.
+#[tauri::command]
+pub fn sessions_for_page(db: State<Db>, page_id: i64) -> Result<Vec<Session>> {
+    with(&db, |c| sessions::list_for_page(c, page_id))
 }
 
 /// The session running or on a break, if any.
@@ -110,6 +116,21 @@ pub fn session_reschedule(
     end: Option<String>,
 ) -> Result<Session> {
     change(&app, &db, |c, now| sessions::reschedule(c, id, &day, start.as_deref(), end.as_deref(), now))
+}
+
+#[tauri::command]
+pub fn carry_over_get(db: State<Db>) -> Result<bool> {
+    with(&db, |c| Ok(db::setting_enabled(c, sessions::CARRY_OVER_KEY)))
+}
+
+/// Turning it on moves past sessions for the day to today right away.
+#[tauri::command]
+pub fn carry_over_set(app: AppHandle, db: State<Db>, enabled: bool) -> Result<bool> {
+    change(&app, &db, |c, now| {
+        db::set_setting(c, sessions::CARRY_OVER_KEY, if enabled { "1" } else { "0" })?;
+        sessions::tick(c, now, enabled)?;
+        Ok(enabled)
+    })
 }
 
 #[tauri::command]

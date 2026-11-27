@@ -7,14 +7,14 @@ import multiMonthPlugin from "@fullcalendar/multimonth";
 import frLocale from "@fullcalendar/core/locales/fr";
 import type { DatesSetArg, DayCellContentArg } from "@fullcalendar/core";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { DayList } from "../components/DayList";
+import { SessionEditor, type EditorOpen } from "../components/SessionEditor";
+import { SessionList } from "../components/SessionList";
 import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { useData } from "../lib/data";
-import { isDone, plannedDay } from "../lib/day";
 import { fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
-import { notes } from "../lib/notes";
+import { inputOf, sessions, type Session } from "../lib/sessions";
 
 /** From widest to closest: Ctrl + wheel up zooms in (to the right), down zooms out. */
 const VIEWS = ["multiMonthYear", "dayGridMonth", "week", "workWeek"] as const;
@@ -136,23 +136,27 @@ export function CalendarView() {
 
   const api = () => cal.current?.getApi();
 
-  const { data: rangePages } = useData(
-    () => (range ? notes.due(range.from, range.to) : Promise.resolve([])),
+  const [editor, setEditor] = useState<EditorOpen | null>(null);
+
+  const { data: rangeSessions } = useData(
+    () => (range ? sessions.list(range.from, range.to) : Promise.resolve([])),
     [range?.from, range?.to],
   );
-  const { data: dayPages } = useData(() => notes.due(selected, selected), [selected]);
+  const { data: daySessions } = useData(() => sessions.list(selected, selected), [selected]);
 
-  /** Per day: how many notes are planned, and how many are still open. */
+  /** Per day: how many sessions there are, and how many are still to do. Skipped ones don't count. */
   const counts = useMemo(() => {
     const m = new Map<string, { open: number; total: number }>();
-    for (const page of rangePages ?? []) {
-      const c = m.get(plannedDay(page)) ?? { open: 0, total: 0 };
+    for (const s of rangeSessions ?? []) {
+      if (s.state === "skipped") continue;
+      const c = m.get(s.day) ?? { open: 0, total: 0 };
       c.total += 1;
-      if (!isDone(page)) c.open += 1;
-      m.set(plannedDay(page), c);
+      if (s.state === "planned" || s.state === "running" || s.state === "paused") c.open += 1;
+      m.set(s.day, c);
     }
     return m;
-  }, [rangePages]);
+  }, [rangeSessions]);
+  const open = (s: Session, anchor?: DOMRect) => setEditor({ session: s, input: inputOf(s), pages: s.pages, anchor });
 
   const changeView = (next: View, date = selected) => {
     if (next === view) return;
@@ -346,11 +350,12 @@ export function CalendarView() {
             <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
               {selectedLabel}
             </h2>
-            <DayList date={selected} pages={dayPages ?? []} draggable />
+            <SessionList day={selected} list={daySessions ?? []} onOpen={open} />
           </div>
         </section>
       </div>
       <p className="text-xs text-faint">{t("calendar.zoomHint")}</p>
+      {editor && <SessionEditor key={editor.session?.id ?? "new"} open={editor} onClose={() => setEditor(null)} />}
     </div>
   );
 }

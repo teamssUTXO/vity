@@ -7,8 +7,8 @@ import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { api, type AppStatus } from "./lib/api";
 import { DataProvider, useBump } from "./lib/data";
-import { todayIso } from "./lib/dates";
 import { notes } from "./lib/notes";
+import { SESSIONS_CHANGED } from "./lib/sessions";
 import { RouteProvider, useRoute } from "./lib/route";
 import { CalendarView } from "./views/CalendarView";
 import { Mcp } from "./views/Mcp";
@@ -85,34 +85,11 @@ function Shell() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [place, go, bump]);
 
-  // Carry unfinished notes of past days over to today: at start, when the window comes back,
-  // and every few minutes so a window left open overnight catches up.
-  useEffect(() => {
-    let lastDay = "";
-    const run = () => {
-      const today = todayIso();
-      if (today === lastDay) return;
-      notes
-        .carryOver(today)
-        .then((moved) => {
-          lastDay = today;
-          if (moved > 0) bump();
-        })
-        .catch(() => {});
-    };
-    run();
-    const timer = window.setInterval(run, 5 * 60_000);
-    window.addEventListener("focus", run);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", run);
-    };
-  }, [bump]);
-
-  // Alerts fired, done or snoozed: refresh what lists them.
+  // Alerts fired or answered, sessions moved along (by the user or the clock):
+  // refresh what lists them.
   useEffect(() => {
     if (!isTauri()) return;
-    const offs = [listen(ALERTS_CHANGED, () => bump()), listen(FOCUS_CHANGED, () => bump())];
+    const offs = [ALERTS_CHANGED, FOCUS_CHANGED, SESSIONS_CHANGED].map((e) => listen(e, () => bump()));
     return () => {
       for (const off of offs) off.then((f) => f());
     };

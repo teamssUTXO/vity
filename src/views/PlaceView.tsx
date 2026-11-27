@@ -43,10 +43,10 @@ function PageRow({ page }: { page: PageSummary }) {
           {page.next_step ? (
             <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
               <span className="truncate">→ {page.next_step}</span>
-              {page.next_step_date && (
+              {page.next_session && (
                 <span className="flex shrink-0 items-center gap-1 text-faint">
                   <CalendarClock aria-hidden className="size-3" />
-                  {formatDay(page.next_step_date, intl)}
+                  {formatDay(page.next_session, intl)}
                 </span>
               )}
             </span>

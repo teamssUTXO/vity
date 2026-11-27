@@ -7,10 +7,8 @@ import { LOCALES, useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { api, type AppStatus } from "../lib/api";
 import { FOCUS_POSITIONS, focus, type FocusPosition } from "../lib/focus";
-import { notes } from "../lib/notes";
-import { COVER_HIDDEN, useStoredFlag } from "../lib/prefs";
 import { useBump } from "../lib/data";
-import { todayIso } from "../lib/dates";
+import { sessions } from "../lib/sessions";
 import { McpTools } from "./Mcp";
 
 type Tab = "general" | "ai";
@@ -95,14 +93,14 @@ function useCarryOver() {
   const bump = useBump();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
-    notes.carryOverEnabled().then(setEnabled).catch(() => setEnabled(null));
+    sessions.carryOverEnabled().then(setEnabled).catch(() => setEnabled(null));
   }, []);
   const change = async (v: boolean) => {
     setEnabled(v);
     try {
-      setEnabled(await notes.setCarryOver(v));
-      // Turning it on applies right away rather than on the next start.
-      if (v && (await notes.carryOver(todayIso())) > 0) bump();
+      // Turning it on applies right away rather than on the next tick.
+      setEnabled(await sessions.setCarryOver(v));
+      bump();
     } catch {
       setEnabled(!v);
     }
@@ -175,7 +173,6 @@ function General({ status }: { status: AppStatus | null }) {
   const { t, shortcut } = useI18n();
   const [autostart, setAutostart] = useAutostart();
   const [folderError, setFolderError] = useState<string | null>(null);
-  const [coverHidden, setCoverHidden] = useStoredFlag(COVER_HIDDEN);
   const [carryOver, setCarryOver] = useCarryOver();
   const [startPopup, setStartPopup] = useStartPopup();
   const hotkey = status?.hotkey;
@@ -187,18 +184,6 @@ function General({ status }: { status: AppStatus | null }) {
           label={t("settings.language")}
           hint={t("settings.languageHint")}
           control={({ labelId }) => <LanguageSelect labelId={labelId} />}
-        />
-        <Row
-          label={t("settings.cover")}
-          hint={t("settings.coverHint")}
-          control={({ labelId, hintId }) => (
-            <Switch
-              checked={!coverHidden}
-              onChange={(v) => setCoverHidden(!v)}
-              aria-labelledby={labelId}
-              aria-describedby={hintId}
-            />
-          )}
         />
       </Section>
 

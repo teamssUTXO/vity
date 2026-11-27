@@ -231,6 +231,31 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE alerts ADD COLUMN important INTEGER NOT NULL DEFAULT 0;
     INSERT OR IGNORE INTO settings (key, value) VALUES ('pause_reminder', '10');
     "#,
+    // v9 — a note is planned by a session, not by a date of its own: each dated
+    // note becomes a session for that day (done if the note was), carried like it
+    // was. Spaces get a colour, which their sessions take.
+    r#"
+    CREATE TEMP TABLE dated AS
+        SELECT id, CASE WHEN trim(title) = '' THEN 'Untitled' ELSE trim(title) END AS title, next_step_date AS day,
+               CASE WHEN status = 'done' THEN 'done' ELSE 'planned' END AS state, carried_from, created_at, updated_at
+        FROM pages WHERE next_step_date IS NOT NULL AND deleted_at IS NULL;
+    INSERT INTO sessions (id, title, day, state, carried_from, created_at, updated_at)
+        SELECT (SELECT COALESCE(MAX(id), 0) FROM sessions) + ROW_NUMBER() OVER (ORDER BY id),
+               title, day, state, carried_from, created_at, updated_at
+        FROM dated;
+    INSERT INTO session_pages (session_id, page_id)
+        SELECT (SELECT COALESCE(MAX(id), 0) FROM sessions) - (SELECT COUNT(*) FROM dated)
+               + ROW_NUMBER() OVER (ORDER BY id), id
+        FROM dated;
+    DROP TABLE dated;
+    ALTER TABLE pages DROP COLUMN next_step_date;
+    ALTER TABLE pages DROP COLUMN carried_from;
+    UPDATE spaces SET color = (
+        SELECT CASE COUNT(*) % 8 WHEN 0 THEN 'indigo' WHEN 1 THEN 'sky' WHEN 2 THEN 'teal' WHEN 3 THEN 'green'
+               WHEN 4 THEN 'amber' WHEN 5 THEN 'orange' WHEN 6 THEN 'rose' ELSE 'violet' END
+        FROM spaces o WHERE o.id < spaces.id)
+     WHERE color IS NULL;
+    "#,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
@@ -282,13 +307,72 @@ mod tests {
         migrate(&conn).unwrap();
     }
 
+    /// The database as it was at `version`, then upgraded to `to`.
+    fn upgrade(conn: &Connection, from: usize, to: usize) {
+        for (i, sql) in MIGRATIONS.iter().enumerate().take(to).skip(from) {
+            conn.execute_batch(&format!("BEGIN; {sql}\nPRAGMA user_version = {}; COMMIT;", i + 1)).unwrap();
+        }
+    }
+
+    #[test]
+    fn v9_plans_dated_notes_with_sessions() {
+        let conn = Connection::open_in_memory().unwrap();
+        upgrade(&conn, 0, 8);
+        conn.execute_batch(
+            "INSERT INTO spaces (id, name) VALUES (1, 'a'), (2, 'b');
+             INSERT INTO sessions (id, title, day) VALUES (7, 'Already there', '2026-11-25');
+             INSERT INTO pages (id, title, next_step_date, status, carried_from) VALUES
+                (1, 'Open', '2026-11-26', NULL, '2026-11-20'),
+                (2, 'Done', '2026-11-26', 'done', NULL),
+                (3, ' ', '2026-11-27', NULL, NULL),
+                (4, 'Undated', NULL, NULL, NULL);",
+        )
+        .unwrap();
+        migrate(&conn).unwrap();
+        let rows: Vec<(String, String, String, Option<String>, i64)> = conn
+            .prepare(
+                "SELECT s.title, s.day, s.state, s.carried_from, sp.page_id FROM sessions s
+                 JOIN session_pages sp ON sp.session_id = s.id ORDER BY sp.page_id",
+            )
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        let row = |t: &str, d: &str, s: &str, c: Option<&str>, p| {
+            (t.to_string(), d.to_string(), s.to_string(), c.map(String::from), p)
+        };
+        assert_eq!(
+            rows,
+            [
+                row("Open", "2026-11-26", "planned", Some("2026-11-20"), 1),
+                row("Done", "2026-11-26", "done", None, 2),
+                row("Untitled", "2026-11-27", "planned", None, 3),
+            ]
+        );
+        let titles: Vec<String> = conn
+            .prepare("SELECT title FROM sessions ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(titles, ["Already there", "Open", "Done", "Untitled"]);
+        let colors: Vec<String> = conn
+            .prepare("SELECT color FROM spaces ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(colors, ["indigo", "sky"]);
+        assert!(conn.prepare("SELECT next_step_date FROM pages").is_err(), "the column is gone");
+    }
+
     #[test]
     fn v6_turns_tasks_into_dated_notes() {
         let conn = Connection::open_in_memory().unwrap();
-        // The database as it was before v6.
-        for (i, sql) in MIGRATIONS.iter().take(5).enumerate() {
-            conn.execute_batch(&format!("BEGIN; {sql}\nPRAGMA user_version = {}; COMMIT;", i + 1)).unwrap();
-        }
+        upgrade(&conn, 0, 5);
         conn.execute_batch(
             "INSERT INTO pages (id, title) VALUES (1, 'with page');
              INSERT INTO tasks (title, date, done, page_id, carried_from) VALUES
@@ -296,7 +380,7 @@ mod tests {
                 ('no page', '2026-11-27', 1, NULL, NULL);",
         )
         .unwrap();
-        migrate(&conn).unwrap();
+        upgrade(&conn, 5, 6);
 
         let row = |title: &str| {
             conn.query_row(

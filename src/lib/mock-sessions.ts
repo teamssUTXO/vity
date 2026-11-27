@@ -1,0 +1,170 @@
+// In-memory sessions for `pnpm dev` in a plain browser (see mock.ts). Mirrors
+// sessions.rs closely enough to build the UI; the clock (auto start, missed,
+// carry-over) and the rings are left to the real app.
+import { toIsoDay } from "./dates";
+import { fromMin, toMin, type Color, type Session, type SessionInput } from "./sessions";
+
+type Note = { id: number; title: string; space_id: number | null };
+type Ctx = { notes: () => Note[]; spaceColor: (id: number | null) => Color | null; nextId: () => number };
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const localNow = (d = new Date()) => `${toIsoDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const secs = (from: string, to: string) => Math.max(0, Math.round((new Date(to).getTime() - new Date(from).getTime()) / 1000));
+
+type Row = Omit<Session, "space_id" | "space_color" | "pages" | "worked_secs" | "run_started_at" | "last_run_end"> & {
+  page_ids: number[];
+  runs: { from: string; to: string | null }[];
+};
+const rows: Row[] = [];
+
+function view(r: Row, ctx: Ctx): Session {
+  const notes = ctx.notes();
+  const pages = r.page_ids.map((id) => notes.find((n) => n.id === id)).filter((n): n is Note => !!n);
+  const open = r.runs.find((x) => x.to === null);
+  return {
+    ...r,
+    pages,
+    space_id: pages[0]?.space_id ?? null,
+    space_color: pages[0] ? ctx.spaceColor(pages[0].space_id) : null,
+    worked_secs: r.runs.reduce((s, x) => s + (x.to ? secs(x.from, x.to) : 0), 0),
+    run_started_at: open?.from ?? null,
+    last_run_end: r.runs.map((x) => x.to).filter(Boolean).sort().pop() ?? null,
+  };
+}
+
+function clean(input: SessionInput, ctx: Ctx) {
+  const title = input.title.trim() || ctx.notes().find((n) => n.id === input.page_ids[0])?.title.trim() || "";
+  if (!title) throw new Error("Session title is empty");
+  if ((input.start === null) !== (input.end === null)) throw new Error("A session needs both a start and an end time, or neither");
+  if (input.start && input.end && input.end <= input.start) throw new Error("A session must end after it starts");
+  return { ...input, title, page_ids: [...new Set(input.page_ids)] };
+}
+
+const order = (a: Row, b: Row) =>
+  a.day.localeCompare(b.day) || Number(a.start !== null) - Number(b.start !== null) || (a.start ?? "").localeCompare(b.start ?? "") || a.id - b.id;
+
+/** Answers the session commands; `undefined` for any other command. */
+export function sessionCall(cmd: string, a: Record<string, unknown>, ctx: Ctx): unknown {
+  const find = (id: number) => {
+    const r = rows.find((x) => x.id === id);
+    if (!r) throw new Error(`Session ${id} not found`);
+    return r;
+  };
+  const out = (r: Row) => view(r, ctx);
+  const active = () => rows.find((r) => r.state === "running" || r.state === "paused");
+  const close = (r: Row, done: boolean) => {
+    for (const x of r.runs) x.to ??= localNow();
+    r.state = done ? "done" : "stopped";
+    r.call_at = null;
+  };
+  switch (cmd) {
+    case "sessions_list":
+      return rows.filter((r) => r.day >= String(a.from) && r.day <= String(a.to)).sort(order).map(out);
+    case "sessions_for_page":
+      return rows.filter((r) => r.page_ids.includes(Number(a.pageId))).sort(order).reverse().map(out);
+    case "session_get":
+      return out(find(Number(a.id)));
+    case "session_active": {
+      const r = active();
+      return r ? out(r) : null;
+    }
+    case "sessions_ringing":
+      return [];
+    case "session_create": {
+      const input = clean(a.input as SessionInput, ctx);
+      const r: Row = { id: ctx.nextId(), state: "planned", extra_min: 0, call_at: null, carried_from: null, source: "user", runs: [], ...input };
+      rows.push(r);
+      return out(r);
+    }
+    case "session_update": {
+      const r = find(Number(a.id));
+      Object.assign(r, clean(a.input as SessionInput, ctx));
+      if (r.state === "missed" || r.state === "skipped") r.state = "planned";
+      return out(r);
+    }
+    case "session_delete":
+      rows.splice(rows.indexOf(find(Number(a.id))), 1);
+      return null;
+    case "session_start": {
+      const r = find(Number(a.id));
+      const now = new Date();
+      if (r.start === null || r.day !== toIsoDay(now)) {
+        if (!a.until) throw new Error("Say until when this session runs");
+        Object.assign(r, { day: toIsoDay(now), start: fromMin(now.getHours() * 60 + now.getMinutes()), end: String(a.until), extra_min: 0 });
+      }
+      const other = active();
+      if (other && other !== r) close(other, other.end !== null && toMin(other.end) <= now.getHours() * 60 + now.getMinutes());
+      r.runs.push({ from: localNow(), to: null });
+      r.state = "running";
+      return out(r);
+    }
+    case "session_pause": {
+      const r = find(Number(a.id));
+      for (const x of r.runs) x.to ??= localNow();
+      r.state = "paused";
+      return out(r);
+    }
+    case "session_resume": {
+      const r = find(Number(a.id));
+      r.runs.push({ from: localNow(), to: null });
+      r.state = "running";
+      return out(r);
+    }
+    case "session_finish": {
+      const r = find(Number(a.id));
+      close(r, Boolean(a.done));
+      return out(r);
+    }
+    case "session_extend": {
+      const r = find(Number(a.id));
+      r.extra_min += Number(a.minutes);
+      return out(r);
+    }
+    case "session_snooze":
+      return out(find(Number(a.id)));
+    case "session_skip": {
+      const r = find(Number(a.id));
+      r.state = "skipped";
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      const copy: Row = { ...r, id: ctx.nextId(), day: toIsoDay(d), start: null, end: null, state: "planned", runs: [], call_at: null };
+      rows.push(copy);
+      return out(copy);
+    }
+    case "session_reschedule": {
+      const r = find(Number(a.id));
+      Object.assign(r, { day: String(a.day), start: (a.start as string) ?? null, end: (a.end as string) ?? null, state: "planned" });
+      return out(r);
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** A day planned around now, so Today, the calendar and notes have something to show. */
+export function seedSessions(ctx: Ctx, notes: { review: number; printer: number; dentist: number }) {
+  const day = (offset: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return toIsoDay(d);
+  };
+  // Around now, kept inside the day so every slot stays valid at any hour.
+  const h = Math.min(19, Math.max(4, new Date().getHours()));
+  const at = (hour: number, min = 0) => fromMin(hour * 60 + min);
+  const plan = (input: Partial<SessionInput> & { title: string; day: string }) =>
+    sessionCall("session_create", { input: { start: null, end: null, color: null, page_ids: [], alert_start: false, alert_end: false, ...input } }, ctx) as Session;
+  const done = plan({ title: "Emails & admin", day: day(0), start: at(h - 3), end: at(h - 2), color: "amber" });
+  const r = rows.find((x) => x.id === done.id)!;
+  r.state = "done";
+  r.runs.push({ from: `${day(0)}T${at(h - 3)}:00`, to: `${day(0)}T${at(h - 2, -8)}:00` });
+  const running = plan({ title: "", day: day(0), start: at(h - 1), end: at(h + 1), page_ids: [notes.review], alert_end: true });
+  const live = rows.find((x) => x.id === running.id)!;
+  live.state = "running";
+  live.runs.push({ from: `${day(0)}T${at(h - 1)}:00`, to: `${day(0)}T${at(h - 1, 40)}:00` }, { from: localNow(new Date(Date.now() - 9 * 60_000)), to: null });
+  plan({ title: "Prosit réseau", day: day(0), start: at(h + 2), end: at(h + 3, 30), color: "teal", alert_start: true });
+  plan({ title: "Sport", day: day(0), start: at(h + 4), end: at(h + 4, 45), color: "rose" });
+  plan({ title: "", day: day(0), page_ids: [notes.printer] });
+  plan({ title: "", day: day(0), page_ids: [notes.dentist] });
+  plan({ title: "Write the release notes", day: day(2), start: "10:00", end: "11:30", alert_start: true });
+  plan({ title: "Team lunch", day: day(5) });
+}

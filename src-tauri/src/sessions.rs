@@ -1,0 +1,916 @@
+//! Sessions: time set aside to work on something, on a day, optionally between two
+//! times. A session may carry notes (what to move forward); its project is the space
+//! of its first note, and so is its colour unless the session picks one.
+//!
+//! Life of a session:
+//! `planned` → `running` ⇄ `paused` → `done` (finished) or `stopped` (ended early,
+//! can start again while its time slot lasts). A planned session can also end up
+//! `skipped` ("not today": a copy waits on the next day) or `missed` (its slot went
+//! by without it starting).
+//!
+//! Time worked is the sum of its runs: a run opens when it starts or resumes and
+//! closes when it pauses or ends, so pauses never count.
+//!
+//! A session "rings" (shows on the alert screen) once `call_at` is reached. Each
+//! change of state plans its next ring: its start, its end, "time to stop" after an
+//! overrun, or "still on a break?". Times are local, like alerts; "now" always comes
+//! from the caller (`YYYY-MM-DDTHH:MM:SS`), which keeps the logic testable.
+
+use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime};
+use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
+use serde::{Deserialize, Serialize};
+
+use crate::db;
+use crate::notes::{NOW, Result};
+
+/// Colours a session or a space can take; none means grey.
+pub const COLORS: [&str; 8] = ["indigo", "sky", "teal", "green", "amber", "orange", "rose", "violet"];
+/// Setting: minutes on a break before "still on a break?" rings; 0 turns it off.
+pub const PAUSE_REMINDER_KEY: &str = "pause_reminder";
+pub const PAUSE_REMINDER_DEFAULT: i64 = 10;
+/// Past its end without an end alert, a session rings "time to stop" this much later.
+const GRACE_MIN: i64 = 15;
+/// After this long past its planned end, a session can no longer be extended.
+const MAX_OVERRUN_MIN: i64 = 60;
+const MAX_TITLE: usize = 200;
+const NOW_FMT: &str = "%Y-%m-%dT%H:%M:%S";
+const TIME_FMT: &str = "%H:%M";
+
+fn err(e: rusqlite::Error) -> String {
+    e.to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SessionPage {
+    pub id: i64,
+    pub title: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Session {
+    pub id: i64,
+    pub title: String,
+    /// Local day, `YYYY-MM-DD`.
+    pub day: String,
+    /// `HH:MM`, both set or both empty (a session for the day, at no set time).
+    pub start: Option<String>,
+    pub end: Option<String>,
+    /// Picked for this session; `None` follows its space.
+    pub color: Option<String>,
+    /// Space of its first note, and that space's colour.
+    pub space_id: Option<i64>,
+    pub space_color: Option<String>,
+    pub pages: Vec<SessionPage>,
+    pub alert_start: bool,
+    pub alert_end: bool,
+    pub state: String,
+    /// Minutes added past the planned end ("+15 min").
+    pub extra_min: i64,
+    /// When it rings next (local `YYYY-MM-DDTHH:MM:SS`); on screen once reached.
+    pub call_at: Option<String>,
+    /// First day it was planned on, when carry-over moved it since.
+    pub carried_from: Option<String>,
+    /// Seconds worked in closed runs; add the open run (`run_started_at`) for live time.
+    pub worked_secs: i64,
+    pub run_started_at: Option<String>,
+    /// End of the last run: when the break began (paused) or when it ended.
+    pub last_run_end: Option<String>,
+    pub source: String,
+}
+
+impl Session {
+    fn is_active(&self) -> bool {
+        matches!(self.state.as_str(), "running" | "paused")
+    }
+
+    /// Planned end, then with the minutes added.
+    fn planned_end(&self) -> Option<NaiveDateTime> {
+        Some(at(&self.day, self.end.as_deref()?))
+    }
+
+    fn ends_at(&self) -> Option<NaiveDateTime> {
+        Some(self.planned_end()? + Duration::minutes(self.extra_min))
+    }
+}
+
+/// What the user sets on a session.
+#[derive(Debug, Default, Deserialize)]
+pub struct SessionInput {
+    pub title: String,
+    pub day: String,
+    pub start: Option<String>,
+    pub end: Option<String>,
+    pub color: Option<String>,
+    #[serde(default)]
+    pub page_ids: Vec<i64>,
+    #[serde(default)]
+    pub alert_start: bool,
+    #[serde(default)]
+    pub alert_end: bool,
+}
+
+// ---------------------------------------------------------------- time helpers
+
+fn parse_now(now: &str) -> Result<NaiveDateTime> {
+    NaiveDateTime::parse_from_str(now, NOW_FMT).map_err(|_| format!("Invalid now '{now}'"))
+}
+
+fn parse_time(t: &str) -> Result<NaiveTime> {
+    NaiveTime::parse_from_str(t, TIME_FMT).map_err(|_| format!("Invalid time '{t}', expected HH:MM"))
+}
+
+fn parse_day(d: &str) -> Result<NaiveDate> {
+    NaiveDate::parse_from_str(d, "%Y-%m-%d").map_err(|_| format!("Invalid day '{d}', expected YYYY-MM-DD"))
+}
+
+/// A stored day and `HH:MM`, both already validated.
+fn at(day: &str, time: &str) -> NaiveDateTime {
+    match (parse_day(day), parse_time(time)) {
+        (Ok(d), Ok(t)) => d.and_time(t),
+        _ => NaiveDateTime::MIN,
+    }
+}
+
+fn fmt(t: NaiveDateTime) -> String {
+    t.format(NOW_FMT).to_string()
+}
+
+fn today_of(now: &str) -> &str {
+    &now[..10.min(now.len())]
+}
+
+// ---------------------------------------------------------------- reading
+
+const COLS: &str = "s.id, s.title, s.day, s.start_time, s.end_time, s.color, s.alert_start, s.alert_end,
+    s.state, s.extra_min, s.call_at, s.carried_from, s.source,
+    (SELECT COALESCE(CAST(round(SUM(julianday(r.ended_at) - julianday(r.started_at)) * 86400) AS INTEGER), 0)
+       FROM session_runs r WHERE r.session_id = s.id AND r.ended_at IS NOT NULL),
+    (SELECT r.started_at FROM session_runs r WHERE r.session_id = s.id AND r.ended_at IS NULL),
+    (SELECT MAX(r.ended_at) FROM session_runs r WHERE r.session_id = s.id)";
+
+fn from_row(r: &Row) -> rusqlite::Result<Session> {
+    Ok(Session {
+        id: r.get(0)?,
+        title: r.get(1)?,
+        day: r.get(2)?,
+        start: r.get(3)?,
+        end: r.get(4)?,
+        color: r.get(5)?,
+        alert_start: r.get(6)?,
+        alert_end: r.get(7)?,
+        state: r.get(8)?,
+        extra_min: r.get(9)?,
+        call_at: r.get(10)?,
+        carried_from: r.get(11)?,
+        source: r.get(12)?,
+        worked_secs: r.get(13)?,
+        run_started_at: r.get(14)?,
+        last_run_end: r.get(15)?,
+        space_id: None,
+        space_color: None,
+        pages: Vec::new(),
+    })
+}
+
+/// Sessions matching `filter`, in day and time order, with their notes.
+fn load(conn: &Connection, filter: &str, args: &[&dyn rusqlite::ToSql]) -> Result<Vec<Session>> {
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT {COLS} FROM sessions s WHERE {filter}
+             ORDER BY s.day, s.start_time IS NOT NULL, s.start_time, s.id"
+        ))
+        .map_err(err)?;
+    let mut list: Vec<Session> =
+        stmt.query_map(args, from_row).map_err(err)?.collect::<rusqlite::Result<_>>().map_err(err)?;
+    if list.is_empty() {
+        return Ok(list);
+    }
+    // Their notes in one query; trashed notes stay linked but hidden.
+    let ids = list.iter().map(|s| s.id).collect::<Vec<_>>();
+    let marks = vec!["?"; ids.len()].join(",");
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT sp.session_id, p.id, p.title, p.space_id, sc.color
+             FROM session_pages sp
+             JOIN pages p ON p.id = sp.page_id AND p.deleted_at IS NULL
+             LEFT JOIN spaces sc ON sc.id = p.space_id
+             WHERE sp.session_id IN ({marks}) ORDER BY sp.position, p.id"
+        ))
+        .map_err(err)?;
+    let rows = stmt
+        .query_map(params_from_iter(&ids), |r| {
+            Ok((r.get::<_, i64>(0)?, SessionPage { id: r.get(1)?, title: r.get(2)? }, r.get(3)?, r.get(4)?))
+        })
+        .map_err(err)?;
+    for row in rows {
+        let (sid, page, space_id, space_color): (i64, SessionPage, Option<i64>, Option<String>) = row.map_err(err)?;
+        if let Some(s) = list.iter_mut().find(|s| s.id == sid) {
+            if s.pages.is_empty() {
+                s.space_id = space_id;
+                s.space_color = space_color;
+            }
+            s.pages.push(page);
+        }
+    }
+    Ok(list)
+}
+
+pub fn get(conn: &Connection, id: i64) -> Result<Session> {
+    load(conn, "s.id = ?1", &[&id])?.pop().ok_or_else(|| format!("Session {id} not found"))
+}
+
+/// Sessions from one day to another, both included.
+pub fn list_range(conn: &Connection, from: &str, to: &str) -> Result<Vec<Session>> {
+    parse_day(from)?;
+    parse_day(to)?;
+    load(conn, "s.day BETWEEN ?1 AND ?2", &[&from, &to])
+}
+
+/// The session running or on a break, if any (there is at most one).
+pub fn active(conn: &Connection) -> Result<Option<Session>> {
+    Ok(load(conn, "s.state IN ('running', 'paused')", &[])?.into_iter().next())
+}
+
+/// Sessions ringing now, soonest first.
+pub fn ringing(conn: &Connection, now: &str) -> Result<Vec<Session>> {
+    let mut list = load(conn, "s.call_at <= ?1 AND s.state IN ('planned', 'running', 'paused')", &[&now])?;
+    list.sort_by(|a, b| a.call_at.cmp(&b.call_at).then(a.id.cmp(&b.id)));
+    Ok(list)
+}
+
+/// Minutes on a break before it rings; 0 when turned off.
+pub fn pause_reminder(conn: &Connection) -> i64 {
+    db::get_setting(conn, PAUSE_REMINDER_KEY)
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(PAUSE_REMINDER_DEFAULT)
+}
+
+pub fn set_pause_reminder(conn: &Connection, minutes: i64) -> Result<i64> {
+    if !(0..=120).contains(&minutes) {
+        return Err(format!("Break reminder of {minutes} minutes is out of range"));
+    }
+    db::set_setting(conn, PAUSE_REMINDER_KEY, &minutes.to_string())?;
+    // A break going on now follows the new delay.
+    if let Some(s) = active(conn)?.filter(|s| s.state == "paused") {
+        plan_call(conn, &s)?;
+    }
+    Ok(minutes)
+}
+
+// ---------------------------------------------------------------- writing
+
+struct Clean {
+    title: String,
+    day: String,
+    start: Option<String>,
+    end: Option<String>,
+    color: Option<String>,
+    page_ids: Vec<i64>,
+}
+
+fn clean(conn: &Connection, input: &SessionInput) -> Result<Clean> {
+    let day = parse_day(input.day.trim())?.format("%Y-%m-%d").to_string();
+    let time = |t: &Option<String>| -> Result<Option<String>> {
+        match t.as_deref().map(str::trim) {
+            None | Some("") => Ok(None),
+            Some(t) => Ok(Some(parse_time(t)?.format(TIME_FMT).to_string())),
+        }
+    };
+    let (start, end) = match (time(&input.start)?, time(&input.end)?) {
+        (Some(s), Some(e)) if e > s => (Some(s), Some(e)),
+        (Some(_), Some(_)) => return Err("A session must end after it starts".into()),
+        (None, None) => (None, None),
+        _ => return Err("A session needs both a start and an end time, or neither".into()),
+    };
+    let color = match input.color.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(c) if COLORS.contains(&c) => Some(c.to_string()),
+        Some(c) => return Err(format!("Unknown colour '{c}', expected one of {COLORS:?}")),
+    };
+    let mut page_ids = Vec::new();
+    for id in &input.page_ids {
+        if !page_ids.contains(id) {
+            page_ids.push(*id);
+        }
+    }
+    let mut title = input.title.trim().to_string();
+    if title.is_empty() {
+        // Named after its first note when left blank.
+        if let Some(first) = page_ids.first() {
+            title = conn
+                .query_row("SELECT title FROM pages WHERE id = ?1 AND deleted_at IS NULL", params![first], |r| {
+                    r.get::<_, String>(0)
+                })
+                .optional()
+                .map_err(err)?
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+        }
+    }
+    if title.is_empty() {
+        return Err("Session title is empty".into());
+    }
+    if title.chars().count() > MAX_TITLE {
+        return Err(format!("Session title is longer than {MAX_TITLE} characters"));
+    }
+    Ok(Clean { title, day, start, end, color, page_ids })
+}
+
+fn set_pages(conn: &Connection, id: i64, page_ids: &[i64]) -> Result<()> {
+    conn.execute("DELETE FROM session_pages WHERE session_id = ?1", params![id]).map_err(err)?;
+    for (pos, pid) in page_ids.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO session_pages (session_id, page_id, position) VALUES (?1, ?2, ?3)",
+            params![id, pid, pos as i64],
+        )
+        .map_err(|e| format!("Note {pid}: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Sets when the session rings next, from its state.
+fn plan_call(conn: &Connection, s: &Session) -> Result<()> {
+    let call = match s.state.as_str() {
+        "planned" => match (&s.start, s.alert_start) {
+            (Some(start), true) => Some(at(&s.day, start)),
+            _ => None,
+        },
+        "running" => s.ends_at().map(|end| {
+            // Warned once already (end alert, or it was extended): ring at the end.
+            if s.alert_end || s.extra_min > 0 { end } else { end + Duration::minutes(GRACE_MIN) }
+        }),
+        "paused" => {
+            let after = pause_reminder(conn);
+            match (&s.last_run_end, after) {
+                (Some(since), 1..) => Some(parse_now(since)? + Duration::minutes(after)),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    set_call(conn, s.id, call.map(fmt))
+}
+
+fn set_call(conn: &Connection, id: i64, call: Option<String>) -> Result<()> {
+    conn.execute(
+        &format!("UPDATE sessions SET call_at = ?1, updated_at = {NOW} WHERE id = ?2"),
+        params![call, id],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+
+fn set_state(conn: &Connection, id: i64, state: &str) -> Result<Session> {
+    conn.execute(&format!("UPDATE sessions SET state = ?1, updated_at = {NOW} WHERE id = ?2"), params![state, id])
+        .map_err(err)?;
+    let s = get(conn, id)?;
+    plan_call(conn, &s)?;
+    get(conn, id)
+}
+
+pub fn create(conn: &Connection, input: &SessionInput, source: &str) -> Result<Session> {
+    let c = clean(conn, input)?;
+    conn.execute(
+        "INSERT INTO sessions (title, day, start_time, end_time, color, alert_start, alert_end, source)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![c.title, c.day, c.start, c.end, c.color, input.alert_start, input.alert_end, source],
+    )
+    .map_err(err)?;
+    let id = conn.last_insert_rowid();
+    set_pages(conn, id, &c.page_ids)?;
+    let s = get(conn, id)?;
+    plan_call(conn, &s)?;
+    get(conn, id)
+}
+
+/// Changes a session. Once it has started, its day and start stay as they were
+/// (reschedule it instead); its end can still move.
+pub fn update(conn: &Connection, id: i64, input: &SessionInput) -> Result<Session> {
+    let old = get(conn, id)?;
+    let c = clean(conn, input)?;
+    let planned = matches!(old.state.as_str(), "planned" | "skipped" | "missed");
+    if !planned && (c.day != old.day || c.start != old.start) {
+        return Err("A session that has started keeps its day and start; reschedule it instead".into());
+    }
+    // A missed or skipped session given a new time is planned again.
+    let state = if planned { "planned" } else { old.state.as_str() };
+    conn.execute(
+        &format!(
+            "UPDATE sessions SET title = ?1, day = ?2, start_time = ?3, end_time = ?4, color = ?5,
+               alert_start = ?6, alert_end = ?7, state = ?8,
+               carried_from = CASE WHEN day = ?2 THEN carried_from END, updated_at = {NOW}
+             WHERE id = ?9"
+        ),
+        params![c.title, c.day, c.start, c.end, c.color, input.alert_start, input.alert_end, state, id],
+    )
+    .map_err(err)?;
+    set_pages(conn, id, &c.page_ids)?;
+    let s = get(conn, id)?;
+    plan_call(conn, &s)?;
+    get(conn, id)
+}
+
+pub fn delete(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute("DELETE FROM sessions WHERE id = ?1", params![id]).map_err(err)?;
+    Ok(())
+}
+
+fn open_run(conn: &Connection, id: i64, now: &str) -> Result<()> {
+    conn.execute("INSERT INTO session_runs (session_id, started_at) VALUES (?1, ?2)", params![id, now])
+        .map_err(err)?;
+    Ok(())
+}
+
+fn close_run(conn: &Connection, id: i64, now: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE session_runs SET ended_at = MAX(started_at, ?2) WHERE session_id = ?1 AND ended_at IS NULL",
+        params![id, now],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+
+/// Ends a session: "done" when finished, "stopped" when left before its time is up.
+fn close(conn: &Connection, s: &Session, done: bool, now: &str) -> Result<Session> {
+    close_run(conn, s.id, now)?;
+    set_state(conn, s.id, if done { "done" } else { "stopped" })
+}
+
+/// Only one session runs at a time: starting one ends the other, quietly.
+fn end_others(conn: &Connection, id: i64, now: &str) -> Result<()> {
+    let n = parse_now(now)?;
+    if let Some(other) = active(conn)?.filter(|s| s.id != id) {
+        let over = other.ends_at().is_none_or(|e| n >= e);
+        close(conn, &other, over, now)?;
+    }
+    Ok(())
+}
+
+/// Starts a session now. A session for the day without times needs `until`
+/// (`HH:MM`): it then gets its slot, from now. A stopped one starts again while its
+/// slot lasts.
+pub fn start(conn: &Connection, id: i64, until: Option<&str>, now: &str) -> Result<Session> {
+    let s = get(conn, id)?;
+    let n = parse_now(now)?;
+    match s.state.as_str() {
+        "running" | "paused" => return Ok(s),
+        "planned" => {}
+        "stopped" if s.ends_at().is_some_and(|e| n < e) => {}
+        "stopped" => return Err("Its time is over: reschedule it to start again".into()),
+        other => return Err(format!("A {other} session cannot start")),
+    }
+    if s.start.is_none() || s.day != today_of(now) {
+        let Some(until) = until else {
+            return Err("Say until when this session runs".into());
+        };
+        let from = n.format(TIME_FMT).to_string();
+        let until = parse_time(until.trim())?.format(TIME_FMT).to_string();
+        if until <= from {
+            return Err("A session must end after it starts".into());
+        }
+        conn.execute(
+            &format!(
+                "UPDATE sessions SET day = ?1, start_time = ?2, end_time = ?3, extra_min = 0, updated_at = {NOW}
+                 WHERE id = ?4"
+            ),
+            params![today_of(now), from, until, id],
+        )
+        .map_err(err)?;
+    }
+    end_others(conn, id, now)?;
+    open_run(conn, id, now)?;
+    set_state(conn, id, "running")
+}
+
+pub fn pause(conn: &Connection, id: i64, now: &str) -> Result<Session> {
+    let s = get(conn, id)?;
+    if s.state != "running" {
+        return Err("Only a running session can take a break".into());
+    }
+    close_run(conn, id, now)?;
+    set_state(conn, id, "paused")
+}
+
+pub fn resume(conn: &Connection, id: i64, now: &str) -> Result<Session> {
+    let s = get(conn, id)?;
+    if s.state != "paused" {
+        return Err("Only a session on a break can resume".into());
+    }
+    open_run(conn, id, now)?;
+    set_state(conn, id, "running")
+}
+
+/// Ends the session now: `done` when finished, otherwise stopped (it can start
+/// again while its slot lasts).
+pub fn finish(conn: &Connection, id: i64, done: bool, now: &str) -> Result<Session> {
+    let s = get(conn, id)?;
+    if !s.is_active() {
+        return Err("Only a running session can end".into());
+    }
+    close(conn, &s, done, now)
+}
+
+/// "+15 min": the session runs `minutes` longer, from its end or from now when it
+/// is already over. A session planned next that would start before the new end
+/// starts at the new end instead (shorter, same end). Not once it is an hour past
+/// its planned end.
+pub fn extend(conn: &Connection, id: i64, minutes: i64, now: &str) -> Result<Session> {
+    if !(1..=60).contains(&minutes) {
+        return Err(format!("Extending by {minutes} minutes is out of range"));
+    }
+    let s = get(conn, id)?;
+    let n = parse_now(now)?;
+    let (Some(planned_end), Some(ends_at)) = (s.planned_end(), s.ends_at()) else {
+        return Err("Only a running session can be extended".into());
+    };
+    if !s.is_active() {
+        return Err("Only a running session can be extended".into());
+    }
+    if n >= planned_end + Duration::minutes(MAX_OVERRUN_MIN) {
+        return Err("It is an hour past its end: finish it or reschedule it".into());
+    }
+    // Whole minutes, so the next session can start exactly at the new end.
+    let extra = (ends_at.max(n) + Duration::minutes(minutes) - planned_end).num_minutes();
+    let new_end = planned_end + Duration::minutes(extra);
+    conn.execute(
+        &format!("UPDATE sessions SET extra_min = ?1, updated_at = {NOW} WHERE id = ?2"),
+        params![extra, id],
+    )
+    .map_err(err)?;
+    for next in next_ones(conn, &s, new_end)? {
+        conn.execute(
+            &format!("UPDATE sessions SET start_time = ?1, updated_at = {NOW} WHERE id = ?2"),
+            params![new_end.format(TIME_FMT).to_string(), next.id],
+        )
+        .map_err(err)?;
+        plan_call(conn, &get(conn, next.id)?)?;
+    }
+    let s = get(conn, id)?;
+    plan_call(conn, &s)?;
+    get(conn, id)
+}
+
+/// Planned sessions that start after `s` but before `new_end`, and end after it:
+/// those an extension pushes back.
+pub fn next_ones(conn: &Connection, s: &Session, new_end: NaiveDateTime) -> Result<Vec<Session>> {
+    let Some(start) = &s.start else { return Ok(Vec::new()) };
+    if new_end.date().format("%Y-%m-%d").to_string() != s.day {
+        return Ok(Vec::new());
+    }
+    let end = new_end.format(TIME_FMT).to_string();
+    load(
+        conn,
+        "s.state = 'planned' AND s.day = ?1 AND s.id != ?2 AND s.start_time >= ?3
+           AND s.start_time < ?4 AND s.end_time > ?4",
+        &[&s.day, &s.id, start, &end],
+    )
+}
+
+/// "In 5 minutes": rings again later (its start, or a break running long).
+pub fn snooze(conn: &Connection, id: i64, minutes: i64, now: &str) -> Result<Session> {
+    if !(1..=60).contains(&minutes) {
+        return Err(format!("Snooze of {minutes} minutes is out of range"));
+    }
+    let s = get(conn, id)?;
+    if !matches!(s.state.as_str(), "planned" | "paused") {
+        return Err("Only a start or a break can be put off".into());
+    }
+    set_call(conn, id, Some(fmt(parse_now(now)? + Duration::minutes(minutes))))?;
+    get(conn, id)
+}
+
+fn copy(conn: &Connection, s: &Session, day: &str, start: Option<&str>, end: Option<&str>) -> Result<Session> {
+    let input = SessionInput {
+        title: s.title.clone(),
+        day: day.into(),
+        start: start.map(Into::into),
+        end: end.map(Into::into),
+        color: s.color.clone(),
+        page_ids: s.pages.iter().map(|p| p.id).collect(),
+        alert_start: s.alert_start,
+        alert_end: s.alert_end,
+    };
+    create(conn, &input, &s.source)
+}
+
+/// "Not today": marked skipped, and the same session waits on the next day, at no
+/// set time.
+pub fn skip(conn: &Connection, id: i64, now: &str) -> Result<Session> {
+    let s = get(conn, id)?;
+    if s.state != "planned" {
+        return Err("Only a planned session can be skipped".into());
+    }
+    set_state(conn, id, "skipped")?;
+    let tomorrow = (parse_day(today_of(now))? + Duration::days(1)).format("%Y-%m-%d").to_string();
+    let day = if s.day.as_str() > today_of(now) { s.day.clone() } else { tomorrow };
+    copy(conn, &s, &day, None, None)
+}
+
+/// Plans the session at another time. One that has not started just moves; one
+/// that ran (or runs: it ends now) stays in the history and a copy is planned.
+pub fn reschedule(
+    conn: &Connection,
+    id: i64,
+    day: &str,
+    start: Option<&str>,
+    end: Option<&str>,
+    now: &str,
+) -> Result<Session> {
+    let s = get(conn, id)?;
+    if matches!(s.state.as_str(), "planned" | "skipped" | "missed") {
+        let input = SessionInput {
+            title: s.title.clone(),
+            day: day.into(),
+            start: start.map(Into::into),
+            end: end.map(Into::into),
+            color: s.color.clone(),
+            page_ids: s.pages.iter().map(|p| p.id).collect(),
+            alert_start: s.alert_start,
+            alert_end: s.alert_end,
+        };
+        return update(conn, id, &input);
+    }
+    if s.is_active() {
+        let over = s.ends_at().is_none_or(|e| parse_now(now).is_ok_and(|n| n >= e));
+        close(conn, &s, over, now)?;
+    }
+    copy(conn, &s, day, start, end)
+}
+
+/// Runs every second with the clock:
+/// - sessions for the day left undone move to today (`carry`, like notes did);
+/// - a planned session whose slot went by is missed;
+/// - one without a start alert starts by itself when its time comes (ending the
+///   one running, unless that one started later: the latest plan wins).
+///
+/// Returns whether anything changed.
+pub fn tick(conn: &Connection, now: &str, carry: bool) -> Result<bool> {
+    let today = today_of(now);
+    let mut changed = 0;
+    if carry {
+        changed += conn
+            .execute(
+                &format!(
+                    "UPDATE sessions SET carried_from = COALESCE(carried_from, day), day = ?1, updated_at = {NOW}
+                     WHERE state = 'planned' AND start_time IS NULL AND day < ?1"
+                ),
+                params![today],
+            )
+            .map_err(err)?;
+    }
+    changed += conn
+        .execute(
+            &format!(
+                "UPDATE sessions SET state = 'missed', call_at = NULL, updated_at = {NOW}
+                 WHERE state = 'planned' AND end_time IS NOT NULL AND day || 'T' || end_time || ':00' <= ?1"
+            ),
+            params![now],
+        )
+        .map_err(err)?;
+    let due: Option<i64> = conn
+        .query_row(
+            "SELECT s.id FROM sessions s
+             WHERE s.state = 'planned' AND s.alert_start = 0 AND s.start_time IS NOT NULL
+               AND s.day || 'T' || s.start_time || ':00' <= ?1
+               AND NOT EXISTS (SELECT 1 FROM sessions a WHERE a.state IN ('running', 'paused')
+                                 AND a.day || 'T' || COALESCE(a.start_time, '') >= s.day || 'T' || s.start_time)
+             ORDER BY s.day DESC, s.start_time DESC, s.id DESC LIMIT 1",
+            params![now],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(err)?;
+    if let Some(id) = due {
+        start(conn, id, None, now)?;
+        changed += 1;
+    }
+    Ok(changed > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+        crate::db::migrate(&conn).unwrap();
+        conn
+    }
+
+    fn slot(title: &str, start: &str, end: &str) -> SessionInput {
+        SessionInput {
+            title: title.into(),
+            day: "2026-11-27".into(),
+            start: Some(start.into()),
+            end: Some(end.into()),
+            ..Default::default()
+        }
+    }
+
+    fn day_only(title: &str, day: &str) -> SessionInput {
+        SessionInput { title: title.into(), day: day.into(), ..Default::default() }
+    }
+
+    const T: &str = "2026-11-27T";
+    fn now(time: &str) -> String {
+        format!("{T}{time}")
+    }
+
+    #[test]
+    fn create_validates_and_names_after_its_note() {
+        let c = db();
+        let s = create(&c, &slot("  Prosit ", "14:00", "15:30"), "user").unwrap();
+        assert_eq!((s.title.as_str(), s.start.as_deref(), s.state.as_str()), ("Prosit", Some("14:00"), "planned"));
+        assert_eq!(s.call_at, None, "no start alert, no ring");
+        assert!(create(&c, &slot("x", "15:00", "14:00"), "user").is_err());
+        assert!(create(&c, &slot("x", "25:00", "26:00"), "user").is_err());
+        assert!(create(&c, &SessionInput { end: None, ..slot("x", "14:00", "15:00") }, "user").is_err());
+        assert!(create(&c, &SessionInput { color: Some("pink".into()), ..slot("x", "14:00", "15:00") }, "user").is_err());
+        assert!(create(&c, &day_only(" ", "2026-11-27"), "user").is_err());
+
+        let space = crate::notes::create_space(&c, "School").unwrap();
+        c.execute("UPDATE spaces SET color = 'teal' WHERE id = ?1", params![space.id]).unwrap();
+        let p = crate::notes::create_page(&c, Some(space.id), "Report", "", "user").unwrap();
+        let q = crate::notes::create_page(&c, None, "Slides", "", "user").unwrap();
+        let s = create(&c, &SessionInput { page_ids: vec![p.id, q.id, p.id], ..day_only("", "2026-11-27") }, "user").unwrap();
+        assert_eq!(s.title, "Report");
+        assert_eq!(s.pages.iter().map(|p| p.title.as_str()).collect::<Vec<_>>(), ["Report", "Slides"]);
+        assert_eq!((s.space_id, s.space_color.as_deref()), (Some(space.id), Some("teal")));
+        crate::notes::trash_page(&c, p.id).unwrap();
+        let s = get(&c, s.id).unwrap();
+        assert_eq!((s.pages.len(), s.space_id), (1, None), "a trashed note is hidden");
+    }
+
+    #[test]
+    fn start_alert_rings_and_can_be_put_off() {
+        let c = db();
+        let s = create(&c, &SessionInput { alert_start: true, ..slot("Prosit", "14:00", "15:30") }, "user").unwrap();
+        assert_eq!(s.call_at.as_deref(), Some("2026-11-27T14:00:00"));
+        assert!(ringing(&c, &now("13:59:59")).unwrap().is_empty());
+        assert_eq!(ringing(&c, &now("14:00:00")).unwrap()[0].id, s.id);
+        // The clock never starts a session that rings: the user answers it.
+        assert!(!tick(&c, &now("14:00:01"), true).unwrap());
+        let s = snooze(&c, s.id, 5, &now("14:00:10")).unwrap();
+        assert_eq!(s.call_at.as_deref(), Some("2026-11-27T14:05:10"));
+        assert!(ringing(&c, &now("14:01:00")).unwrap().is_empty());
+        let s = start(&c, s.id, None, &now("14:05:20")).unwrap();
+        assert_eq!(s.state, "running");
+        assert_eq!(s.call_at.as_deref(), Some("2026-11-27T15:45:00"), "no end alert: rings 15 min past the end");
+    }
+
+    #[test]
+    fn time_worked_leaves_breaks_out() {
+        let c = db();
+        let s = create(&c, &slot("Code", "09:00", "11:00"), "user").unwrap();
+        start(&c, s.id, None, &now("09:00:00")).unwrap();
+        let p = pause(&c, s.id, &now("09:30:00")).unwrap();
+        assert_eq!((p.state.as_str(), p.worked_secs, p.run_started_at.as_deref()), ("paused", 1800, None));
+        assert_eq!(p.call_at.as_deref(), Some("2026-11-27T09:40:00"), "still on a break? after 10 min");
+        let p = snooze(&c, s.id, 5, &now("09:40:00")).unwrap();
+        assert_eq!(p.call_at.as_deref(), Some("2026-11-27T09:45:00"));
+        let r = resume(&c, s.id, &now("09:50:00")).unwrap();
+        assert_eq!((r.run_started_at.as_deref(), r.call_at.as_deref()), (Some("2026-11-27T09:50:00"), Some("2026-11-27T11:15:00")));
+        let d = finish(&c, s.id, true, &now("10:20:00")).unwrap();
+        assert_eq!((d.state.as_str(), d.worked_secs, d.call_at), ("done", 3600, None));
+        assert!(pause(&c, s.id, &now("10:21:00")).is_err());
+
+        // The break reminder follows the setting, and can be turned off.
+        let s = create(&c, &slot("More", "10:30", "11:00"), "user").unwrap();
+        start(&c, s.id, None, &now("10:30:00")).unwrap();
+        pause(&c, s.id, &now("10:35:00")).unwrap();
+        set_pause_reminder(&c, 20).unwrap();
+        assert_eq!(get(&c, s.id).unwrap().call_at.as_deref(), Some("2026-11-27T10:55:00"));
+        set_pause_reminder(&c, 0).unwrap();
+        assert_eq!(get(&c, s.id).unwrap().call_at, None);
+        assert!(set_pause_reminder(&c, -1).is_err());
+    }
+
+    #[test]
+    fn one_session_at_a_time() {
+        let c = db();
+        let a = create(&c, &slot("A", "09:00", "10:00"), "user").unwrap();
+        let b = create(&c, &slot("B", "09:30", "11:00"), "user").unwrap();
+        start(&c, a.id, None, &now("09:00:00")).unwrap();
+        start(&c, b.id, None, &now("09:20:00")).unwrap();
+        let a = get(&c, a.id).unwrap();
+        assert_eq!((a.state.as_str(), a.worked_secs), ("stopped", 1200), "ended early: stopped, not done");
+        assert_eq!(active(&c).unwrap().unwrap().id, b.id);
+        // Still in its slot: A can start again (and B ends).
+        let a = start(&c, a.id, None, &now("09:40:00")).unwrap();
+        assert_eq!(a.state, "running");
+        finish(&c, a.id, true, &now("10:00:00")).unwrap();
+        assert!(start(&c, b.id, None, &now("11:00:00")).is_err(), "its slot is over");
+    }
+
+    #[test]
+    fn day_sessions_start_with_a_slot_and_carry_over() {
+        let c = db();
+        let s = create(&c, &day_only("Read", "2026-11-25"), "user").unwrap();
+        assert!(tick(&c, &now("08:00:00"), true).unwrap());
+        let s = get(&c, s.id).unwrap();
+        assert_eq!((s.day.as_str(), s.carried_from.as_deref()), ("2026-11-27", Some("2026-11-25")));
+        assert!(!tick(&c, &now("08:00:01"), true).unwrap(), "nothing more to do");
+
+        assert!(start(&c, s.id, None, &now("13:20:30")).is_err(), "needs until when");
+        assert!(start(&c, s.id, Some("13:00"), &now("13:20:30")).is_err());
+        let s = start(&c, s.id, Some("14:00"), &now("13:20:30")).unwrap();
+        assert_eq!((s.start.as_deref(), s.end.as_deref(), s.state.as_str()), (Some("13:20"), Some("14:00"), "running"));
+
+        // Carry-over off: left where it was.
+        let old = create(&c, &day_only("Old", "2026-11-20"), "user").unwrap();
+        tick(&c, &now("08:00:00"), false).unwrap();
+        assert_eq!(get(&c, old.id).unwrap().day, "2026-11-20");
+    }
+
+    #[test]
+    fn the_clock_starts_and_misses_sessions() {
+        let c = db();
+        let a = create(&c, &slot("A", "09:00", "10:00"), "user").unwrap();
+        let b = create(&c, &slot("B", "10:00", "11:00"), "user").unwrap();
+        let gone = create(&c, &SessionInput { alert_start: true, ..slot("Gone", "06:00", "07:00") }, "user").unwrap();
+        assert!(!tick(&c, &now("05:59:00"), true).unwrap());
+        assert!(tick(&c, &now("09:00:00"), true).unwrap());
+        assert_eq!(get(&c, a.id).unwrap().state, "running");
+        assert_eq!(get(&c, gone.id).unwrap().state, "missed", "its slot went by");
+        assert!(tick(&c, &now("10:00:00"), true).unwrap());
+        assert_eq!(get(&c, a.id).unwrap().state, "done", "B took over at A's end");
+        assert_eq!(get(&c, b.id).unwrap().state, "running");
+
+        // Overlapping plans: the latest one runs, the earlier never takes it back.
+        let c = db();
+        let early = create(&c, &slot("Early", "09:00", "12:00"), "user").unwrap();
+        let late = create(&c, &slot("Late", "09:30", "10:00"), "user").unwrap();
+        tick(&c, &now("09:45:00"), true).unwrap();
+        tick(&c, &now("09:45:01"), true).unwrap();
+        assert_eq!(active(&c).unwrap().unwrap().id, late.id);
+        assert_eq!(get(&c, early.id).unwrap().state, "planned");
+        finish(&c, late.id, true, &now("10:00:00")).unwrap();
+        tick(&c, &now("10:00:01"), true).unwrap();
+        assert_eq!(active(&c).unwrap().unwrap().id, early.id, "once free, the earlier one runs for the rest of its slot");
+    }
+
+    #[test]
+    fn extending_pushes_the_next_session_and_stops_after_an_hour() {
+        let c = db();
+        let a = create(&c, &SessionInput { alert_end: true, ..slot("A", "13:00", "14:00") }, "user").unwrap();
+        let b = create(&c, &SessionInput { alert_start: true, ..slot("B", "14:00", "15:30") }, "user").unwrap();
+        let far = create(&c, &slot("Far", "16:00", "17:00"), "user").unwrap();
+        let a = start(&c, a.id, None, &now("13:00:00")).unwrap();
+        assert_eq!(a.call_at.as_deref(), Some("2026-11-27T14:00:00"), "end alert: rings at the end");
+        let ringing_ids = ringing(&c, &now("14:00:00")).unwrap().into_iter().map(|s| s.id).collect::<Vec<_>>();
+        assert_eq!(ringing_ids, [a.id, b.id], "one screen: A ends, B starts");
+
+        let a = extend(&c, a.id, 15, &now("14:00:30")).unwrap();
+        assert_eq!((a.extra_min, a.call_at.as_deref()), (15, Some("2026-11-27T14:15:00")));
+        let b = get(&c, b.id).unwrap();
+        assert_eq!((b.start.as_deref(), b.end.as_deref(), b.call_at.as_deref()), (Some("14:15"), Some("15:30"), Some("2026-11-27T14:15:00")));
+        assert_eq!(get(&c, far.id).unwrap().start.as_deref(), Some("16:00"));
+
+        // Late on it: extending counts from now.
+        let a = extend(&c, a.id, 15, &now("14:40:00")).unwrap();
+        assert_eq!(a.extra_min, 55);
+        assert!(extend(&c, a.id, 15, &now("15:00:00")).is_err(), "an hour past its planned end");
+        assert!(extend(&c, far.id, 15, &now("15:00:00")).is_err(), "not running");
+    }
+
+    #[test]
+    fn not_today_moves_it_to_tomorrow() {
+        let c = db();
+        let p = crate::notes::create_page(&c, None, "Report", "", "user").unwrap();
+        let s = create(
+            &c,
+            &SessionInput { alert_start: true, color: Some("rose".into()), page_ids: vec![p.id], ..slot("Write", "14:00", "15:00") },
+            "user",
+        )
+        .unwrap();
+        let next = skip(&c, s.id, &now("14:00:05")).unwrap();
+        assert_eq!(get(&c, s.id).unwrap().state, "skipped");
+        assert_eq!((next.day.as_str(), next.start.as_deref(), next.state.as_str()), ("2026-11-28", None, "planned"));
+        assert_eq!((next.color.as_deref(), next.pages.len(), next.alert_start), (Some("rose"), 1, true));
+        assert!(skip(&c, s.id, &now("14:00:06")).is_err());
+    }
+
+    #[test]
+    fn reschedule_moves_or_copies() {
+        let c = db();
+        let s = create(&c, &slot("A", "09:00", "10:00"), "user").unwrap();
+        let moved = reschedule(&c, s.id, "2026-11-28", Some("09:00"), Some("10:00"), &now("08:00:00")).unwrap();
+        assert_eq!((moved.id, moved.day.as_str()), (s.id, "2026-11-28"), "not started: moved");
+
+        let r = create(&c, &slot("R", "09:00", "10:00"), "user").unwrap();
+        start(&c, r.id, None, &now("09:00:00")).unwrap();
+        let copy = reschedule(&c, r.id, "2026-11-28", None, None, &now("09:30:00")).unwrap();
+        assert_ne!(copy.id, r.id);
+        assert_eq!((get(&c, r.id).unwrap().state.as_str(), copy.state.as_str()), ("stopped", "planned"));
+
+        let missed = create(&c, &slot("M", "06:00", "07:00"), "user").unwrap();
+        tick(&c, &now("08:00:00"), true).unwrap();
+        let back = update(&c, missed.id, &slot("M", "18:00", "19:00")).unwrap();
+        assert_eq!(back.state, "planned", "given a new time, a missed session is planned again");
+        assert!(update(&c, r.id, &slot("R", "11:00", "12:00")).is_err(), "it ran: reschedule instead");
+    }
+}

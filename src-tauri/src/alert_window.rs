@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
-use crate::Db;
 use crate::alerts;
+use crate::{Db, db, notes, sessions, sessions_cmd};
 
 /// Alert windows are labelled "alert-0" (primary screen, plays the sound), "alert-1"…
 pub const PREFIX: &str = "alert-";
@@ -34,7 +34,8 @@ pub fn resync(app: &AppHandle) {
     std::thread::spawn(move || sync(&app));
 }
 
-/// Fires due alerts, then opens, refreshes or closes the alert windows to match.
+/// Moves sessions along with the clock, fires due alerts, then opens, refreshes or
+/// closes the alert windows to match.
 pub fn sync(app: &AppHandle) {
     // One sync at a time (the clock and commands both call it): otherwise one could
     // read "nothing on screen" just before the other opens windows, then close them.
@@ -42,7 +43,15 @@ pub fn sync(app: &AppHandle) {
     let fired: Vec<i64> = {
         let db = app.state::<Db>();
         let Ok(conn) = db.0.lock() else { return };
-        if let Err(e) = alerts::fire_due(&conn, &alerts::local_now()) {
+        let now = alerts::local_now();
+        match sessions::tick(&conn, &now, db::setting_enabled(&conn, notes::CARRY_OVER_KEY)) {
+            Ok(true) => {
+                let _ = app.emit(sessions_cmd::CHANGED, ());
+            }
+            Ok(false) => {}
+            Err(e) => eprintln!("[vity] sessions: {e}"),
+        }
+        if let Err(e) = alerts::fire_due(&conn, &now) {
             eprintln!("[vity] alerts: {e}");
         }
         alerts::list_fired(&conn).map(|v| v.into_iter().map(|a| a.id).collect()).unwrap_or_default()

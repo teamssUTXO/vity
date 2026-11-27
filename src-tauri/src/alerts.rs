@@ -1,4 +1,5 @@
-//! Alerts: a message shown full screen at a local date and time, optionally repeating.
+//! Alerts (reminders, in the app): a message shown at a local date and time, optionally
+//! repeating; in a corner card, or full screen when important.
 //! Plain functions over a SQLite connection, shared with the future `--mcp` mode.
 //!
 //! Times are local and minute-precise: `fire_at` is "YYYY-MM-DDTHH:MM". A snooze
@@ -33,6 +34,7 @@ pub struct Alert {
     pub page_id: Option<i64>,
     /// Title of the linked note, when there is one (and it is not in the trash).
     pub page_title: Option<String>,
+    pub important: bool,
     pub state: String,
     pub source: String,
     pub created_at: String,
@@ -47,11 +49,13 @@ pub struct AlertInput {
     pub fire_at: String,
     pub recurrence: Option<String>,
     pub page_id: Option<i64>,
+    #[serde(default)]
+    pub important: bool,
 }
 
 const COLS: &str = "a.id, a.message, a.fire_at, a.recurrence, a.snoozed_until, a.page_id,
                     CASE WHEN p.deleted_at IS NULL THEN p.title END, a.state, a.source, a.created_at,
-                    a.updated_at";
+                    a.updated_at, a.important";
 const FROM: &str = "FROM alerts a LEFT JOIN pages p ON p.id = a.page_id";
 
 fn from_row(r: &Row) -> rusqlite::Result<Alert> {
@@ -67,6 +71,7 @@ fn from_row(r: &Row) -> rusqlite::Result<Alert> {
         source: r.get(8)?,
         created_at: r.get(9)?,
         updated_at: r.get(10)?,
+        important: r.get(11)?,
     })
 }
 
@@ -110,8 +115,9 @@ pub fn get(conn: &Connection, id: i64) -> Result<Alert> {
 pub fn create(conn: &Connection, input: &AlertInput, source: &str) -> Result<Alert> {
     let (message, fire_at, recurrence) = clean(input)?;
     conn.execute(
-        "INSERT INTO alerts (message, fire_at, recurrence, page_id, source) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![message, fire_at, recurrence, input.page_id, source],
+        "INSERT INTO alerts (message, fire_at, recurrence, page_id, important, source)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![message, fire_at, recurrence, input.page_id, input.important, source],
     )
     .map_err(err)?;
     get(conn, conn.last_insert_rowid())
@@ -123,10 +129,10 @@ pub fn update(conn: &Connection, id: i64, input: &AlertInput) -> Result<Alert> {
     let n = conn
         .execute(
             &format!(
-                "UPDATE alerts SET message = ?1, fire_at = ?2, recurrence = ?3, page_id = ?4,
-                   snoozed_until = NULL, state = 'pending', updated_at = {NOW} WHERE id = ?5"
+                "UPDATE alerts SET message = ?1, fire_at = ?2, recurrence = ?3, page_id = ?4, important = ?5,
+                   snoozed_until = NULL, state = 'pending', updated_at = {NOW} WHERE id = ?6"
             ),
-            params![message, fire_at, recurrence, input.page_id, id],
+            params![message, fire_at, recurrence, input.page_id, input.important, id],
         )
         .map_err(err)?;
     if n == 0 {
@@ -324,7 +330,7 @@ mod tests {
     }
 
     fn input(message: &str, fire_at: &str, recurrence: Option<&str>) -> AlertInput {
-        AlertInput { message: message.into(), fire_at: fire_at.into(), recurrence: recurrence.map(Into::into), page_id: None }
+        AlertInput { message: message.into(), fire_at: fire_at.into(), recurrence: recurrence.map(Into::into), ..Default::default() }
     }
 
     #[test]
@@ -332,6 +338,9 @@ mod tests {
         let c = db();
         let a = create(&c, &input("  Call Sam ", "2026-11-27T15:00", None), "user").unwrap();
         assert_eq!((a.message.as_str(), a.fire_at.as_str(), a.state.as_str()), ("Call Sam", "2026-11-27T15:00", "pending"));
+        assert!(!a.important, "a corner card unless said otherwise");
+        let i = AlertInput { important: true, ..input("Rent", "2026-11-27T15:00", None) };
+        assert!(create(&c, &i, "user").unwrap().important);
         assert!(create(&c, &input(" ", "2026-11-27T15:00", None), "user").is_err());
         assert!(create(&c, &input("x", "2026-11-27 15:00", None), "user").is_err());
         assert!(create(&c, &input("x", "2026-11-27T25:00", None), "user").is_err());

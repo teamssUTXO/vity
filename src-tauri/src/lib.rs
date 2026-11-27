@@ -9,6 +9,8 @@ mod hotkey;
 mod i18n;
 mod notes;
 mod notes_cmd;
+mod sessions;
+mod sessions_cmd;
 mod tray;
 mod window;
 
@@ -198,6 +200,23 @@ pub fn run() {
             alerts_cmd::focus_position_set,
             alerts_cmd::focus_fit,
             alerts_cmd::focus_expand,
+            sessions_cmd::sessions_list,
+            sessions_cmd::session_get,
+            sessions_cmd::session_active,
+            sessions_cmd::sessions_ringing,
+            sessions_cmd::session_create,
+            sessions_cmd::session_update,
+            sessions_cmd::session_delete,
+            sessions_cmd::session_start,
+            sessions_cmd::session_pause,
+            sessions_cmd::session_resume,
+            sessions_cmd::session_finish,
+            sessions_cmd::session_extend,
+            sessions_cmd::session_snooze,
+            sessions_cmd::session_skip,
+            sessions_cmd::session_reschedule,
+            sessions_cmd::pause_reminder_get,
+            sessions_cmd::pause_reminder_set,
             notes_cmd::spaces_list,
             notes_cmd::space_create,
             notes_cmd::space_rename,

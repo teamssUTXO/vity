@@ -24,6 +24,7 @@ export function DatePicker({
   label,
   iconOnly = false,
   clearable = true,
+  placeholder,
 }: {
   value: string | null;
   onChange: (iso: string) => void;
@@ -31,6 +32,8 @@ export function DatePicker({
   /** Compact trigger for list rows: just the calendar icon. */
   iconOnly?: boolean;
   clearable?: boolean;
+  /** Shown with no day picked (by default "Pick a date"). */
+  placeholder?: string;
 }) {
   const { t, locale, intl } = useI18n();
   const selected = value ? fromIsoDay(value) : undefined;
@@ -61,7 +64,7 @@ export function DatePicker({
             }`}
           >
             <CalendarDays aria-hidden />
-            {value ? formatDay(value, intl) : t("date.pick")}
+            {value ? formatDay(value, intl) : (placeholder ?? t("date.pick"))}
           </button>
         )
       }

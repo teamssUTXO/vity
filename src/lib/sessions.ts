@@ -51,6 +51,17 @@ export type Session = {
   /** When the break began (paused) or when it ended. */
   last_run_end: string | null;
   source: string;
+  /** The series it comes from, and how that series repeats. */
+  series_id: number | null;
+  repeat: Repeat | null;
+};
+
+/** How a session repeats (see series.rs). */
+export type Repeat = {
+  /** Days of the week it comes back on: bit 0 is Monday, bit 6 Sunday. */
+  weekdays: number;
+  /** Last day it comes back; null repeats for good. */
+  until: string | null;
 };
 
 export type SessionInput = {
@@ -76,9 +87,18 @@ export const sessions = {
   active: () => call<Session | null>("session_active"),
   /** Ringing now: their start, their end, or a break running long. */
   ringing: () => call<Session[]>("sessions_ringing"),
-  create: (input: SessionInput) => call<Session>("session_create", { input }),
+  /** With `repeat`, starts a series and returns its first session. */
+  create: (input: SessionInput, repeat: Repeat | null = null) => call<Session>("session_create", { input, repeat }),
+  /** This session only, even in a series. */
   update: (id: number, input: SessionInput) => call<Session>("session_update", { id, input }),
-  remove: (id: number) => call<void>("session_delete", { id }),
+  /**
+   * This session and its series from it on: with a repeat the series changes (or
+   * starts here), without one it ends with this session.
+   */
+  updateFollowing: (id: number, input: SessionInput, repeat: Repeat | null) =>
+    call<Session>("session_update_following", { id, input, repeat }),
+  /** With `following`, its series ends before it. */
+  remove: (id: number, following = false) => call<void>("session_delete", { id, following }),
   /** Starts it now; one without times runs `until` (`HH:MM`). Ends the one running. */
   start: (id: number, until?: string) => call<Session>("session_start", { id, until }),
   pause: (id: number) => call<Session>("session_pause", { id }),
@@ -148,4 +168,28 @@ export function clock(secs: number) {
   const m = Math.floor((s % 3600) / 60);
   const sec = String(s % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
+
+/** Weekday masks (bit 0 is Monday). */
+export const EVERY_DAY = 0b111_1111;
+export const WEEKDAYS = 0b001_1111;
+/** The bit of the weekday of a `YYYY-MM-DD` day. */
+export const weekdayBit = (day: string) => 1 << ((new Date(`${day}T12:00:00`).getDay() + 6) % 7);
+
+export const sameRepeat = (a: Repeat | null, b: Repeat | null) =>
+  a === b || (!!a && !!b && a.weekdays === b.weekdays && (a.until ?? null) === (b.until ?? null));
+
+/** The days of a mask, Monday first, as dates of a week (to name them with Intl). */
+export const maskDays = (mask: number) =>
+  Array.from({ length: 7 }, (_, i) => i).filter((i) => mask & (1 << i)).map((i) => new Date(2024, 0, 1 + i));
+
+type RepeatKey = "repeat.daily" | "repeat.weekdays" | "repeat.weekly";
+/** "Every day", "Weekdays", "Every Monday", "Mon, Wed, Fri". */
+export function repeatLabel(t: (key: RepeatKey, vars?: Record<string, string>) => string, intl: string, r: Repeat) {
+  if (r.weekdays === EVERY_DAY) return t("repeat.daily");
+  if (r.weekdays === WEEKDAYS) return t("repeat.weekdays");
+  const days = maskDays(r.weekdays);
+  if (days.length === 1) return t("repeat.weekly", { day: new Intl.DateTimeFormat(intl, { weekday: "long" }).format(days[0]) });
+  const short = new Intl.DateTimeFormat(intl, { weekday: "short" });
+  return days.map((d) => short.format(d)).join(", ");
 }

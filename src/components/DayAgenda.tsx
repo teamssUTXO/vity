@@ -5,6 +5,7 @@ import { Bell, Check } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Alert } from "../lib/alerts";
 import { TINT, colorOf, endMin, fromMin, nowMin, toMin, type Session } from "../lib/sessions";
+import { RepeatMark } from "./RepeatPicker";
 
 /** Height of one hour, and the step times snap to. */
 const HOUR = 48;
@@ -284,6 +285,7 @@ export function AgendaColumn({
                   <span className={`truncate text-[12.5px] font-semibold text-ink ${s.state === "done" ? "line-through decoration-1" : ""}`}>
                     {s.title}
                   </span>
+                  {s.repeat && <RepeatMark repeat={s.repeat} className="text-muted" />}
                 </span>
                 <span className="truncate text-[11px] text-muted tabular-nums">
                   {fromMin(a)} – {fromMin(b)}

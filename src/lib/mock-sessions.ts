@@ -2,7 +2,7 @@
 // sessions.rs closely enough to build the UI; the clock (auto start, missed,
 // carry-over) and the rings are left to the real app.
 import { toIsoDay } from "./dates";
-import { fromMin, toMin, type Color, type Session, type SessionInput } from "./sessions";
+import { fromMin, toMin, weekdayBit, type Color, type Repeat, type Session, type SessionInput } from "./sessions";
 
 type Note = { id: number; title: string; space_id: number | null };
 type Ctx = { notes: () => Note[]; spaceColor: (id: number | null) => Color | null; nextId: () => number };
@@ -40,6 +40,20 @@ function clean(input: SessionInput, ctx: Ctx) {
   return { ...input, title, page_ids: [...new Set(input.page_ids)] };
 }
 
+/** A series' days: four weeks from `from` on its weekdays (series.rs makes them as time goes). */
+function seriesDays(from: string, r: Repeat) {
+  const days: string[] = [];
+  for (let i = 0; i < 28; i++) {
+    const d = new Date(`${from}T12:00:00`);
+    d.setDate(d.getDate() + i);
+    const day = toIsoDay(d);
+    if (r.until && day > r.until) break;
+    if (r.weekdays & weekdayBit(day)) days.push(day);
+  }
+  return days;
+}
+let lastSeries = 0;
+
 const order = (a: Row, b: Row) =>
   a.day.localeCompare(b.day) || Number(a.start !== null) - Number(b.start !== null) || (a.start ?? "").localeCompare(b.start ?? "") || a.id - b.id;
 
@@ -72,8 +86,32 @@ export function sessionCall(cmd: string, a: Record<string, unknown>, ctx: Ctx): 
       return [];
     case "session_create": {
       const input = clean(a.input as SessionInput, ctx);
-      const r: Row = { id: ctx.nextId(), state: "planned", extra_min: 0, call_at: null, carried_from: null, source: "user", runs: [], ...input };
-      rows.push(r);
+      const repeat = (a.repeat as Repeat | null) ?? null;
+      const make = (day: string, series_id: number | null): Row => {
+        const r: Row = { id: ctx.nextId(), state: "planned", extra_min: 0, call_at: null, carried_from: null, source: "user", runs: [], ...input, day, series_id, repeat };
+        rows.push(r);
+        return r;
+      };
+      if (!repeat) return out(make(input.day, null));
+      const sid = ++lastSeries;
+      const made = seriesDays(input.day, repeat).map((d) => make(d, sid));
+      if (!made.length) throw new Error("This repeat takes no day before it ends");
+      return out(made[0]);
+    }
+    case "session_update_following": {
+      const r = find(Number(a.id));
+      const input = clean(a.input as SessionInput, ctx);
+      const repeat = (a.repeat as Repeat | null) ?? null;
+      const sid = r.series_id ?? ++lastSeries;
+      const next = rows.filter((x) => x.series_id === sid && x.day > r.day && x.state === "planned");
+      for (const x of next) rows.splice(rows.indexOf(x), 1);
+      Object.assign(r, input, { series_id: repeat || r.series_id ? sid : null, repeat });
+      if (repeat) {
+        for (const day of seriesDays(r.day, repeat).filter((d) => d > r.day)) {
+          rows.push({ ...r, ...input, id: ctx.nextId(), day, state: "planned", runs: [], extra_min: 0, call_at: null });
+        }
+      }
+      for (const x of rows.filter((x) => x.series_id === sid)) x.repeat = repeat;
       return out(r);
     }
     case "session_update": {
@@ -82,9 +120,12 @@ export function sessionCall(cmd: string, a: Record<string, unknown>, ctx: Ctx): 
       if (r.state === "missed" || r.state === "skipped") r.state = "planned";
       return out(r);
     }
-    case "session_delete":
-      rows.splice(rows.indexOf(find(Number(a.id))), 1);
+    case "session_delete": {
+      const r = find(Number(a.id));
+      const gone = a.following && r.series_id ? rows.filter((x) => x.series_id === r.series_id && x.day >= r.day && (x === r || x.state === "planned")) : [r];
+      for (const x of gone) rows.splice(rows.indexOf(x), 1);
       return null;
+    }
     case "session_start": {
       const r = find(Number(a.id));
       const now = new Date();
@@ -127,7 +168,7 @@ export function sessionCall(cmd: string, a: Record<string, unknown>, ctx: Ctx): 
       r.state = "skipped";
       const d = new Date();
       d.setDate(d.getDate() + 1);
-      const copy: Row = { ...r, id: ctx.nextId(), day: toIsoDay(d), start: null, end: null, state: "planned", runs: [], call_at: null };
+      const copy: Row = { ...r, id: ctx.nextId(), day: toIsoDay(d), start: null, end: null, state: "planned", runs: [], call_at: null, series_id: null, repeat: null };
       rows.push(copy);
       return out(copy);
     }
@@ -162,7 +203,14 @@ export function seedSessions(ctx: Ctx, notes: { review: number; printer: number;
   live.state = "running";
   live.runs.push({ from: `${day(0)}T${at(h - 1)}:00`, to: `${day(0)}T${at(h - 1, 40)}:00` }, { from: localNow(new Date(Date.now() - 9 * 60_000)), to: null });
   plan({ title: "Prosit réseau", day: day(0), start: at(h + 2), end: at(h + 3, 30), color: "teal", alert_start: true });
-  plan({ title: "Sport", day: day(0), start: at(h + 4), end: at(h + 4, 45), color: "rose" });
+  sessionCall(
+    "session_create",
+    {
+      input: { title: "Sport", day: day(0), start: at(h + 4), end: at(h + 4, 45), color: "rose", page_ids: [], alert_start: false, alert_end: false },
+      repeat: { weekdays: 0b001_0101 | weekdayBit(day(0)), until: null },
+    },
+    ctx,
+  );
   plan({ title: "", day: day(0), page_ids: [notes.printer] });
   plan({ title: "", day: day(0), page_ids: [notes.dentist] });
   plan({ title: "Write the release notes", day: day(2), start: "10:00", end: "11:30", alert_start: true });

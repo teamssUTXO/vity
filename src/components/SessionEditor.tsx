@@ -9,13 +9,17 @@ import {
   TINT,
   fromMin,
   isActive,
+  sameRepeat,
   sessions,
   toMin,
+  weekdayBit,
   type Color,
+  type Repeat,
   type Session,
   type SessionInput,
 } from "../lib/sessions";
 import { DatePicker } from "./DatePicker";
+import { RepeatPicker } from "./RepeatPicker";
 import { TimePicker } from "./TimePicker";
 import { Button, ConfirmDialog, IconButton } from "./ui";
 
@@ -37,6 +41,13 @@ export function newInput(day: string, start: string | null = null, end: string |
 
 const WIDTH = 360;
 const GAP = 10;
+
+/** What a series copies to its sessions: all but the day. */
+const template = (i: SessionInput) =>
+  JSON.stringify([i.title.trim(), i.start, i.end, i.color, i.page_ids, i.alert_start, i.alert_end]);
+
+/** For a session of a series: this one only, or this one and the next ones. */
+type Scope = "this" | "following";
 
 /** Next to its anchor (right, else left), kept inside the window. */
 function usePlacement(anchor: DOMRect | undefined) {
@@ -222,8 +233,9 @@ function Check2({ checked, disabled, onChange, children }: { checked: boolean; d
 
 /**
  * Creates or changes a session, in a card next to what opened it: title, notes,
- * day and times, colour, and when to ring. Enter saves, Escape or a click outside
- * leaves it as it was.
+ * day and times, how it repeats, colour, and when to ring. Enter saves, Escape or
+ * a click outside leaves it as it was. For a session of a series, a change the
+ * series would copy asks whether it is for this one or for the next ones too.
  */
 export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: () => void }) {
   const { t } = useI18n();
@@ -233,16 +245,20 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
   const [pages, setPages] = useState(open.pages);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const session = open.session;
+  const [repeat, setRepeat] = useState<Repeat | null>(session?.repeat ?? null);
+  /** Asking "this one or the next ones too?" before saving or deleting. */
+  const [ask, setAsk] = useState<"save" | "delete" | null>(null);
+  /** Asking before deleting time worked: with the next ones of its series, or not. */
+  const [confirm, setConfirm] = useState<boolean | null>(null);
   const title = useRef<HTMLInputElement>(null);
   const { box, pos } = usePlacement(open.anchor);
-  const session = open.session;
   const started = !!session && isActive(session);
   const timed = draft.start !== null;
 
   // Escape on the way back up, so the lists inside (time, date, notes) close first.
   useEffect(() => {
-    if (confirm) return;
+    if (confirm !== null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented) onClose();
     };
@@ -262,6 +278,11 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
 
   const auto = (spaces.find((s) => s.id === pages[0]?.space_id)?.color ?? "gray") as Color | "gray";
   const set = (patch: Partial<SessionInput>) => setDraft((d) => ({ ...d, ...patch }));
+  // "Every week" follows the day it is on.
+  const setDay = (day: string) => {
+    if (repeat?.weekdays === weekdayBit(draft.day)) setRepeat({ ...repeat, weekdays: weekdayBit(day) });
+    set({ day });
+  };
   const setTimed = (on: boolean) => {
     if (!on) return set({ start: null, end: null, alert_start: false, alert_end: false });
     const start = 9 * 60;
@@ -273,27 +294,41 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
     set({ start, end: fromMin(Math.min(toMin(start) + len, 24 * 60 - 1)) });
   };
 
-  const save = async () => {
+  const save = async (scope?: Scope) => {
     if (busy) return;
+    const input = { ...draft, page_ids: pages.map((p) => p.id) };
+    let run: () => Promise<Session>;
+    if (!session) run = () => sessions.create(input, repeat);
+    else if (!session.series_id)
+      run = () => (repeat ? sessions.updateFollowing(session.id, input, repeat) : sessions.update(session.id, input));
+    // A new way to repeat is for the series, from this one on.
+    else if (!sameRepeat(repeat, session.repeat)) run = () => sessions.updateFollowing(session.id, input, repeat);
+    // Only moved: the series has nothing to copy.
+    else if (template(input) === template(open.input)) run = () => sessions.update(session.id, input);
+    else if (!scope) return setAsk("save");
+    else
+      run = () =>
+        scope === "following" ? sessions.updateFollowing(session.id, input, repeat) : sessions.update(session.id, input);
     setBusy(true);
     setError("");
-    const input = { ...draft, page_ids: pages.map((p) => p.id) };
     try {
-      await (session ? sessions.update(session.id, input) : sessions.create(input));
+      await run();
       bump();
       onClose();
     } catch (e) {
       setError(String(e));
+      setAsk(null);
     } finally {
       setBusy(false);
     }
   };
-  const remove = async () => {
+  const remove = async (following: boolean) => {
     if (!session) return;
-    await sessions.remove(session.id);
+    await sessions.remove(session.id, following);
     bump();
     onClose();
   };
+  const deleting = (following: boolean) => (session?.worked_secs ? setConfirm(following) : void remove(following));
 
   return (
     <>
@@ -332,7 +367,7 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-1">
               <span className={started ? "pointer-events-none opacity-50" : ""}>
-                <DatePicker value={draft.day} clearable={false} label={t("session.when")} onChange={(day) => day && set({ day })} />
+                <DatePicker value={draft.day} clearable={false} label={t("session.when")} onChange={(day) => day && setDay(day)} />
               </span>
               <div role="radiogroup" aria-label={t("session.when")} className="ml-auto flex gap-0.5 rounded-lg bg-soft p-0.5">
                 {[false, true].map((on) => (
@@ -362,6 +397,10 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
               </div>
             )}
           </div>
+        </Field>
+
+        <Field label={t("session.repeat")}>
+          <RepeatPicker day={draft.day} value={repeat} onChange={setRepeat} />
         </Field>
 
         <Field label={t("session.color")}>
@@ -397,31 +436,54 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
           </p>
         )}
 
-        <div className="flex items-center gap-2 pt-1">
-          {session && (
-            <IconButton
-              label={t("session.delete")}
-              data-session-delete
-              onClick={() => (session.worked_secs > 0 ? setConfirm(true) : void remove())}
-            >
-              <Trash2 />
-            </IconButton>
-          )}
-          <Button className="ml-auto" onClick={onClose}>
-            {t("common.cancel")}
-          </Button>
-          <Button variant="primary" data-session-save disabled={busy} onClick={() => void save()}>
-            {session ? t("session.save") : t("session.create")}
-          </Button>
-        </div>
+        {ask ? (
+          <div data-session-scope={ask} className="animate-pop flex flex-col gap-2 border-t border-line pt-3">
+            <span className="text-[12px] text-muted">{t(ask === "save" ? "session.scopeSave" : "session.scopeDelete")}</span>
+            <div className="flex gap-2">
+              {(["this", "following"] as const).map((scope) => (
+                <Button
+                  key={scope}
+                  data-scope={scope}
+                  disabled={busy}
+                  variant={ask === "save" && scope === "following" ? "primary" : "secondary"}
+                  className={`justify-center whitespace-nowrap ${scope === "following" ? "flex-1" : ""} ${ask === "delete" ? "text-danger" : ""}`}
+                  onClick={() => (ask === "save" ? void save(scope) : deleting(scope === "following"))}
+                >
+                  {t(scope === "this" ? "session.scopeThis" : "session.scopeFollowing")}
+                </Button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setAsk(null)} className="self-center text-[12px] text-faint hover:text-muted">
+              {t("common.cancel")}
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 pt-1">
+            {session && (
+              <IconButton
+                label={t("session.delete")}
+                data-session-delete
+                onClick={() => (session.series_id ? setAsk("delete") : deleting(false))}
+              >
+                <Trash2 />
+              </IconButton>
+            )}
+            <Button className="ml-auto" onClick={onClose}>
+              {t("common.cancel")}
+            </Button>
+            <Button variant="primary" data-session-save disabled={busy} onClick={() => void save()}>
+              {session ? t("session.save") : t("session.create")}
+            </Button>
+          </div>
+        )}
       </div>
-      {confirm && (
+      {confirm !== null && (
         <ConfirmDialog
           title={t("session.delete")}
           body={t("session.deleteConfirm")}
           confirmLabel={t("common.delete")}
-          onConfirm={() => void remove()}
-          onClose={() => setConfirm(false)}
+          onConfirm={() => void remove(confirm)}
+          onClose={() => setConfirm(null)}
         />
       )}
     </>

@@ -9,6 +9,7 @@ mod hotkey;
 mod i18n;
 mod notes;
 mod notes_cmd;
+mod series;
 mod sessions;
 mod sessions_cmd;
 mod tray;
@@ -200,6 +201,7 @@ pub fn run() {
             sessions_cmd::sessions_ringing,
             sessions_cmd::session_create,
             sessions_cmd::session_update,
+            sessions_cmd::session_update_following,
             sessions_cmd::session_delete,
             sessions_cmd::session_start,
             sessions_cmd::session_pause,

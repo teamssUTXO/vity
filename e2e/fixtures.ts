@@ -28,8 +28,13 @@ export async function cleanup(page: Page) {
   for (const p of pages.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "page_trash", { id: p.id });
   const trash = await invoke<{ id: number; title: string }[]>(page, "trash_list");
   for (const p of trash.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "trash_purge", { id: p.id });
-  const sessions = await invoke<{ id: number; title: string }[]>(page, "sessions_list", { from: day(-40), to: day(40) });
-  for (const s of sessions.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "session_delete", { id: s.id });
+  // One at a time, with the next ones of its series: those go with it.
+  for (;;) {
+    const sessions = await invoke<{ id: number; title: string }[]>(page, "sessions_list", { from: day(-40), to: day(40) });
+    const s = sessions.find((x) => x.title.startsWith("e2e"));
+    if (!s) break;
+    await invoke(page, "session_delete", { id: s.id, following: true });
+  }
   const upcoming = await invoke<{ id: number; message: string }[]>(page, "alerts_list");
   const answered = await invoke<{ alert_id: number | null; message: string }[]>(page, "alerts_recent", { limit: 50 });
   const ids = new Set([

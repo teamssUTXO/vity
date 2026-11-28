@@ -5,6 +5,7 @@ import { useBump } from "../lib/data";
 import { formatDay } from "../lib/dates";
 import { TINT, colorOf, endMin, formatDuration, fromMin, sessions, workedSecs, type Session } from "../lib/sessions";
 import { useDraggableSession } from "./NoteDnd";
+import { RepeatMark } from "./RepeatPicker";
 import { newInput } from "./SessionEditor";
 
 /** One session of the day: its time, colour, title, notes, and how it went. */
@@ -36,6 +37,7 @@ function Row({ session, onOpen }: { session: Session; onOpen: (s: Session, ancho
           <span className={`truncate font-medium ${over || faded ? "text-faint" : ""} ${s.state === "done" ? "line-through" : ""}`}>
             {s.title}
           </span>
+          {s.repeat && <RepeatMark repeat={s.repeat} className="text-faint" />}
           {s.carried_from && s.state === "planned" && (
             <span title={t("session.carriedHint", { day: formatDay(s.carried_from, intl) })} className="flex shrink-0 items-center gap-1 text-xs text-warn">
               <CornerDownRight aria-hidden className="size-3" />

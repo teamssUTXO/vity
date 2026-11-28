@@ -6,7 +6,7 @@ import { useI18n } from "../i18n";
 import { useData } from "../lib/data";
 import { formatDay, fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
 import { notes } from "../lib/notes";
-import { TINT, formatDuration, sessions, toMin, workedSecs, type Color, type Session } from "../lib/sessions";
+import { TINT, formatDuration, repeatLabel, sessions, toMin, workedSecs, type Color, type Session } from "../lib/sessions";
 import { PageHeader } from "./PageHeader";
 
 type Period = "week" | "month";
@@ -132,6 +132,56 @@ function ByDay({ days, secs, today }: { days: string[]; secs: number[]; today: s
   );
 }
 
+type Series = { id: number; title: string; color: Color | "gray"; rule: string; list: Session[] };
+
+/** How each series held over the period: one mark per session, filled when done. */
+function BySeries({ series }: { series: Series[] }) {
+  const { t, intl } = useI18n();
+  return (
+    <ul className="flex flex-col" aria-label={t("review.series")}>
+      {series.map((s) => {
+        const done = s.list.filter((x) => x.state === "done").length;
+        const secs = s.list.reduce((sum, x) => sum + workedSecs(x), 0);
+        const ink = TINT[s.color].ink;
+        return (
+          <li
+            key={s.id}
+            data-review-series={s.id}
+            className="grid grid-cols-[minmax(0,180px)_minmax(0,1fr)_auto] items-center gap-4 border-b border-line py-2.5 text-[13px] last:border-0"
+          >
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate font-medium">{s.title}</span>
+              <span className="truncate text-[12px] text-muted">{s.rule}</span>
+            </span>
+            <span className="flex flex-wrap items-center gap-1">
+              {s.list.map((x) => (
+                <span
+                  key={x.id}
+                  role="img"
+                  aria-label={`${formatDay(x.day, intl)}: ${t(`session.state.${x.state}`)}`}
+                  title={`${formatDay(x.day, intl)} · ${t(`session.state.${x.state}`)}`}
+                  className="size-3 rounded-full border-2"
+                  style={
+                    x.state === "done"
+                      ? { background: ink, borderColor: ink }
+                      : x.state === "stopped"
+                        ? { borderColor: ink }
+                        : { borderColor: x.state === "missed" ? "var(--color-warn)" : "var(--color-line-strong)" }
+                  }
+                />
+              ))}
+            </span>
+            <span className="flex items-baseline gap-3 text-right whitespace-nowrap text-muted tabular-nums">
+              <span>{t("review.seriesDone", { done, count: s.list.length })}</span>
+              <span className="w-14">{secs >= 60 ? formatDuration(t, secs) : ""}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 const STATE_TONE: Record<string, string> = {
   done: "bg-ok-bg text-ok",
   stopped: "bg-soft text-muted",
@@ -144,7 +194,8 @@ const STATE_TONE: Record<string, string> = {
 /**
  * The review: how the time set aside was really spent, over a week or a month.
  * Time worked and planned, sessions done, missed or skipped, the time per project
- * (the space of the session's first note) and per day, then the history.
+ * (the space of the session's first note) and per day, how each series held,
+ * then the history.
  */
 export function ReviewView() {
   const { t, intl, locale } = useI18n();
@@ -181,6 +232,23 @@ export function ReviewView() {
   }
   const byProject = [...projects.values()].sort((a, b) => b.secs - a.secs);
   const byDay = days.map((d) => past.filter((s) => s.day === d).reduce((sum, s) => sum + workedSecs(s), 0));
+  const series = new Map<number, Series>();
+  for (const s of past) {
+    if (s.series_id === null || !s.repeat) continue;
+    const space = spaces.find((x) => x.id === s.space_id);
+    const row = series.get(s.series_id) ?? {
+      id: s.series_id,
+      title: s.title,
+      color: (s.color ?? space?.color ?? "gray") as Color | "gray",
+      rule: repeatLabel(t, intl, s.repeat),
+      list: [],
+    };
+    row.list.push(s);
+    // Named as its latest session is.
+    row.title = s.title;
+    series.set(s.series_id, row);
+  }
+  const bySeries = [...series.values()].sort((a, b) => b.list.length - a.list.length || a.title.localeCompare(b.title));
   const history = [...past].sort((a, b) => b.day.localeCompare(a.day) || (b.start ?? "").localeCompare(a.start ?? ""));
 
   const title =
@@ -244,6 +312,13 @@ export function ReviewView() {
         <h3 className="text-[13px] font-medium text-muted">{t("review.byDay")}</h3>
         <ByDay days={days} secs={byDay} today={today} />
       </section>
+
+      {bySeries.length > 0 && (
+        <section className="flex flex-col gap-1">
+          <h3 className="text-[13px] font-medium text-muted">{t("review.series")}</h3>
+          <BySeries series={bySeries} />
+        </section>
+      )}
 
       <section className="flex flex-col gap-2">
         <h3 className="text-[13px] font-medium text-muted">{t("review.history")}</h3>

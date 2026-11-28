@@ -66,6 +66,56 @@ test("the week shows each day's sessions by the hour, and those at no set time o
   await expect(app.locator("main section [data-day-session]", { hasText: "e2e week block" })).toBeVisible();
 });
 
+test("a session repeats every day; changed from one on, then deleted with the next ones", async ({ app }) => {
+  const titles = async (from: number, to: number) =>
+    (await invoke<Session[]>(app, "sessions_list", { from: day(from), to: day(to) }))
+      .filter((s) => s.title.startsWith("e2e"))
+      .map((s) => s.title);
+  await invoke(app, "session_create", {
+    input: { title: "e2e daily", day: day(1), start: "21:00", end: "21:30", color: null, page_ids: [], alert_start: false, alert_end: false },
+  });
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-view=dayGridMonth]").click();
+  const open = async (offset: number, title: string) => {
+    await app.locator(`td[data-date="${day(offset)}"]`).click();
+    await app.locator("main section [data-day-session]", { hasText: title }).click();
+    await expect(app.locator("[data-session-title]")).toHaveValue(title);
+  };
+
+  // Every day, from the editor.
+  await open(1, "e2e daily");
+  await app.locator("[data-session-repeat]").click();
+  await app.getByRole("menuitemradio").nth(1).click();
+  await app.locator("[data-session-save]").click();
+  await expect.poll(() => titles(1, 4)).toEqual(["e2e daily", "e2e daily", "e2e daily", "e2e daily"]);
+
+  // Renamed from the second day on: the first keeps its name.
+  await open(2, "e2e daily");
+  await app.locator("[data-session-title]").fill("e2e daily renamed");
+  await app.locator("[data-session-save]").click();
+  await app.locator("[data-session-scope=save] [data-scope=following]").click();
+  await expect.poll(() => titles(1, 4)).toEqual(["e2e daily", "e2e daily renamed", "e2e daily renamed", "e2e daily renamed"]);
+  await expect(app.locator(`main section [data-day-session]`, { hasText: "e2e daily renamed" }).getByRole("img")).toBeVisible();
+
+  // Deleted from the third day on: the series ends the day before.
+  await open(3, "e2e daily renamed");
+  await app.locator("[data-session-delete]").click();
+  await app.locator("[data-session-scope=delete] [data-scope=following]").click();
+  await expect.poll(() => titles(1, 30)).toEqual(["e2e daily", "e2e daily renamed"]);
+});
+
+test("the review shows how a series held", async ({ app }) => {
+  test.skip(at(0).slice(11) < "00:05", "Too early in the day: its session is not over yet.");
+  const s = await invoke<Session & { series_id: number }>(app, "session_create", {
+    input: { title: "e2e series review", day: day(0), start: "00:00", end: "00:01", color: null, page_ids: [], alert_start: false, alert_end: false },
+    repeat: { weekdays: 0b111_1111, until: null },
+  });
+  // The clock finds its slot gone by.
+  await expect.poll(async () => (await invoke<Session>(app, "session_get", { id: s.id })).state).toBe("missed");
+  await app.locator("[data-nav=review]").click();
+  await expect(app.locator(`[data-review-series="${s.series_id}"]`)).toContainText("e2e series review");
+});
+
 test("the review counts the sessions of the week, per project and in the history", async ({ app }) => {
   const active = await invoke<Session | null>(app, "session_active");
   test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");

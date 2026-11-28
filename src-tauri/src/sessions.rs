@@ -15,6 +15,9 @@
 //! change of state plans its next ring: its start, its end, "time to stop" after an
 //! overrun, or "still on a break?". Times are local, like alerts; "now" always comes
 //! from the caller (`YYYY-MM-DDTHH:MM:SS`), which keeps the logic testable.
+//!
+//! A session may belong to a series (see `series.rs`): it is then one of the days
+//! a repeating session comes back on, and otherwise a session like any other.
 
 use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
@@ -22,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db;
 use crate::notes::{NOW, Result};
+use crate::series::{self, Repeat};
 
 /// Colours a session or a space can take; none means grey. New spaces take them in
 /// this order, which keeps neighbours apart (see `COLORS` in sessions.ts).
@@ -36,6 +40,7 @@ const GRACE_MIN: i64 = 15;
 /// After this long past its planned end, a session can no longer be extended.
 const MAX_OVERRUN_MIN: i64 = 60;
 const MAX_TITLE: usize = 200;
+pub(crate) const DAY_FMT: &str = "%Y-%m-%d";
 const NOW_FMT: &str = "%Y-%m-%dT%H:%M:%S";
 const TIME_FMT: &str = "%H:%M";
 
@@ -80,6 +85,9 @@ pub struct Session {
     /// End of the last run: when the break began (paused) or when it ended.
     pub last_run_end: Option<String>,
     pub source: String,
+    /// The series it comes from, and how that series repeats.
+    pub series_id: Option<i64>,
+    pub repeat: Option<Repeat>,
 }
 
 impl Session {
@@ -98,7 +106,7 @@ impl Session {
 }
 
 /// What the user sets on a session.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Clone, Deserialize)]
 pub struct SessionInput {
     pub title: String,
     pub day: String,
@@ -115,16 +123,16 @@ pub struct SessionInput {
 
 // ---------------------------------------------------------------- time helpers
 
-fn parse_now(now: &str) -> Result<NaiveDateTime> {
+pub(crate) fn parse_now(now: &str) -> Result<NaiveDateTime> {
     NaiveDateTime::parse_from_str(now, NOW_FMT).map_err(|_| format!("Invalid now '{now}'"))
 }
 
-fn parse_time(t: &str) -> Result<NaiveTime> {
+pub(crate) fn parse_time(t: &str) -> Result<NaiveTime> {
     NaiveTime::parse_from_str(t, TIME_FMT).map_err(|_| format!("Invalid time '{t}', expected HH:MM"))
 }
 
-fn parse_day(d: &str) -> Result<NaiveDate> {
-    NaiveDate::parse_from_str(d, "%Y-%m-%d").map_err(|_| format!("Invalid day '{d}', expected YYYY-MM-DD"))
+pub(crate) fn parse_day(d: &str) -> Result<NaiveDate> {
+    NaiveDate::parse_from_str(d, DAY_FMT).map_err(|_| format!("Invalid day '{d}', expected YYYY-MM-DD"))
 }
 
 /// A stored day and `HH:MM`, both already validated.
@@ -139,7 +147,7 @@ fn fmt(t: NaiveDateTime) -> String {
     t.format(NOW_FMT).to_string()
 }
 
-fn today_of(now: &str) -> &str {
+pub(crate) fn today_of(now: &str) -> &str {
     &now[..10.min(now.len())]
 }
 
@@ -150,7 +158,8 @@ const COLS: &str = "s.id, s.title, s.day, s.start_time, s.end_time, s.color, s.a
     (SELECT COALESCE(CAST(round(SUM(julianday(r.ended_at) - julianday(r.started_at)) * 86400) AS INTEGER), 0)
        FROM session_runs r WHERE r.session_id = s.id AND r.ended_at IS NOT NULL),
     (SELECT r.started_at FROM session_runs r WHERE r.session_id = s.id AND r.ended_at IS NULL),
-    (SELECT MAX(r.ended_at) FROM session_runs r WHERE r.session_id = s.id)";
+    (SELECT MAX(r.ended_at) FROM session_runs r WHERE r.session_id = s.id),
+    s.series_id, ss.weekdays, ss.last_day";
 
 fn from_row(r: &Row) -> rusqlite::Result<Session> {
     Ok(Session {
@@ -170,6 +179,11 @@ fn from_row(r: &Row) -> rusqlite::Result<Session> {
         worked_secs: r.get(13)?,
         run_started_at: r.get(14)?,
         last_run_end: r.get(15)?,
+        series_id: r.get(16)?,
+        repeat: match r.get::<_, Option<u8>>(17)? {
+            Some(weekdays) => Some(Repeat { weekdays, until: r.get(18)? }),
+            None => None,
+        },
         space_id: None,
         space_color: None,
         pages: Vec::new(),
@@ -180,7 +194,7 @@ fn from_row(r: &Row) -> rusqlite::Result<Session> {
 fn load(conn: &Connection, filter: &str, args: &[&dyn rusqlite::ToSql]) -> Result<Vec<Session>> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT {COLS} FROM sessions s WHERE {filter}
+            "SELECT {COLS} FROM sessions s LEFT JOIN session_series ss ON ss.id = s.series_id WHERE {filter}
              ORDER BY s.day, s.start_time IS NOT NULL, s.start_time, s.id"
         ))
         .map_err(err)?;
@@ -272,17 +286,17 @@ pub fn set_pause_reminder(conn: &Connection, minutes: i64) -> Result<i64> {
 
 // ---------------------------------------------------------------- writing
 
-struct Clean {
-    title: String,
-    day: String,
-    start: Option<String>,
-    end: Option<String>,
-    color: Option<String>,
-    page_ids: Vec<i64>,
+pub(crate) struct Clean {
+    pub title: String,
+    pub day: String,
+    pub start: Option<String>,
+    pub end: Option<String>,
+    pub color: Option<String>,
+    pub page_ids: Vec<i64>,
 }
 
-fn clean(conn: &Connection, input: &SessionInput) -> Result<Clean> {
-    let day = parse_day(input.day.trim())?.format("%Y-%m-%d").to_string();
+pub(crate) fn clean(conn: &Connection, input: &SessionInput) -> Result<Clean> {
+    let day = parse_day(input.day.trim())?.format(DAY_FMT).to_string();
     let time = |t: &Option<String>| -> Result<Option<String>> {
         match t.as_deref().map(str::trim) {
             None | Some("") => Ok(None),
@@ -343,7 +357,7 @@ fn set_pages(conn: &Connection, id: i64, page_ids: &[i64]) -> Result<()> {
 }
 
 /// Sets when the session rings next, from its state.
-fn plan_call(conn: &Connection, s: &Session) -> Result<()> {
+pub(crate) fn plan_call(conn: &Connection, s: &Session) -> Result<()> {
     let call = match s.state.as_str() {
         "planned" => match (&s.start, s.alert_start) {
             (Some(start), true) => Some(at(&s.day, start)),
@@ -568,7 +582,7 @@ pub fn extend(conn: &Connection, id: i64, minutes: i64, now: &str) -> Result<Ses
 /// those an extension pushes back.
 pub fn next_ones(conn: &Connection, s: &Session, new_end: NaiveDateTime) -> Result<Vec<Session>> {
     let Some(start) = &s.start else { return Ok(Vec::new()) };
-    if new_end.date().format("%Y-%m-%d").to_string() != s.day {
+    if new_end.date().format(DAY_FMT).to_string() != s.day {
         return Ok(Vec::new());
     }
     let end = new_end.format(TIME_FMT).to_string();
@@ -608,15 +622,19 @@ fn copy(conn: &Connection, s: &Session, day: &str, start: Option<&str>, end: Opt
 }
 
 /// "Not today": marked skipped, and the same session waits on the next day, at no
-/// set time.
+/// set time. Returns it; for a series that comes back that day anyway, returns
+/// the series' own session for that day instead of making a second one.
 pub fn skip(conn: &Connection, id: i64, now: &str) -> Result<Session> {
     let s = get(conn, id)?;
     if s.state != "planned" {
         return Err("Only a planned session can be skipped".into());
     }
     set_state(conn, id, "skipped")?;
-    let tomorrow = (parse_day(today_of(now))? + Duration::days(1)).format("%Y-%m-%d").to_string();
+    let tomorrow = (parse_day(today_of(now))? + Duration::days(1)).format(DAY_FMT).to_string();
     let day = if s.day.as_str() > today_of(now) { s.day.clone() } else { tomorrow };
+    if let Some(next) = s.series_id.map(|sid| series::session_on(conn, sid, &day)).transpose()?.flatten() {
+        return Ok(next);
+    }
     copy(conn, &s, &day, None, None)
 }
 
@@ -652,7 +670,9 @@ pub fn reschedule(
 }
 
 /// Runs every second with the clock:
-/// - sessions for the day left undone move to today (`carry`, like notes did);
+/// - repeating sessions are made for the days ahead (see `series::fill`);
+/// - sessions for the day left undone move to today (`carry`, like notes did),
+///   except those of a series, which come back on their own days: they are missed;
 /// - a planned session whose slot went by is missed;
 /// - one without a start alert starts by itself when its time comes (ending the
 ///   one running, unless that one started later: the latest plan wins).
@@ -660,13 +680,13 @@ pub fn reschedule(
 /// Returns whether anything changed.
 pub fn tick(conn: &Connection, now: &str, carry: bool) -> Result<bool> {
     let today = today_of(now);
-    let mut changed = 0;
+    let mut changed = series::fill(conn, &series::horizon(now)?)?;
     if carry {
         changed += conn
             .execute(
                 &format!(
                     "UPDATE sessions SET carried_from = COALESCE(carried_from, day), day = ?1, updated_at = {NOW}
-                     WHERE state = 'planned' AND start_time IS NULL AND day < ?1"
+                     WHERE state = 'planned' AND start_time IS NULL AND day < ?1 AND series_id IS NULL"
                 ),
                 params![today],
             )
@@ -676,9 +696,10 @@ pub fn tick(conn: &Connection, now: &str, carry: bool) -> Result<bool> {
         .execute(
             &format!(
                 "UPDATE sessions SET state = 'missed', call_at = NULL, updated_at = {NOW}
-                 WHERE state = 'planned' AND end_time IS NOT NULL AND day || 'T' || end_time || ':00' <= ?1"
+                 WHERE state = 'planned' AND (day || 'T' || end_time || ':00' <= ?1
+                    OR (end_time IS NULL AND series_id IS NOT NULL AND day < ?2))"
             ),
-            params![now],
+            params![now, today],
         )
         .map_err(err)?;
     let due: Option<i64> = conn

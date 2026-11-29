@@ -49,6 +49,7 @@ export const fr: Messages = {
   "settings.shortcutHint": "Marche depuis n'importe quelle application. Clique dessus pour en choisir un autre.",
   "settings.shortcutConflict": "Pris par une autre application. Choisis-en un autre.",
   "settings.shortcutRecord": "Appuie sur les touches…",
+  "settings.shortcutChange": "Modifier",
   "settings.shortcutRecordHint": "Garde Ctrl, Alt, Maj ou Win avec une touche. Échap annule.",
   "settings.shortcutReset": "Revenir à {key}",
   "settings.shortcutFailed": "{key} est impossible : une autre application le tient.",

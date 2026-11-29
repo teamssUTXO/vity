@@ -68,7 +68,7 @@ fn set_locale(app: AppHandle, db: State<Db>, hotkey: State<HotkeyState>, locale:
         let conn = db.0.lock().unwrap();
         db::set_setting(&conn, "locale", locale.code())?;
     }
-    let shortcut = hotkey.0.lock().unwrap().shortcut.clone();
+    let shortcut = hotkey.0.lock().unwrap().label.clone();
     tray::apply_locale(&app, locale, &shortcut);
     Ok(())
 }
@@ -110,7 +110,7 @@ fn set_hotkey(app: AppHandle, db: State<Db>, shortcut: String) -> Result<HotkeyS
         let conn = db.0.lock().unwrap();
         db::set_setting(&conn, "hotkey", &status.shortcut)?;
     }
-    tray::apply_locale(&app, read_locale(&db), &status.shortcut);
+    tray::apply_locale(&app, read_locale(&db), &status.label);
     Ok(status)
 }
 
@@ -155,7 +155,7 @@ pub fn run() {
             // The clock: moves sessions along, rings, and shows the bar.
             alert_window::start(&handle);
             let status = hotkey::register(&handle, &shortcut);
-            tray::create(app, locale, &status.shortcut)?;
+            tray::create(app, locale, &status.label)?;
 
             // Only the installed build registers itself at login: a dev build would
             // leave a Run entry pointing at target/debug.

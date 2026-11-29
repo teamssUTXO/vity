@@ -253,7 +253,7 @@ export function Today({ status }: { status: AppStatus | null }) {
       {status && !status.hotkey.registered && (
         <div role="alert" className="flex items-start gap-2.5 rounded-xl bg-warn-bg px-4 py-3 text-[13px] text-warn">
           <TriangleAlert aria-hidden className="mt-px size-4 shrink-0" />
-          <span>{rich("today.hotkeyConflict", { key: <kbd>{shortcut(status.hotkey.shortcut)}</kbd> })}</span>
+          <span>{rich("today.hotkeyConflict", { key: <kbd>{shortcut(status.hotkey.label)}</kbd> })}</span>
         </div>
       )}
 

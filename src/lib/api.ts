@@ -3,6 +3,8 @@ import type { Locale } from "../i18n";
 
 export type HotkeyStatus = {
   shortcut: string;
+  /** As the keyboard shows it: punctuation keys by the character they type here. */
+  label: string;
   registered: boolean;
   /** Raw OS error; the UI shows its own translated message. */
   error: string | null;

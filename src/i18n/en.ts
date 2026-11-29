@@ -52,6 +52,7 @@ export const en = {
   "settings.shortcutHint": "Works from any app. Click it to pick another.",
   "settings.shortcutConflict": "Taken by another app. Pick another one.",
   "settings.shortcutRecord": "Press the keys…",
+  "settings.shortcutChange": "Change",
   "settings.shortcutRecordHint": "Hold Ctrl, Alt, Shift or Win with a key. Escape cancels.",
   "settings.shortcutReset": "Back to {key}",
   "settings.shortcutFailed": "{key} can't be used: another app holds it.",

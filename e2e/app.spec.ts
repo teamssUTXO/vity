@@ -423,16 +423,16 @@ test("the show / hide shortcut is changed by pressing the new keys", async ({ ap
   try {
     await app.locator("[data-nav=settings]").click();
     const field = app.locator("[data-shortcut-field]");
-    await field.click();
-    await expect(field).toHaveAttribute("aria-pressed", "true");
+    await app.locator("[data-shortcut-change]").click();
+    await expect(field).toHaveAttribute("data-shortcut-field", "recording");
     // Without a modifier it waits for one.
     await app.keyboard.press("F9");
-    await expect(field).toHaveAttribute("aria-pressed", "true");
+    await expect(field).toHaveAttribute("data-shortcut-field", "recording");
     await app.keyboard.press("Control+Alt+Shift+F9");
-    await expect(field).toHaveAttribute("aria-pressed", "false");
-    await expect(field).toContainText("Ctrl + Alt");
+    await expect(field).toHaveAttribute("data-shortcut-field", "idle");
+    await expect(field.locator("kbd")).toHaveText(["Ctrl", "Alt", /Shift|Maj/, "F9"]);
     const now = (await invoke<{ hotkey: { shortcut: string; registered: boolean } }>(app, "get_app_status")).hotkey;
-    expect(now).toEqual({ shortcut: "Ctrl+Alt+Shift+F9", registered: true, error: null });
+    expect(now).toMatchObject({ shortcut: "Ctrl+Alt+Shift+F9", label: "Ctrl+Alt+Shift+F9", registered: true, error: null });
   } finally {
     await invoke(app, "set_hotkey", { shortcut: before });
   }

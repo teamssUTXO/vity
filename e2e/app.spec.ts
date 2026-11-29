@@ -84,8 +84,9 @@ test("a session repeats every day; changed from one on, then deleted with the ne
 
   // Every day, from the editor.
   await open(1, "e2e daily");
-  await app.locator("[data-session-repeat]").click();
-  await app.getByRole("menuitemradio").nth(1).click();
+  await app.locator("[data-repeat-preset=daily]").click();
+  // Repeating, "until" shows right away, for good by default.
+  await expect(app.locator("[data-repeat-until]")).toBeVisible();
   await app.locator("[data-session-save]").click();
   await expect.poll(() => titles(1, 4)).toEqual(["e2e daily", "e2e daily", "e2e daily", "e2e daily"]);
 

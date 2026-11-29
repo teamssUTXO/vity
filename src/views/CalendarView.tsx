@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -8,7 +8,7 @@ import frLocale from "@fullcalendar/core/locales/fr";
 import type { DatesSetArg, DayCellContentArg } from "@fullcalendar/core";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { WeekAgenda } from "../components/DayAgenda";
-import { SessionEditor, newInput, type EditorOpen } from "../components/SessionEditor";
+import { SessionEditor, newInput, type EditorOpen, type Slot } from "../components/SessionEditor";
 import { SessionList } from "../components/SessionList";
 import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -154,7 +154,14 @@ export function CalendarView() {
 
   const api = () => cal.current?.getApi();
 
-  const [editor, setEditor] = useState<EditorOpen | null>(null);
+  const [editor, setEditor] = useState<(EditorOpen & { n: number }) | null>(null);
+  /** A slot picked on the week while the editor is open. */
+  const [slot, setSlot] = useState<Slot | null>(null);
+  const edit = (o: EditorOpen) => {
+    setSlot(null);
+    setEditor((e) => ({ ...o, n: (e?.n ?? 0) + 1 }));
+  };
+  const close = useCallback(() => setEditor(null), []);
 
   const { data: rangeSessions } = useData(
     () => (range ? sessions.list(range.from, range.to) : Promise.resolve([])),
@@ -179,7 +186,7 @@ export function CalendarView() {
     }
     return m;
   }, [rangeSessions]);
-  const open = (s: Session, anchor?: DOMRect) => setEditor({ session: s, input: inputOf(s), pages: s.pages, anchor });
+  const open = (s: Session) => edit({ session: s, input: inputOf(s), pages: s.pages });
 
   const changeView = (next: View, date = selected) => {
     if (next === view) return;
@@ -351,7 +358,10 @@ export function CalendarView() {
               changeView("dayGridMonth", d);
             }}
             onOpenUntimed={open}
-            onCreate={(day, start, end, anchor) => setEditor({ input: newInput(day, start, end), pages: [], anchor })}
+            // With the editor open, a slot picked on the week moves what it edits.
+            onCreate={(day, start, end) =>
+              editor ? setSlot((x) => ({ day, start, end, n: (x?.n ?? 0) + 1 })) : edit({ input: newInput(day, start, end), pages: [] })
+            }
             onOpen={open}
             onChange={(s, start, end) => void save(s, start, end)}
           />
@@ -397,8 +407,13 @@ export function CalendarView() {
 
           </div>
 
-          {/* The day's notes keep to the right edge, under the view switcher. */}
+          {/* The day's notes keep to the right edge, under the view switcher; the editor takes their place. */}
           <section className="flex min-w-[220px] flex-1 justify-end">
+            {editor ? (
+              <div className="h-[560px] w-full max-w-[380px]">
+                <SessionEditor key={editor.n} docked open={editor} onClose={close} />
+              </div>
+            ) : (
             <div className="flex w-full max-w-[520px] flex-col gap-2" data-cal-day>
               <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
                 {selectedLabel}
@@ -412,11 +427,12 @@ export function CalendarView() {
               )}
               <SessionList day={selected} list={dayList} onOpen={open} />
             </div>
+            )}
           </section>
         </div>
       )}
       <p className="text-xs text-faint">{t("calendar.zoomHint")}</p>
-      {editor && <SessionEditor key={editor.session?.id ?? "new"} open={editor} onClose={() => setEditor(null)} />}
+      {editor && view === "week" && <SessionEditor key={editor.n} open={editor} slot={slot} onClose={close} />}
     </div>
   );
 }

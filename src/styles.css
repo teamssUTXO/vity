@@ -522,6 +522,21 @@ html[data-vt="prev"]::view-transition-new(vity-calendar) { animation-name: vt-pr
   animation: vity-pop 140ms ease-out;
 }
 
+/* Still scrolls (wheel, keys, trackpad), without the bar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes vity-slide-in {
+  from { opacity: 0; transform: translateX(24px); }
+}
+.animate-slide-in {
+  animation: vity-slide-in 180ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

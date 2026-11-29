@@ -23,8 +23,7 @@ export function NoteSessions({ note }: { note: NoteRef }) {
     .sort((a, b) => a.day.localeCompare(b.day) || (a.start ?? "").localeCompare(b.start ?? ""))[0];
   const spent = list.reduce((sum, s) => sum + workedSecs(s), 0);
 
-  const plan = (anchor: DOMRect) =>
-    setEditor({ input: { ...newInput(today), page_ids: [note.id] }, pages: [note], anchor });
+  const plan = () => setEditor({ input: { ...newInput(today), page_ids: [note.id] }, pages: [note] });
 
   return (
     <>
@@ -32,7 +31,7 @@ export function NoteSessions({ note }: { note: NoteRef }) {
         <button
           type="button"
           data-note-next-session={next.id}
-          onClick={(e) => setEditor({ session: next, input: inputOf(next), pages: next.pages, anchor: e.currentTarget.getBoundingClientRect() })}
+          onClick={() => setEditor({ session: next, input: inputOf(next), pages: next.pages })}
           className="inline-flex h-7 items-center gap-1.5 rounded-md bg-soft px-2 text-[13px] text-ink transition-colors hover:bg-soft-2 [&>svg]:size-[14px]"
         >
           <CalendarPlus aria-hidden className="text-muted" />
@@ -40,7 +39,7 @@ export function NoteSessions({ note }: { note: NoteRef }) {
           {next.start && <span className="text-muted tabular-nums">{next.start}</span>}
         </button>
       ) : (
-        <button type="button" data-note-plan className={ghost} onClick={(e) => plan(e.currentTarget.getBoundingClientRect())}>
+        <button type="button" data-note-plan className={ghost} onClick={plan}>
           <CalendarPlus aria-hidden />
           {t("page.plan")}
         </button>

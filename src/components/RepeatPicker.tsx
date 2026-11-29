@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { ChevronDown, Repeat as RepeatIcon } from "lucide-react";
+import { Flag, Repeat as RepeatIcon } from "lucide-react";
 import { useI18n } from "../i18n";
 import { EVERY_DAY, WEEKDAYS, WEEKEND, maskDays, repeatLabel, weekdayBit, type Repeat } from "../lib/sessions";
 import { DatePicker } from "./DatePicker";
-import { Menu } from "./ui";
 
 /** The small ↻ by a session of a series, its rule on hover. */
 export function RepeatMark({ repeat, className = "" }: { repeat: Repeat; className?: string }) {
@@ -16,9 +15,12 @@ export function RepeatMark({ repeat, className = "" }: { repeat: Repeat; classNa
   );
 }
 
+type Preset = "once" | "daily" | "weekdays" | "weekend" | "weekly" | "custom";
+
 /**
- * How a session repeats: once, every day, on weekdays, every week on its own day,
- * or on days picked one by one; then until when (for good by default).
+ * How a session repeats, as a row of choices: once, every day, on weekdays, on
+ * weekends, every week on its own day, or on days picked one by one. Repeating,
+ * "until" comes right under it, in plain sight: the first thing to decide.
  */
 export function RepeatPicker({
   day,
@@ -32,52 +34,50 @@ export function RepeatPicker({
 }) {
   const { t, intl } = useI18n();
   const weekly = weekdayBit(day);
-  const preset = (mask: number) => mask === EVERY_DAY || mask === WEEKDAYS || mask === WEEKEND || mask === weekly;
-  const [custom, setCustom] = useState(!!value && !preset(value.weekdays));
-  const pick = (weekdays: number | null, choose = false) => {
-    setCustom(choose);
-    onChange(weekdays === null ? null : { weekdays, until: value?.until ?? null });
-  };
-  const is = (mask: number) => !custom && value?.weekdays === mask;
+  const masks: Partial<Record<Preset, number>> = { daily: EVERY_DAY, weekdays: WEEKDAYS, weekend: WEEKEND, weekly };
+  const presetOf = (mask: number) => (Object.keys(masks) as Preset[]).find((p) => masks[p] === mask);
+  const [custom, setCustom] = useState(!!value && !presetOf(value.weekdays));
+  const current: Preset = !value ? "once" : custom ? "custom" : (presetOf(value.weekdays) ?? "custom");
   const weekday = new Intl.DateTimeFormat(intl, { weekday: "long" });
   const narrow = new Intl.DateTimeFormat(intl, { weekday: "narrow" });
-  const days = maskDays(EVERY_DAY);
+
+  const pick = (p: Preset) => {
+    setCustom(p === "custom");
+    if (p === "once") return onChange(null);
+    const weekdays = p === "custom" ? (value?.weekdays ?? weekly) : masks[p]!;
+    onChange({ weekdays, until: value?.until ?? null });
+  };
+  const label: Record<Preset, string> = {
+    once: t("repeat.once"),
+    daily: t("repeat.daily"),
+    weekdays: t("repeat.weekdays"),
+    weekend: t("repeat.weekend"),
+    weekly: t("repeat.weekly", { day: weekday.format(new Date(`${day}T12:00:00`)) }),
+    custom: t("repeat.custom"),
+  };
 
   return (
-    <div className="flex flex-col items-start gap-2">
-      <Menu
-        align="left"
-        trigger={(p) => (
+    <div className="flex flex-col gap-2" data-session-repeat>
+      <div role="radiogroup" aria-label={t("session.repeat")} className="flex flex-wrap gap-1">
+        {(Object.keys(label) as Preset[]).map((p) => (
           <button
+            key={p}
             type="button"
-            {...p}
-            data-session-repeat
-            aria-label={`${t("session.repeat")}: ${value ? repeatLabel(t, intl, value) : t("repeat.once")}`}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] transition-colors hover:bg-soft [&>svg]:size-[14px] ${
-              value ? "text-ink" : "text-muted"
+            role="radio"
+            aria-checked={current === p}
+            data-repeat-preset={p}
+            onClick={() => pick(p)}
+            className={`h-7 rounded-md px-2.5 text-[12.5px] transition-colors ${
+              current === p ? "bg-ink text-white" : "bg-soft text-muted hover:bg-soft-2 hover:text-ink"
             }`}
           >
-            <RepeatIcon aria-hidden className={value ? "" : "text-faint"} />
-            {value ? repeatLabel(t, intl, value) : t("repeat.once")}
-            <ChevronDown aria-hidden className="text-faint" />
+            {label[p]}
           </button>
-        )}
-        items={[
-          { label: t("repeat.once"), onSelect: () => pick(null), checked: !value },
-          { label: t("repeat.daily"), onSelect: () => pick(EVERY_DAY), checked: is(EVERY_DAY) },
-          { label: t("repeat.weekdays"), onSelect: () => pick(WEEKDAYS), checked: is(WEEKDAYS) },
-          { label: t("repeat.weekend"), onSelect: () => pick(WEEKEND), checked: is(WEEKEND) },
-          {
-            label: t("repeat.weekly", { day: weekday.format(new Date(`${day}T12:00:00`)) }),
-            onSelect: () => pick(weekly),
-            checked: is(weekly),
-          },
-          { label: t("repeat.custom"), onSelect: () => pick(value?.weekdays ?? weekly, true), checked: custom },
-        ]}
-      />
-      {custom && value && (
-        <div role="group" aria-label={t("repeat.days")} className="flex gap-1 pl-1">
-          {days.map((d, i) => {
+        ))}
+      </div>
+      {current === "custom" && value && (
+        <div role="group" aria-label={t("repeat.days")} className="flex gap-1">
+          {maskDays(EVERY_DAY).map((d, i) => {
             const bit = 1 << i;
             const on = (value.weekdays & bit) !== 0;
             return (
@@ -101,14 +101,20 @@ export function RepeatPicker({
         </div>
       )}
       {value && (
-        <div className="flex items-center gap-1 pl-2 text-[12px] text-muted">
+        <div
+          data-repeat-until
+          className="flex items-center gap-2 rounded-lg border-[1.5px] border-warn/50 bg-warn-bg py-1 pr-1 pl-3 text-[13px] font-medium text-warn"
+        >
+          <Flag aria-hidden className="size-[14px] shrink-0" />
           {t("repeat.until")}
-          <DatePicker
-            value={value.until}
-            label={t("repeat.until")}
-            placeholder={t("repeat.forever")}
-            onChange={(until) => onChange({ ...value, until: until || null })}
-          />
+          <span className="ml-auto">
+            <DatePicker
+              value={value.until}
+              label={t("repeat.until")}
+              placeholder={t("repeat.forever")}
+              onChange={(until) => onChange({ ...value, until: until || null })}
+            />
+          </span>
         </div>
       )}
     </div>

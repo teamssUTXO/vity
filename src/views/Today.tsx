@@ -1,18 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { CalendarDays, CornerDownRight, FileText, Plus, TriangleAlert } from "lucide-react";
 import { DayAgenda, type AgendaHandle } from "../components/DayAgenda";
 import { NowCard } from "../components/NowCard";
 import { IconButton } from "../components/ui";
 import { PlayMenu } from "../components/PlayMenu";
-import { SessionEditor, newInput, type EditorOpen } from "../components/SessionEditor";
+import { SessionEditor, newInput, type EditorOpen, type Slot } from "../components/SessionEditor";
 import { useI18n } from "../i18n";
 import { alerts, nextTime } from "../lib/alerts";
 import type { AppStatus } from "../lib/api";
 import { useBump, useData } from "../lib/data";
 import { formatDay, todayIso } from "../lib/dates";
 import { useRoute } from "../lib/route";
-import { TINT, colorOf, fromMin, inputOf, sessions, type Session } from "../lib/sessions";
+import { TINT, colorOf, fromMin, inputOf, sessions, toMin, type Session, type SessionInput } from "../lib/sessions";
 
 const DRAG_START = 5;
 const SNAP = 15;
@@ -181,7 +181,11 @@ export function Today({ status }: { status: AppStatus | null }) {
   const bump = useBump();
   const today = todayIso();
   const agenda = useRef<AgendaHandle>(null);
-  const [editor, setEditor] = useState<EditorOpen | null>(null);
+  const [editor, setEditor] = useState<(EditorOpen & { n: number }) | null>(null);
+  /** Where the session being edited would go, shown on the day. */
+  const [draft, setDraft] = useState<SessionInput | null>(null);
+  /** A slot picked on the day while the editor is open. */
+  const [slot, setSlot] = useState<Slot | null>(null);
   const [dragging, setDragging] = useState<Dragging | null>(null);
   const { data: loaded } = useData(() => sessions.list(today, today), [today]);
   const list = loaded ?? [];
@@ -192,7 +196,25 @@ export function Today({ status }: { status: AppStatus | null }) {
   const reminders = upcoming.filter((a) => nextTime(a).slice(0, 10) === today);
   const fit = list.filter((s) => s.state === "planned" && s.start === null);
 
-  const open = (s: Session, anchor?: DOMRect) => setEditor({ session: s, input: inputOf(s), pages: s.pages, anchor });
+  const edit = (o: EditorOpen) => {
+    setDraft(null);
+    setSlot(null);
+    setEditor((e) => ({ ...o, n: (e?.n ?? 0) + 1 }));
+  };
+  const open = (s: Session) => edit({ session: s, input: inputOf(s), pages: s.pages });
+  const close = useCallback(() => {
+    setEditor(null);
+    setDraft(null);
+  }, []);
+  // A slot picked on the day plans a session there, or moves the one being edited.
+  const pick = (day: string, start: string, end: string) =>
+    editor ? setSlot((s) => ({ day, start, end, n: (s?.n ?? 0) + 1 })) : edit({ input: newInput(day, start, end), pages: [] });
+  const ghost =
+    dragging?.start != null
+      ? { start: dragging.start, end: dragging.start + 60, title: dragging.session.title }
+      : draft && draft.day === today && draft.start && draft.end
+        ? { start: toMin(draft.start), end: toMin(draft.end), title: draft.title }
+        : null;
   const save = (s: Session, start: string, end: string, ring = s.alert_start) =>
     sessions
       .update(s.id, { ...inputOf(s), start, end, alert_start: ring })
@@ -237,7 +259,11 @@ export function Today({ status }: { status: AppStatus | null }) {
 
       <NowCard day={day} />
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 @[760px]:grid-cols-[minmax(0,1fr)_260px]">
+      <div
+        className={`grid min-h-0 flex-1 grid-cols-1 gap-6 ${
+          editor ? "@[760px]:grid-cols-[minmax(0,1fr)_340px]" : "@[760px]:grid-cols-[minmax(0,1fr)_260px]"
+        }`}
+      >
         <section aria-label={t("today.agenda")} className="flex min-h-[420px] min-w-0 flex-col">
           <DayAgenda
             ref={agenda}
@@ -246,13 +272,25 @@ export function Today({ status }: { status: AppStatus | null }) {
             ready={loaded !== undefined}
             list={list}
             reminders={reminders}
-            ghost={dragging?.start != null ? { start: dragging.start, end: dragging.start + 60, title: dragging.session.title } : null}
-            onCreate={(day, start, end, anchor) => setEditor({ input: newInput(day, start, end), pages: [], anchor })}
+            ghost={ghost}
+            onCreate={pick}
             onOpen={open}
             onChange={(s, start, end) => void save(s, start, end)}
           />
         </section>
-        <FitList list={fit} day={day} onOpen={open} onDrag={track} onDrop={drop} />
+        {/* The editor takes the place of the list while it is open, beside the day. */}
+        {editor ? (
+          <SessionEditor
+            key={editor.n}
+            docked
+            open={editor}
+            slot={slot}
+            onDraft={setDraft}
+            onClose={close}
+          />
+        ) : (
+          <FitList list={fit} day={day} onOpen={open} onDrag={track} onDrop={drop} />
+        )}
       </div>
 
 
@@ -266,7 +304,6 @@ export function Today({ status }: { status: AppStatus | null }) {
           <span className="truncate">{dragging.session.title}</span>
         </div>
       )}
-      {editor && <SessionEditor key={editor.session?.id ?? "new"} open={editor} onClose={() => setEditor(null)} />}
     </div>
   );
 }

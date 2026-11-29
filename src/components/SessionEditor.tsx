@@ -1,12 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Bell, Check, Search, Trash2, X } from "lucide-react";
+import { Bell, BellOff, Search, Trash2, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, type SearchHit } from "../lib/notes";
 import {
   COLORS,
   TINT,
+  formatDuration,
   fromMin,
   isActive,
   sameRepeat,
@@ -21,7 +22,7 @@ import {
 import { DatePicker } from "./DatePicker";
 import { RepeatPicker } from "./RepeatPicker";
 import { TimePicker } from "./TimePicker";
-import { Button, ConfirmDialog, IconButton } from "./ui";
+import { Button, ConfirmDialog, IconButton, Popover } from "./ui";
 
 /** A note in the editor: enough to show its chip and find its project. */
 export type NoteRef = { id: number; title: string; space_id: number | null };
@@ -31,16 +32,14 @@ export type EditorOpen = {
   session?: Session;
   input: SessionInput;
   pages: NoteRef[];
-  /** Screen box to open next to (a block of the day, a button). */
-  anchor?: DOMRect;
 };
+
+/** A slot picked on a day while the editor is open: it takes its day and times. */
+export type Slot = { day: string; start: string; end: string; n: number };
 
 export function newInput(day: string, start: string | null = null, end: string | null = null): SessionInput {
   return { title: "", day, start, end, color: null, page_ids: [], alert_start: start !== null, alert_end: false };
 }
-
-const WIDTH = 360;
-const GAP = 10;
 
 /** What a series copies to its sessions: all but the day. */
 const template = (i: SessionInput) =>
@@ -48,28 +47,6 @@ const template = (i: SessionInput) =>
 
 /** For a session of a series: this one only, or this one and the next ones. */
 type Scope = "this" | "following";
-
-/** Next to its anchor (right, else left), kept inside the window. */
-function usePlacement(anchor: DOMRect | undefined) {
-  const box = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const h = el.offsetHeight;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    if (!anchor) {
-      setPos({ left: (vw - WIDTH) / 2, top: Math.max(GAP, (vh - h) / 3) });
-      return;
-    }
-    const right = anchor.right + GAP;
-    const left = right + WIDTH <= vw - GAP ? right : Math.max(GAP, anchor.left - GAP - WIDTH);
-    const top = Math.min(Math.max(GAP, anchor.top), vh - h - GAP);
-    setPos({ left, top: Math.max(GAP, top) });
-  }, [anchor]);
-  return { box, pos };
-}
 
 /** Find notes by title or text and add them; the chips remove them. */
 function NotePicker({ pages, onChange }: { pages: NoteRef[]; onChange: (pages: NoteRef[]) => void }) {
@@ -199,45 +176,68 @@ function Swatch({
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[72px_minmax(0,1fr)] items-start gap-2">
-      <span className="pt-1.5 text-[12px] text-muted">{label}</span>
-      <div className="min-w-0">{children}</div>
-    </div>
+    <section className="flex flex-col gap-1.5">
+      <h3 className="text-[12px] font-medium text-muted">{label}</h3>
+      {children}
+    </section>
   );
 }
 
-function Check2({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
+/** A bell that rings at the start or the end, on or off. */
+function Ring({
+  on,
+  disabled,
+  label,
+  hint,
+  onChange,
+  ...rest
+}: { on: boolean; disabled: boolean; label: string; hint: string; onChange: (on: boolean) => void } & Record<`data-${string}`, boolean>) {
+  const Icon = on && !disabled ? Bell : BellOff;
   return (
-    <label className={`flex items-center gap-2 text-[13px] ${disabled ? "text-faint" : "cursor-pointer"}`}>
-      <input
-        type="checkbox"
-        checked={checked && !disabled}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        className="peer sr-only"
-      />
-      <span
-        aria-hidden
-        className={`grid size-4 place-items-center rounded-[5px] border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink ${
-          checked && !disabled ? "border-ink bg-ink text-white" : "border-line-strong bg-white"
-        }`}
-      >
-        {checked && !disabled && <Check className="size-3" strokeWidth={3} />}
-      </span>
-      {children}
-    </label>
+    <button
+      type="button"
+      {...rest}
+      aria-pressed={on && !disabled}
+      aria-label={hint}
+      title={hint}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[12px] whitespace-nowrap transition-colors disabled:opacity-40 [&>svg]:size-[13px] ${
+        on && !disabled ? "border-line-strong bg-white text-ink" : "border-dashed border-line text-faint hover:text-muted"
+      }`}
+    >
+      <Icon aria-hidden />
+      {label}
+    </button>
   );
 }
 
 /**
- * Creates or changes a session, in a card next to what opened it: title, notes,
- * day and times, how it repeats, colour, and when to ring. Enter saves, Escape or
- * a click outside leaves it as it was. For a session of a series, a change the
- * series would copy asks whether it is for this one or for the next ones too.
+ * Creates or changes a session, in a panel beside the day: title, day and times,
+ * how it repeats (and until when), notes, then colour and bells. Enter saves,
+ * Escape or the cross leaves it as it was. A slot picked on the day meanwhile
+ * (`slot`) becomes its day and times; `onDraft` follows each change, so the day
+ * can show where it would go. For a session of a series, a change the series
+ * would copy asks whether it is for this one or for the next ones too.
+ *
+ * `docked`: it fills the place its parent gives it; otherwise it slides in at the
+ * right edge of the window.
  */
-export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: () => void }) {
+export function SessionEditor({
+  open,
+  onClose,
+  docked = false,
+  slot,
+  onDraft,
+}: {
+  open: EditorOpen;
+  onClose: () => void;
+  docked?: boolean;
+  slot?: Slot | null;
+  onDraft?: (draft: SessionInput) => void;
+}) {
   const { t } = useI18n();
   const bump = useBump();
   const { data: spaces = [] } = useData(notes.spaces, []);
@@ -252,7 +252,6 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
   /** Asking before deleting time worked: with the next ones of its series, or not. */
   const [confirm, setConfirm] = useState<boolean | null>(null);
   const title = useRef<HTMLInputElement>(null);
-  const { box, pos } = usePlacement(open.anchor);
   const started = !!session && isActive(session);
   const timed = draft.start !== null;
 
@@ -266,17 +265,18 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
     return () => window.removeEventListener("keydown", onKey);
   }, [confirm, onClose]);
   useEffect(() => title.current?.focus(), []);
+  const drafted = useRef(onDraft);
+  drafted.current = onDraft;
+  useEffect(() => drafted.current?.(draft), [draft]);
+  // A slot picked on the day: its day and times; a session given a time rings.
   useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Element;
-      // Pickers render their lists inside the card; dialogs sit above it.
-      if (!box.current?.contains(target) && !target.closest("[role=alertdialog]")) onClose();
-    };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [box, onClose]);
+    if (!slot || started) return;
+    setDraft((d) => ({ ...d, day: slot.day, start: slot.start, end: slot.end, alert_start: d.start === null ? true : d.alert_start }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slot?.n]);
 
   const auto = (spaces.find((s) => s.id === pages[0]?.space_id)?.color ?? "gray") as Color | "gray";
+  const color = draft.color ?? auto;
   const set = (patch: Partial<SessionInput>) => setDraft((d) => ({ ...d, ...patch }));
   // "Every week" follows the day it is on.
   const setDay = (day: string) => {
@@ -293,6 +293,7 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
     const len = draft.start && draft.end ? toMin(draft.end) - toMin(draft.start) : 60;
     set({ start, end: fromMin(Math.min(toMin(start) + len, 24 * 60 - 1)) });
   };
+  const length = draft.start && draft.end ? toMin(draft.end) - toMin(draft.start) : 0;
 
   const save = async (scope?: Scope) => {
     if (busy) return;
@@ -332,13 +333,15 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
 
   return (
     <>
-      <div
-        ref={box}
+      <aside
         role="dialog"
         aria-label={session ? session.title : t("session.new")}
         data-session-editor={session?.id ?? "new"}
-        style={{ width: WIDTH, left: pos?.left ?? -9999, top: pos?.top ?? 0 }}
-        className="animate-pop fixed z-40 flex flex-col gap-3.5 rounded-2xl border border-line bg-white p-4 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.22)]"
+        className={`flex min-h-0 flex-col bg-white ${
+          docked
+            ? "h-full rounded-2xl border border-line"
+            : "animate-slide-in fixed top-9 right-0 bottom-0 z-40 w-[360px] border-l border-line shadow-[-16px_0_40px_-20px_rgba(0,0,0,0.25)]"
+        }`}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && (e.target as HTMLElement).tagName === "INPUT" && !e.defaultPrevented) {
             const t = e.target as HTMLInputElement;
@@ -349,23 +352,26 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
           }
         }}
       >
-        <input
-          ref={title}
-          value={draft.title}
-          data-session-title
-          aria-label={t("session.title")}
-          placeholder={pages[0]?.title || t("session.titlePlaceholder")}
-          onChange={(e) => set({ title: e.target.value })}
-          className="w-full bg-transparent font-head text-[19px] font-semibold tracking-[-0.015em] outline-none placeholder:text-faint focus-visible:outline-none"
-        />
+        <header className="flex h-11 shrink-0 items-center justify-between border-b border-line pr-2 pl-4">
+          <span className="text-[12px] font-medium text-muted">{session ? t("session.edit") : t("session.new")}</span>
+          <IconButton label={t("common.close")} data-session-close onClick={onClose}>
+            <X />
+          </IconButton>
+        </header>
 
-        <Field label={t("session.notes")}>
-          <NotePicker pages={pages} onChange={setPages} />
-        </Field>
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
+          <input
+            ref={title}
+            value={draft.title}
+            data-session-title
+            aria-label={t("session.title")}
+            placeholder={pages[0]?.title || t("session.titlePlaceholder")}
+            onChange={(e) => set({ title: e.target.value })}
+            className="w-full bg-transparent font-head text-[20px] font-semibold tracking-[-0.015em] outline-none placeholder:text-faint focus-visible:outline-none"
+          />
 
-        <Field label={t("session.when")}>
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-1">
+          <Section label={t("session.when")}>
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className={started ? "pointer-events-none opacity-50" : ""}>
                 <DatePicker value={draft.day} clearable={false} label={t("session.when")} onChange={(day) => day && setDay(day)} />
               </span>
@@ -394,50 +400,28 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
                 </span>
                 <span className="text-faint">→</span>
                 <TimePicker value={draft.end!} aria-label={t("session.to")} data-session-end onChange={(end) => set({ end })} />
+                {length > 0 && <span className="ml-1 text-[12px] text-muted tabular-nums">{formatDuration(t, length * 60)}</span>}
               </div>
             )}
-          </div>
-        </Field>
+          </Section>
 
-        <Field label={t("session.repeat")}>
-          <RepeatPicker day={draft.day} value={repeat} onChange={setRepeat} />
-        </Field>
+          <Section label={t("session.repeat")}>
+            <RepeatPicker day={draft.day} value={repeat} onChange={setRepeat} />
+          </Section>
 
-        <Field label={t("session.color")}>
-          <div role="radiogroup" aria-label={t("session.color")} className="flex flex-wrap gap-1 pt-0.5">
-            <Swatch color={auto} label={t("session.colorAuto")} checked={draft.color === null} onClick={() => set({ color: null })} />
-            <span aria-hidden className="mx-1 w-px self-stretch bg-line" />
-            {COLORS.map((c) => (
-              <Swatch key={c} color={c} label={t(`color.${c}`)} checked={draft.color === c} onClick={() => set({ color: c })} />
-            ))}
-          </div>
-        </Field>
+          <Section label={t("session.notes")}>
+            <NotePicker pages={pages} onChange={setPages} />
+          </Section>
 
-        <Field label={t("session.ring")}>
-          <div className="flex flex-col gap-1.5 pt-1">
-            <Check2 checked={draft.alert_start} disabled={!timed || started} onChange={(alert_start) => set({ alert_start })}>
-              {t("session.ringStart")}
-            </Check2>
-            <Check2 checked={draft.alert_end} disabled={!timed} onChange={(alert_end) => set({ alert_end })}>
-              {t("session.ringEnd")}
-            </Check2>
-            {!timed && (
-              <span className="flex items-center gap-1.5 text-[12px] text-faint">
-                <Bell aria-hidden className="size-3" />
-                {t("session.ringNeedsTime")}
-              </span>
-            )}
-          </div>
-        </Field>
-
-        {error && (
-          <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-[12px] text-danger">
-            {error}
-          </p>
-        )}
+          {error && (
+            <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-[12px] text-danger">
+              {error}
+            </p>
+          )}
+        </div>
 
         {ask ? (
-          <div data-session-scope={ask} className="animate-pop flex flex-col gap-2 border-t border-line pt-3">
+          <div data-session-scope={ask} className="animate-pop flex shrink-0 flex-col gap-2 border-t border-line px-4 py-3">
             <span className="text-[12px] text-muted">{t(ask === "save" ? "session.scopeSave" : "session.scopeDelete")}</span>
             <div className="flex gap-2">
               {(["this", "following"] as const).map((scope) => (
@@ -458,7 +442,46 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
             </button>
           </div>
         ) : (
-          <div className="flex items-center gap-2 pt-1">
+          <footer className="flex shrink-0 items-center gap-1.5 border-t border-line px-3 py-3">
+            <Popover
+              align="left"
+              side="top"
+              label={t("session.color")}
+              className="p-2.5"
+              trigger={(p) => (
+                <button
+                  type="button"
+                  {...p}
+                  data-session-color
+                  aria-label={`${t("session.color")}: ${draft.color ? t(`color.${draft.color}`) : t("session.colorAuto")}`}
+                  title={t("session.color")}
+                  className="grid size-7 place-items-center rounded-md hover:bg-soft"
+                >
+                  <span className="size-3.5 rounded-full" style={{ background: TINT[color].ink }} />
+                </button>
+              )}
+            >
+              {(close) => (
+                <div role="radiogroup" aria-label={t("session.color")} className="flex items-center gap-1">
+                  <Swatch color={auto} label={t("session.colorAuto")} checked={draft.color === null} onClick={() => (set({ color: null }), close())} />
+                  <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+                  {COLORS.map((c) => (
+                    <Swatch key={c} color={c} label={t(`color.${c}`)} checked={draft.color === c} onClick={() => (set({ color: c }), close())} />
+                  ))}
+                </div>
+              )}
+            </Popover>
+            <span title={timed ? undefined : t("session.ringNeedsTime")} className="flex gap-1">
+              <Ring
+                data-session-ring-start
+                on={draft.alert_start}
+                disabled={!timed || started}
+                label={t("session.ringStartShort")}
+                hint={t("session.ringStart")}
+                onChange={(alert_start) => set({ alert_start })}
+              />
+              <Ring data-session-ring-end on={draft.alert_end} disabled={!timed} label={t("session.ringEndShort")} hint={t("session.ringEnd")} onChange={(alert_end) => set({ alert_end })} />
+            </span>
             {session && (
               <IconButton
                 label={t("session.delete")}
@@ -468,15 +491,12 @@ export function SessionEditor({ open, onClose }: { open: EditorOpen; onClose: ()
                 <Trash2 />
               </IconButton>
             )}
-            <Button className="ml-auto" onClick={onClose}>
-              {t("common.cancel")}
-            </Button>
-            <Button variant="primary" data-session-save disabled={busy} onClick={() => void save()}>
+            <Button variant="primary" className="ml-auto" data-session-save disabled={busy} onClick={() => void save()}>
               {session ? t("session.save") : t("session.create")}
             </Button>
-          </div>
+          </footer>
         )}
-      </div>
+      </aside>
       {confirm !== null && (
         <ConfirmDialog
           title={t("session.delete")}

@@ -377,3 +377,23 @@ test("drag a note from a list onto a space in the sidebar", async ({ app }) => {
   // It left the inbox list.
   await expect(row).toHaveCount(0);
 });
+
+test("the show / hide shortcut is changed by pressing the new keys", async ({ app }) => {
+  const before = (await invoke<{ hotkey: { shortcut: string } }>(app, "get_app_status")).hotkey.shortcut;
+  try {
+    await app.locator("[data-nav=settings]").click();
+    const field = app.locator("[data-shortcut-field]");
+    await field.click();
+    await expect(field).toHaveAttribute("aria-pressed", "true");
+    // Without a modifier it waits for one.
+    await app.keyboard.press("F9");
+    await expect(field).toHaveAttribute("aria-pressed", "true");
+    await app.keyboard.press("Control+Alt+Shift+F9");
+    await expect(field).toHaveAttribute("aria-pressed", "false");
+    await expect(field).toContainText("Ctrl + Alt");
+    const now = (await invoke<{ hotkey: { shortcut: string; registered: boolean } }>(app, "get_app_status")).hotkey;
+    expect(now).toEqual({ shortcut: "Ctrl+Alt+Shift+F9", registered: true, error: null });
+  } finally {
+    await invoke(app, "set_hotkey", { shortcut: before });
+  }
+});

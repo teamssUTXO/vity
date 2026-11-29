@@ -24,6 +24,10 @@ export const api = {
   getAutostart: () => invoke<boolean>("get_autostart_setting"),
   setAutostart: (enabled: boolean) => invoke<boolean>("set_autostart", { enabled }),
   openDataDir: () => invoke<void>("open_data_dir"),
+  /** Takes the new show / hide shortcut, or fails and keeps the old one. */
+  setHotkey: (shortcut: string) => invoke<HotkeyStatus>("set_hotkey", { shortcut }),
+  /** Lets go of the shortcut while a new one is typed. */
+  pauseHotkey: (paused: boolean) => invoke<void>("pause_hotkey", { paused }),
   hideMainWindow: () => invoke<void>("hide_main_window"),
   quitApp: () => invoke<void>("quit_app"),
 };

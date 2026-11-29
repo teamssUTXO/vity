@@ -102,6 +102,23 @@ fn open_data_dir(app: AppHandle) -> Result<(), String> {
     app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
+/// Changes the show / hide shortcut, keeps it, and re-labels the tray.
+#[tauri::command]
+fn set_hotkey(app: AppHandle, db: State<Db>, shortcut: String) -> Result<HotkeyStatus, String> {
+    let status = hotkey::change(&app, shortcut.trim())?;
+    {
+        let conn = db.0.lock().unwrap();
+        db::set_setting(&conn, "hotkey", &status.shortcut)?;
+    }
+    tray::apply_locale(&app, read_locale(&db), &status.shortcut);
+    Ok(status)
+}
+
+#[tauri::command]
+fn pause_hotkey(app: AppHandle, paused: bool) {
+    hotkey::pause(&app, paused);
+}
+
 #[tauri::command]
 fn hide_main_window(app: AppHandle) {
     window::hide(&app);
@@ -174,6 +191,8 @@ pub fn run() {
             set_autostart,
             get_autostart_setting,
             open_data_dir,
+            set_hotkey,
+            pause_hotkey,
             hide_main_window,
             quit_app,
             alerts_cmd::alerts_list,

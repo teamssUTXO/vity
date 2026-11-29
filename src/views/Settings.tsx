@@ -2,10 +2,11 @@ import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { ChevronDown, FolderOpen } from "lucide-react";
+import { ShortcutField } from "../components/ShortcutField";
 import { Button, Menu, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { api, type AppStatus } from "../lib/api";
+import { api, type AppStatus, type HotkeyStatus } from "../lib/api";
 import { BAR_POSITIONS, bar, type BarPosition } from "../lib/bar";
 import { useBump } from "../lib/data";
 import { sessions } from "../lib/sessions";
@@ -202,12 +203,14 @@ function PositionSelect({ labelId }: { labelId: string }) {
 }
 
 function General({ status }: { status: AppStatus | null }) {
-  const { t, shortcut } = useI18n();
+  const { t } = useI18n();
   const [autostart, setAutostart] = useAutostart();
   const [folderError, setFolderError] = useState<string | null>(null);
   const [carryOver, setCarryOver] = useCarryOver();
   const [startPopup, setStartPopup] = useBarEnabled();
-  const hotkey = status?.hotkey;
+  // The one just picked, until the app's status catches up.
+  const [picked, setPicked] = useState<HotkeyStatus | null>(null);
+  const hotkey = picked ?? status?.hotkey;
 
   return (
     <div className="flex flex-col gap-8">
@@ -229,7 +232,7 @@ function General({ status }: { status: AppStatus | null }) {
               t("settings.shortcutHint")
             )
           }
-          control={() => <kbd className="text-[13px]">{shortcut(hotkey?.shortcut ?? "Alt+Space")}</kbd>}
+          control={({ labelId }) => <ShortcutField hotkey={hotkey} labelId={labelId} onChange={setPicked} />}
         />
       </Section>
 

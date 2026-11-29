@@ -44,3 +44,29 @@ pub fn register(app: &AppHandle, shortcut: &str) -> HotkeyStatus {
     }
     status
 }
+
+fn current(app: &AppHandle) -> String {
+    app.try_state::<HotkeyState>().map(|s| s.0.lock().unwrap().shortcut.clone()).unwrap_or_default()
+}
+
+/// Swaps the shortcut for `shortcut`. When it is refused (taken by another
+/// program, or not a shortcut), the one before stays.
+pub fn change(app: &AppHandle, shortcut: &str) -> Result<HotkeyStatus, String> {
+    let before = current(app);
+    let status = register(app, shortcut);
+    if status.registered {
+        return Ok(status);
+    }
+    register(app, &before);
+    Err(status.error.unwrap_or_else(|| format!("Could not use {shortcut}")))
+}
+
+/// Lets go of the shortcut while a new one is typed, so pressing it does not
+/// hide the window; then takes it back.
+pub fn pause(app: &AppHandle, paused: bool) {
+    if paused {
+        let _ = app.global_shortcut().unregister_all();
+    } else {
+        register(app, &current(app));
+    }
+}

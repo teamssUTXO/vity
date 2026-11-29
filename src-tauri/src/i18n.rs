@@ -49,6 +49,7 @@ pub fn shortcut_label(shortcut: &str, locale: Locale) -> String {
             ("Space", Locale::Fr) => "Espace",
             ("Shift", Locale::Fr) => "Maj",
             ("CommandOrControl" | "Control" | "Ctrl", _) => "Ctrl",
+            ("Super", _) => "Win",
             (other, _) => other,
         })
         .collect::<Vec<_>>()

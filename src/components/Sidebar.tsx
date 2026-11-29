@@ -308,6 +308,7 @@ export function Sidebar({
         <NavButton icon={<Trash2 />} label={t("nav.trash")} active={is("trash")} onClick={() => go({ view: "trash" })} />
         <NavButton icon={<Plug />} label={t("nav.mcp")} active={is("mcp")} onClick={() => go({ view: "mcp" })} />
         <NavButton
+          nav="settings"
           icon={<SlidersHorizontal />}
           label={t("nav.settings")}
           active={is("settings")}

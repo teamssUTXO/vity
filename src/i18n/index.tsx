@@ -95,6 +95,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
             if (key === "Space") return t("key.space");
             if (key === "Shift") return t("key.shift");
             if (key === "CommandOrControl" || key === "Control") return "Ctrl";
+            if (key === "Super") return "Win";
             return key;
           })
           .join(" + "),

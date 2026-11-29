@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, Repeat as RepeatIcon } from "lucide-react";
 import { useI18n } from "../i18n";
-import { EVERY_DAY, WEEKDAYS, maskDays, repeatLabel, weekdayBit, type Repeat } from "../lib/sessions";
+import { EVERY_DAY, WEEKDAYS, WEEKEND, maskDays, repeatLabel, weekdayBit, type Repeat } from "../lib/sessions";
 import { DatePicker } from "./DatePicker";
 import { Menu } from "./ui";
 
@@ -32,7 +32,7 @@ export function RepeatPicker({
 }) {
   const { t, intl } = useI18n();
   const weekly = weekdayBit(day);
-  const preset = (mask: number) => mask === EVERY_DAY || mask === WEEKDAYS || mask === weekly;
+  const preset = (mask: number) => mask === EVERY_DAY || mask === WEEKDAYS || mask === WEEKEND || mask === weekly;
   const [custom, setCustom] = useState(!!value && !preset(value.weekdays));
   const pick = (weekdays: number | null, choose = false) => {
     setCustom(choose);
@@ -66,6 +66,7 @@ export function RepeatPicker({
           { label: t("repeat.once"), onSelect: () => pick(null), checked: !value },
           { label: t("repeat.daily"), onSelect: () => pick(EVERY_DAY), checked: is(EVERY_DAY) },
           { label: t("repeat.weekdays"), onSelect: () => pick(WEEKDAYS), checked: is(WEEKDAYS) },
+          { label: t("repeat.weekend"), onSelect: () => pick(WEEKEND), checked: is(WEEKEND) },
           {
             label: t("repeat.weekly", { day: weekday.format(new Date(`${day}T12:00:00`)) }),
             onSelect: () => pick(weekly),

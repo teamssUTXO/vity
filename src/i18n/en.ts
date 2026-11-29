@@ -284,6 +284,7 @@ export const en = {
   "repeat.once": "Once",
   "repeat.daily": "Every day",
   "repeat.weekdays": "Weekdays",
+  "repeat.weekend": "On weekends",
   "repeat.weekly": "Every {day}",
   "repeat.custom": "Choose the days…",
   "repeat.days": "Days it comes back on",

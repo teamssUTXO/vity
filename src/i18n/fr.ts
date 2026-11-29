@@ -271,6 +271,7 @@ export const fr: Messages = {
   "repeat.once": "Une fois",
   "repeat.daily": "Chaque jour",
   "repeat.weekdays": "En semaine",
+  "repeat.weekend": "Le week-end",
   "repeat.weekly": "Chaque {day}",
   "repeat.custom": "Choisir les jours…",
   "repeat.days": "Jours où elle revient",

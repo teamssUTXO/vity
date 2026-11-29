@@ -173,6 +173,7 @@ export function clock(secs: number) {
 /** Weekday masks (bit 0 is Monday). */
 export const EVERY_DAY = 0b111_1111;
 export const WEEKDAYS = 0b001_1111;
+export const WEEKEND = 0b110_0000;
 /** The bit of the weekday of a `YYYY-MM-DD` day. */
 export const weekdayBit = (day: string) => 1 << ((new Date(`${day}T12:00:00`).getDay() + 6) % 7);
 
@@ -183,11 +184,12 @@ export const sameRepeat = (a: Repeat | null, b: Repeat | null) =>
 export const maskDays = (mask: number) =>
   Array.from({ length: 7 }, (_, i) => i).filter((i) => mask & (1 << i)).map((i) => new Date(2024, 0, 1 + i));
 
-type RepeatKey = "repeat.daily" | "repeat.weekdays" | "repeat.weekly";
+type RepeatKey = "repeat.daily" | "repeat.weekdays" | "repeat.weekend" | "repeat.weekly";
 /** "Every day", "Weekdays", "Every Monday", "Mon, Wed, Fri". */
 export function repeatLabel(t: (key: RepeatKey, vars?: Record<string, string>) => string, intl: string, r: Repeat) {
   if (r.weekdays === EVERY_DAY) return t("repeat.daily");
   if (r.weekdays === WEEKDAYS) return t("repeat.weekdays");
+  if (r.weekdays === WEEKEND) return t("repeat.weekend");
   const days = maskDays(r.weekdays);
   if (days.length === 1) return t("repeat.weekly", { day: new Intl.DateTimeFormat(intl, { weekday: "long" }).format(days[0]) });
   const short = new Intl.DateTimeFormat(intl, { weekday: "short" });

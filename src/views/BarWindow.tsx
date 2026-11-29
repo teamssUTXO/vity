@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Check, Pause, Play } from "lucide-react";
 import { useI18n } from "../i18n";
+import { api } from "../lib/api";
 import { alerts } from "../lib/alerts";
 import { BAR_HOVER, bar, type BarSide } from "../lib/bar";
 import { SESSIONS_CHANGED, clock, endMin, nowMin, sessions, workedSecs, type Session } from "../lib/sessions";
@@ -79,6 +80,11 @@ export function BarWindow() {
       void off.then((f) => f());
     };
   }, []);
+
+  // The window opens hidden: drawn, it shows.
+  useEffect(() => {
+    if (session && isTauri()) void api.windowReady();
+  }, [session]);
 
   if (!session) return null;
 

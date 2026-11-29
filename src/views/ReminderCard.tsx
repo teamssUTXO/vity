@@ -3,6 +3,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Bell, Check, FileText } from "lucide-react";
 import { useI18n } from "../i18n";
+import { api } from "../lib/api";
 import { ALERTS_CHANGED, alerts, nextTime, type Alert } from "../lib/alerts";
 import { playChime } from "../lib/chime";
 
@@ -36,6 +37,11 @@ export function ReminderCard() {
       void off.then((f) => f());
     };
   }, [load]);
+
+  // The window opens hidden: drawn, it shows.
+  useEffect(() => {
+    if (list.length && isTauri()) void api.windowReady();
+  }, [list]);
 
   const current = list[0];
   if (!current) return null;

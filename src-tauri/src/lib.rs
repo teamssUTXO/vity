@@ -18,7 +18,7 @@ mod window;
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -27,6 +27,8 @@ use i18n::Locale;
 
 /// Argument passed by the Windows "Run" entry so a login start stays in the tray.
 const HIDDEN_ARG: &str = "--hidden";
+/// Sent to every window when the UI language changes.
+const LOCALE_CHANGED: &str = "locale-changed";
 
 pub struct Db(pub Mutex<rusqlite::Connection>);
 
@@ -39,7 +41,7 @@ struct AppStatus {
     autostart_enabled: bool,
 }
 
-fn read_locale(db: &Db) -> Locale {
+pub(crate) fn read_locale(db: &Db) -> Locale {
     let conn = db.0.lock().unwrap();
     db::get_setting(&conn, "locale").ok().flatten().map(|v| Locale::parse(&v)).unwrap_or_default()
 }
@@ -70,6 +72,8 @@ fn set_locale(app: AppHandle, db: State<Db>, hotkey: State<HotkeyState>, locale:
     }
     let shortcut = hotkey.0.lock().unwrap().label.clone();
     tray::apply_locale(&app, locale, &shortcut);
+    // The other windows, the alert one kept loaded among them, follow.
+    let _ = app.emit(LOCALE_CHANGED, locale.code());
     Ok(())
 }
 
@@ -188,6 +192,7 @@ pub fn run() {
             get_app_status,
             get_locale,
             set_locale,
+            alert_window::window_ready,
             set_autostart,
             get_autostart_setting,
             open_data_dir,

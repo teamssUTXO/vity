@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ArrowRight, Bell, Check, Coffee, FileText, Play, Plus } from "lucide-react";
 import { useI18n } from "../i18n";
+import { api } from "../lib/api";
 import { ALERTS_CHANGED, alerts, nextTime, type Alert } from "../lib/alerts";
 import { playChime } from "../lib/chime";
 import { toIsoDay, todayIso } from "../lib/dates";
@@ -38,6 +39,9 @@ const keyOf = (x: Session | Alert) => ("call_at" in x ? `s${x.id}@${x.call_at}` 
 
 type Calls = { ringing: Session[]; reminders: Alert[]; day: Session[]; active: Session | null };
 
+/** What takes the whole screen: a session's call, or an important reminder. */
+const isFull = (ringing: Session[], reminders: Alert[]) => ringing.length > 0 || reminders.some((r) => r.important);
+
 function useCalls() {
   const [calls, setCalls] = useState<Calls>({ ringing: [], reminders: [], day: [], active: null });
   const primary = useRef(isPrimary());
@@ -53,8 +57,9 @@ function useCalls() {
     const keys = [...ringing, ...reminders].map(keyOf);
     const fresh = keys.some((k) => !chimed.current.has(k));
     for (const k of keys) chimed.current.add(k);
-    // One sound for everything that rings at once, however many times this loads.
-    if (fresh && primary.current) playChime();
+    // One sound for everything that rings at once, however many times this loads. Plain
+    // reminders alone ring in their card: this window is hidden then.
+    if (fresh && primary.current && isFull(ringing, reminders)) playChime();
     setCalls({ ringing, reminders, day, active });
   }, []);
   useEffect(() => {
@@ -148,6 +153,12 @@ export function AlertOverlay() {
   const paused = ringing.find((s) => s.state === "paused");
   const running = active && active.id !== start?.id ? active : null;
   const important = reminders.find((r) => r.important);
+  const full = isFull(ringing, reminders);
+
+  // The window opens hidden (or stays hidden between calls): drawn, it shows.
+  useEffect(() => {
+    if (full && isTauri()) void api.windowReady();
+  }, [calls, full]);
 
   let body: ReactNode = null;
   let key = "";
@@ -436,8 +447,8 @@ export function AlertOverlay() {
   }
 
   mainAction.current = null;
-  // Only plain reminders left: the card takes over, this screen is closing.
-  return <Screen body={null} k="none" lines={lines} act={act} busy={busy} />;
+  // Nothing takes the screen: the window is hidden, or plain reminders' card takes over.
+  return null;
 }
 
 function Ring({ icon, warm = false }: { icon: ReactNode; warm?: boolean }) {

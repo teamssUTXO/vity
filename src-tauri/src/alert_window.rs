@@ -6,12 +6,18 @@
 //! - otherwise, reminders: a card in the corner of the primary screen.
 //!
 //! It also opens the "in progress" bar while a session runs (see `bar_window`).
+//!
+//! Each of these windows opens hidden and shows once its page is drawn
+//! (`window_ready`), so it never flashes blank. The primary screen's full-screen
+//! window stays loaded and hidden between calls: there, a call shows at once.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
 };
 
 use crate::{Db, alerts, bar, bar_window, db, sessions, sessions_cmd};
@@ -29,6 +35,11 @@ pub const CHANGED: &str = "alerts-changed";
 
 /// What rang at the last sync (one key per call), to notice new ones.
 static SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Whether calls take the whole screen right now.
+static FULL: AtomicBool = AtomicBool::new(false);
+/// A window whose page has not said it is drawn by then shows anyway: a slow
+/// page never hides a call.
+const READY_WAIT: Duration = Duration::from_secs(2);
 
 /// Checks the clock every second. What rang when vity closed comes back.
 pub fn start(app: &AppHandle) {
@@ -90,8 +101,13 @@ pub fn sync(app: &AppHandle) {
     bar_window::sync(app, now.bar.is_some(), now.bar.as_deref().unwrap_or_default());
 
     let card = !now.full && !now.calls.is_empty();
+    let was_full = FULL.swap(now.full, Ordering::SeqCst);
     if !now.full {
         close_full(app);
+        // Loaded and hidden, ready for the next call.
+        if app.get_webview_window(PRIMARY).is_none() {
+            build(app, PRIMARY, "alert");
+        }
     }
     if let (false, Some(w)) = (card, app.get_webview_window(CARD)) {
         let _ = w.destroy();
@@ -99,7 +115,7 @@ pub fn sync(app: &AppHandle) {
     if now.full {
         let new = now.calls.iter().any(|c| !shown.contains(c));
         // Closed by hand (Alt+F4): what you can't miss comes back until answered.
-        if app.get_webview_window(PRIMARY).is_none() {
+        if !was_full || app.get_webview_window(PRIMARY).is_none() {
             open_full(app);
         } else if new {
             bring_to_front(app);
@@ -127,39 +143,68 @@ fn open_full(app: &AppHandle) {
     }
     for (i, m) in monitors.iter().enumerate() {
         let label = format!("{PREFIX}{i}");
-        let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html#alert".into()))
-            .title("vity")
-            .decorations(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .resizable(false)
-            .shadow(false)
-            .visible(false)
-            .build();
-        let Ok(w) = built else { continue };
+        // The primary screen's one is usually there already, loaded and hidden.
+        let Some(w) = app.get_webview_window(&label).or_else(|| build(app, &label, "alert")) else { continue };
         let _ = w.set_position(PhysicalPosition::new(m.position().x, m.position().y));
         let _ = w.set_size(PhysicalSize::new(m.size().width, m.size().height));
-        let _ = w.show();
+        show_late(app, label);
     }
-    bring_to_front(app);
+}
+
+/// A hidden window of the app's page at `#{hash}`, which shows once drawn. It
+/// knows the language from the start: nothing to ask before drawing.
+pub fn build(app: &AppHandle, label: &str, hash: &str) -> Option<WebviewWindow> {
+    let locale = crate::read_locale(&app.state::<Db>()).code();
+    let mut window = WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html#{hash}").into()))
+        .title("vity")
+        .initialization_script(format!("window.__VITY_LOCALE__ = {locale:?};"))
+        .decorations(false)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .visible(false);
+    if hash != "alert" {
+        // The card and the bar float on screen, and leave the focus where it is.
+        window = window.transparent(true).focused(false);
+    }
+    window.build().ok()
+}
+
+/// Shows a window, unless it is a full-screen one and calls no longer take the
+/// screen. The primary screen's one takes the keyboard.
+fn reveal(w: &WebviewWindow) {
+    let full = w.label().starts_with(PREFIX);
+    if full && !FULL.load(Ordering::SeqCst) || w.is_visible().unwrap_or(true) {
+        return;
+    }
+    let _ = w.show();
+    if w.label() == PRIMARY {
+        let _ = w.set_focus();
+    }
+}
+
+/// Shows the window if its page has not by `READY_WAIT`.
+pub fn show_late(app: &AppHandle, label: String) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(READY_WAIT);
+        if let Some(w) = app.get_webview_window(&label) {
+            reveal(&w);
+        }
+    });
+}
+
+/// A window's page says it is drawn: the window shows.
+#[tauri::command]
+pub fn window_ready(window: WebviewWindow) {
+    reveal(&window);
 }
 
 /// The reminder card, in the bottom right corner of the primary screen's work area.
 /// It does not take the focus: it waits there, on top, until answered.
 fn open_card(app: &AppHandle) {
-    let built = WebviewWindowBuilder::new(app, CARD, WebviewUrl::App("index.html#reminder".into()))
-        .title("vity")
-        .inner_size(CARD_W, CARD_H)
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .resizable(false)
-        .focused(false)
-        .visible(false)
-        .build();
-    let Ok(w) = built else { return };
+    let Some(w) = build(app, CARD, "reminder") else { return };
     if let Ok(Some(m)) = app.primary_monitor() {
         let scale = m.scale_factor();
         let area = m.work_area();
@@ -168,12 +213,13 @@ fn open_card(app: &AppHandle) {
         let _ = w.set_size(LogicalSize::new(CARD_W, CARD_H));
         let _ = w.set_position(PhysicalPosition::new(x, y));
     }
-    let _ = w.show();
+    show_late(app, CARD.into());
 }
 
+/// A new call while calls are on screen: their windows come back on top.
 fn bring_to_front(app: &AppHandle) {
     for (label, w) in app.webview_windows() {
-        if label.starts_with(PREFIX) {
+        if label.starts_with(PREFIX) && w.is_visible().unwrap_or(false) {
             let _ = w.set_always_on_top(true);
             let _ = w.show();
         }
@@ -183,9 +229,14 @@ fn bring_to_front(app: &AppHandle) {
     }
 }
 
+/// The primary screen's window hides, ready for the next call; the others close.
 fn close_full(app: &AppHandle) {
     for (label, w) in app.webview_windows() {
-        if label.starts_with(PREFIX) {
+        if label == PRIMARY {
+            if w.is_visible().unwrap_or(false) {
+                let _ = w.hide();
+            }
+        } else if label.starts_with(PREFIX) {
             let _ = w.destroy();
         }
     }

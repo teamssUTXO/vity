@@ -45,14 +45,25 @@ export async function cleanup(page: Page) {
   for (const id of ids) await invoke(page, "alert_delete", { id });
 }
 
-/** The full-screen alert windows (one per screen), which load the app with "#alert". */
-export function alertWindows(page: Page) {
-  return page
-    .context()
-    .browser()!
-    .contexts()
-    .flatMap((c) => c.pages())
-    .filter((p) => p.url().includes("#alert"));
+/**
+ * The full-screen alert windows on screen (one per screen), which load the app with
+ * "#alert". The primary screen's one stays loaded and hidden between calls.
+ */
+export async function alertWindows(page: Page) {
+  const all = windows(page, "#alert");
+  const shown = await Promise.all(
+    all.map((p) =>
+      p
+        .evaluate(() => {
+          const tauri = (window as unknown as {
+            __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<boolean>; metadata: { currentWindow: { label: string } } };
+          }).__TAURI_INTERNALS__;
+          return tauri.invoke("plugin:window|is_visible", { label: tauri.metadata.currentWindow.label });
+        })
+        .catch(() => false),
+    ),
+  );
+  return all.filter((_, i) => shown[i]);
 }
 
 /** Other windows of the app, which load the same page with a "#…": "#reminder" (the card), "#bar". */

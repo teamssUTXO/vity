@@ -21,6 +21,8 @@ export type AppStatus = {
 export const api = {
   getAppStatus: () => invoke<AppStatus>("get_app_status"),
   getLocale: () => invoke<Locale>("get_locale"),
+  /** The window this page is in opened hidden: its page is drawn, it can show. */
+  windowReady: () => invoke<void>("window_ready"),
   setLocale: (locale: Locale) => invoke<void>("set_locale", { locale }),
   /** The saved choice; the installed build applies it to the Windows Run entry. */
   getAutostart: () => invoke<boolean>("get_autostart_setting"),

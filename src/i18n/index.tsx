@@ -1,6 +1,7 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { api } from "../lib/api";
 import { en, type MessageKey, type Messages } from "./en";
 import { fr } from "./fr";
@@ -13,6 +14,11 @@ export const LOCALES: { code: Locale; label: string }[] = [
 ];
 
 const dictionaries: Record<Locale, Messages> = { en, fr };
+
+/** Sent by the backend to every window when the language changes. */
+const LOCALE_CHANGED = "locale-changed";
+/** Set by the backend in the windows it opens (alerts, card, bar): nothing to ask. */
+const given = (window as { __VITY_LOCALE__?: Locale }).__VITY_LOCALE__;
 
 type Vars = Record<string, string | number>;
 
@@ -59,14 +65,21 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 const I18nContext = createContext<I18n | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale | null>(isTauri() ? null : "en");
+  const [locale, setLocaleState] = useState<Locale | null>(isTauri() ? (given ?? null) : "en");
 
   useEffect(() => {
     if (!isTauri()) return;
-    api
-      .getLocale()
-      .then(setLocaleState)
-      .catch(() => setLocaleState("en"));
+    if (!given) {
+      api
+        .getLocale()
+        .then(setLocaleState)
+        .catch(() => setLocaleState("en"));
+    }
+    // The alert window stays loaded between calls: it follows a change made elsewhere.
+    const off = listen<Locale>(LOCALE_CHANGED, (e) => setLocaleState(e.payload));
+    return () => {
+      void off.then((f) => f());
+    };
   }, []);
 
   useEffect(() => {

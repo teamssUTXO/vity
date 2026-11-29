@@ -11,7 +11,9 @@
 use std::thread;
 use std::time::Duration;
 
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
+
+use crate::alert_window;
 
 pub const LABEL: &str = "bar";
 /// Sent to the bar when the pointer comes over it (true) or leaves it (false).
@@ -44,22 +46,10 @@ pub fn sync(app: &AppHandle, show: bool, position: &str) {
 }
 
 fn open(app: &AppHandle, position: &str) {
-    let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html#bar".into()))
-        .title("vity")
-        .inner_size(WIDTH, HEIGHT)
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .resizable(false)
-        .focused(false)
-        .visible(false)
-        .build();
-    let Ok(w) = built else { return };
+    let Some(w) = alert_window::build(app, LABEL, "bar") else { return };
     place(app, &w, position);
     let _ = w.set_ignore_cursor_events(true);
-    let _ = w.show();
+    alert_window::show_late(app, LABEL.into());
     watch(app.clone());
 }
 

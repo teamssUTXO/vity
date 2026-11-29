@@ -173,8 +173,10 @@ pub fn run() {
                 }
             }
 
-            let started_hidden = std::env::args().any(|a| a == HIDDEN_ARG);
-            if !started_hidden {
+            // Started at login, it stays in the tray, its page at rest until shown.
+            if std::env::args().any(|a| a == HIDDEN_ARG) {
+                window::hide(&handle);
+            } else {
                 window::show(&handle);
             }
             Ok(())

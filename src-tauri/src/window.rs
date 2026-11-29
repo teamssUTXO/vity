@@ -61,6 +61,7 @@ pub fn show(app: &AppHandle) {
     if !was_visible {
         move_to_cursor_monitor(&w);
     }
+    set_drawing(&w, true);
     let _ = w.show();
     let _ = w.set_focus();
     // Window focus alone can leave keyboard focus outside WebView2, which made
@@ -72,8 +73,20 @@ pub fn show(app: &AppHandle) {
 pub fn hide(app: &AppHandle) {
     if let Some(w) = main_window(app) {
         let _ = w.hide();
+        set_drawing(&w, false);
     }
     CLOCK.lock().unwrap().last_show = None;
+}
+
+/// Tells WebView2 whether its page is on screen. A hidden window alone keeps
+/// drawing its frames (transitions, animations) as if seen; told, it stops until shown.
+fn set_drawing(w: &WebviewWindow, on: bool) {
+    #[cfg(windows)]
+    let _ = w.with_webview(move |webview| unsafe {
+        let _ = webview.controller().SetIsVisible(on);
+    });
+    #[cfg(not(windows))]
+    let _ = (w, on);
 }
 
 /// Opens the window on the screen the user is working on, centered in its work area.

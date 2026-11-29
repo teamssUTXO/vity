@@ -26,6 +26,40 @@ pub fn db_path() -> Result<PathBuf, String> {
     Ok(data_dir()?.join(DB_FILE))
 }
 
+/// The database file as Explorer finds it. Started from a packaged (MSIX) app, as a
+/// dev build run from one is, vity's AppData writes land in that package's
+/// LocalCache; Explorer, outside the package, only sees them there. Windows tells
+/// where an open file really is.
+pub fn shown_db_path() -> Result<PathBuf, String> {
+    let path = db_path()?;
+    #[cfg(windows)]
+    if let Some(real) = std::fs::File::open(&path).ok().and_then(|f| final_path(&f)) {
+        return Ok(real);
+    }
+    Ok(path)
+}
+
+#[cfg(windows)]
+fn final_path(file: &std::fs::File) -> Option<PathBuf> {
+    use std::os::windows::io::AsRawHandle;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetFinalPathNameByHandleW(file: *mut std::ffi::c_void, path: *mut u16, len: u32, flags: u32) -> u32;
+    }
+    let mut buf = vec![0u16; 1024];
+    let n = unsafe { GetFinalPathNameByHandleW(file.as_raw_handle(), buf.as_mut_ptr(), buf.len() as u32, 0) } as usize;
+    if n == 0 || n >= buf.len() {
+        return None;
+    }
+    let path = String::from_utf16_lossy(&buf[..n]);
+    // `\\?\C:\…` for a drive, `\\?\UNC\server\…` for a share.
+    let path = match path.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!(r"\\{share}"),
+        None => path.strip_prefix(r"\\?\").unwrap_or(&path).to_string(),
+    };
+    Some(PathBuf::from(path))
+}
+
 pub fn open() -> Result<Connection, String> {
     let path = db_path()?;
     let conn = Connection::open(&path).map_err(|e| format!("Opening {}: {e}", path.display()))?;
@@ -333,6 +367,17 @@ pub fn setting_enabled(conn: &Connection, key: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_is_found_where_it_really_is() {
+        let path = std::env::temp_dir().join("vity-final-path-test.txt");
+        std::fs::write(&path, "x").unwrap();
+        let real = final_path(&std::fs::File::open(&path).unwrap()).unwrap();
+        assert!(!real.to_string_lossy().starts_with(r"\\?\"), "no verbatim prefix: {real:?}");
+        assert!(real.exists() && real.ends_with("vity-final-path-test.txt"), "{real:?}");
+        std::fs::remove_file(&path).unwrap();
+    }
 
     #[test]
     fn migrations_apply_and_seed_settings() {

@@ -50,7 +50,7 @@ fn get_app_status(app: AppHandle, hotkey: State<HotkeyState>) -> AppStatus {
     AppStatus {
         version: app.package_info().version.to_string(),
         dev: cfg!(debug_assertions),
-        db_path: db::db_path().map(|p| p.display().to_string()).unwrap_or_default(),
+        db_path: db::shown_db_path().map(|p| p.display().to_string()).unwrap_or_default(),
         hotkey: hk,
         autostart_enabled: app.autolaunch().is_enabled().unwrap_or(false),
     }
@@ -98,7 +98,7 @@ fn get_autostart_setting(db: State<Db>) -> bool {
 /// Opens Explorer on the database file.
 #[tauri::command]
 fn open_data_dir(app: AppHandle) -> Result<(), String> {
-    let path = db::db_path()?;
+    let path = db::shown_db_path()?;
     app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 

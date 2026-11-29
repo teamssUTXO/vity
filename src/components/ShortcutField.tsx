@@ -170,6 +170,7 @@ export function ShortcutField({
         ) : (
           <Keys accelerator={shown} />
         )}
+        <span aria-hidden className="mx-1 h-5 w-px bg-line-strong" />
         {recording ? (
           <Button onClick={() => setRecording(false)}>{t("common.cancel")}</Button>
         ) : (

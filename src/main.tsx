@@ -1,13 +1,9 @@
-import React from "react";
+import React, { type ComponentType } from "react";
 import ReactDOM from "react-dom/client";
 import "@fontsource-variable/inter";
 import "@fontsource/outfit/500.css";
 import "@fontsource/outfit/600.css";
 import "./styles.css";
-import App from "./App";
-import { AlertOverlay } from "./views/AlertOverlay";
-import { BarWindow } from "./views/BarWindow";
-import { ReminderCard } from "./views/ReminderCard";
 import { I18nProvider } from "./i18n";
 
 /**
@@ -18,17 +14,22 @@ const hash = window.location.hash;
 // The card and the bar float on screen: only they show, not their window.
 if (hash === "#bar" || hash === "#reminder") document.documentElement.classList.add("vity-transparent");
 
-function Root() {
-  if (hash === "#alert") return <AlertOverlay />;
-  if (hash === "#reminder") return <ReminderCard />;
-  if (hash === "#bar") return <BarWindow />;
-  return <App />;
-}
+// Each window loads its own view only: an alert does not wait for the whole app.
+const view: Promise<ComponentType> =
+  hash === "#alert"
+    ? import("./views/AlertOverlay").then((m) => m.AlertOverlay)
+    : hash === "#reminder"
+      ? import("./views/ReminderCard").then((m) => m.ReminderCard)
+      : hash === "#bar"
+        ? import("./views/BarWindow").then((m) => m.BarWindow)
+        : import("./App").then((m) => m.default);
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <I18nProvider>
-      <Root />
-    </I18nProvider>
-  </React.StrictMode>,
+void view.then((View) =>
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <I18nProvider>
+        <View />
+      </I18nProvider>
+    </React.StrictMode>,
+  ),
 );

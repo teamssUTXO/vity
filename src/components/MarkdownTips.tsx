@@ -44,7 +44,7 @@ function Group({ title, tips }: { title: string; tips: Tip[] }) {
   const { t } = useI18n();
   return (
     <section className="flex flex-col">
-      <h3 className="px-3 pb-1 text-xs text-faint">{title}</h3>
+      <h3 className="px-3 pb-1 text-xs font-semibold text-muted">{title}</h3>
       {/* Two columns: the whole sheet fits without scrolling. */}
       <dl className="grid grid-cols-2 gap-x-2">
         {tips.map((tip) => (

@@ -397,3 +397,21 @@ test("the show / hide shortcut is changed by pressing the new keys", async ({ ap
     await invoke(app, "set_hotkey", { shortcut: before });
   }
 });
+
+test("a space takes an icon and a colour from its page; its notes show their next session", async ({ app }) => {
+  const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e space look" });
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: space.id, title: "e2e planned later" });
+  await invoke(app, "session_create", {
+    input: { title: "", day: day(3), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
+  });
+  await app.reload();
+  await app.locator(`[data-drop-place="${space.id}"]`).click();
+  await expect(app.locator(`[data-page-row="${page.id}"] [data-next-session="${day(3)}"]`)).toBeVisible();
+
+  await app.locator("[data-space-look-open]").click();
+  await app.locator(`[data-space-look="${space.id}"] [data-space-icon="rocket"]`).click();
+  await app.locator(`[data-space-look="${space.id}"] [data-space-color="rose"]`).click();
+  await expect
+    .poll(async () => (await invoke<{ id: number; icon: string | null; color: string }[]>(app, "spaces_list")).find((s) => s.id === space.id))
+    .toMatchObject({ icon: "rocket", color: "rose" });
+});

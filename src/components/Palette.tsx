@@ -5,7 +5,6 @@ import {
   CalendarDays,
   FilePlus2,
   FolderPlus,
-  Hash,
   Inbox,
   Plug,
   Search,
@@ -17,6 +16,7 @@ import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, type SearchHit } from "../lib/notes";
 import { useRoute, type Route } from "../lib/route";
+import { SpaceIcon } from "./SpaceLook";
 import { PageIcon, Snippet, useEscape } from "./ui";
 
 type Item = {
@@ -103,7 +103,7 @@ export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpa
       { id: "go-inbox", icon: <Inbox />, label: t("nav.inbox"), run: open({ view: "place", place: "inbox" }) },
       ...spaces.map((s) => ({
         id: `space-${s.id}`,
-        icon: <Hash />,
+        icon: <SpaceIcon space={s} />,
         label: s.name,
         run: open({ view: "place", place: s.id }),
       })),

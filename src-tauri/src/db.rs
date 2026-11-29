@@ -330,6 +330,12 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE sessions ADD COLUMN series_day TEXT;
     CREATE UNIQUE INDEX idx_sessions_series ON sessions(series_id, series_day) WHERE series_id IS NOT NULL;
     "#,
+    // v12 — a note's next step is its next session now: the field goes. Spaces
+    // get an icon of their own.
+    r#"
+    ALTER TABLE pages DROP COLUMN next_step;
+    ALTER TABLE spaces ADD COLUMN icon TEXT;
+    "#,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {

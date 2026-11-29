@@ -45,14 +45,15 @@ function Group({ title, tips }: { title: string; tips: Tip[] }) {
   return (
     <section className="flex flex-col">
       <h3 className="px-3 pb-1 text-xs text-faint">{title}</h3>
-      <dl>
+      {/* Two columns: the whole sheet fits without scrolling. */}
+      <dl className="grid grid-cols-2 gap-x-2">
         {tips.map((tip) => (
-          <div key={tip.key} className="flex h-8 items-center gap-2.5 px-3 text-[13px]">
+          <div key={tip.key} className="flex h-8 min-w-0 items-center gap-2.5 px-3 text-[13px]">
             <span aria-hidden className="grid size-4 shrink-0 place-items-center text-faint [&>svg]:size-[15px]">
               {tip.icon}
             </span>
-            <dt className="flex-1 text-muted">{t(tip.key)}</dt>
-            <dd className="font-mono text-xs text-ink">{tip.type}</dd>
+            <dt className="min-w-0 flex-1 truncate text-muted">{t(tip.key)}</dt>
+            <dd className="shrink-0 font-mono text-xs text-ink">{tip.type}</dd>
           </div>
         ))}
       </dl>
@@ -68,7 +69,7 @@ export function MarkdownTips() {
       <Popover
         label={t("tips.open")}
         side="top"
-        className="flex max-h-[min(520px,calc(100vh-120px))] w-[280px] flex-col overflow-hidden rounded-2xl"
+        className="flex w-[min(520px,calc(100vw-48px))] flex-col overflow-hidden rounded-2xl"
         trigger={(p) => (
           <button
             type="button"
@@ -91,7 +92,7 @@ export function MarkdownTips() {
                 <X />
               </IconButton>
             </header>
-            <div className="flex min-h-0 flex-col gap-2 overflow-y-auto pb-2">
+            <div className="flex flex-col gap-2 pb-2">
               <Group title={t("tips.lines")} tips={blocks} />
               <Group title={t("tips.inline")} tips={inline} />
             </div>

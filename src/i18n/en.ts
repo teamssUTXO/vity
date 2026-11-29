@@ -71,8 +71,8 @@ export const en = {
   "common.restore": "Restore",
   "common.untitled": "Untitled",
   "common.justNow": "just now",
-  "common.pagesOne": "1 page",
-  "common.pagesOther": "{count} pages",
+  "common.pagesOne": "1 note",
+  "common.pagesOther": "{count} notes",
 
   // Spaces (sidebar)
   "nav.inbox": "Inbox",
@@ -84,15 +84,16 @@ export const en = {
   "space.rename": "Rename",
   "space.delete": "Delete space",
   "space.deleteTitle": "Delete “{name}”?",
-  "space.deleteBody": "Its pages move to the trash. You can restore them from there.",
+  "space.deleteBody": "Its notes move to the trash. You can restore them from there.",
 
   // Page lists
-  "list.inboxHint": "Pages not filed in a space yet. AI captures land here.",
-  "list.newPage": "New page",
+  "list.inboxHint": "Notes not filed in a space yet. AI captures land here.",
+  "list.newPage": "New note",
   "list.filterAll": "All",
   "list.empty": "Nothing here yet.",
-  "list.emptyHint": "Create a page. {key} works from anywhere in the app.",
+  "list.emptyHint": "Create a note. {key} works from anywhere in the app.",
   "list.trashPage": "Move {title} to the trash",
+  "list.nextSession": "Next session: {day}",
 
   // Page statuses
   "pageStatus.idea": "Idea",
@@ -103,14 +104,11 @@ export const en = {
   // Page editor
   "page.bodyPlaceholder": "Write anything. The lightbulb at the bottom right lists the Markdown shortcuts.",
   "page.status": "Status",
-  "page.nextStep": "Next step",
-  "page.nextStepPlaceholder": "The next concrete action",
   "page.tags": "Tags",
   "page.tagsPlaceholder": "Add a tag",
   "page.removeTag": "Remove tag {tag}",
   "page.addStatus": "Status",
   "page.noStatus": "No status",
-  "page.addNextStep": "Next step",
   "page.addTag": "Tag",
   "page.properties": "Properties",
   "date.pick": "Pick a date",
@@ -379,6 +377,8 @@ export const en = {
   "review.share": "{name} · {time} · {share} %",
   "review.empty": "Nothing worked on yet over this period.",
   "space.color": "Colour",
+  "space.look": "Colour and icon",
+  "space.icon": "Icon",
 } as const;
 
 export type MessageKey = keyof typeof en;

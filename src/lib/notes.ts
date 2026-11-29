@@ -11,14 +11,21 @@ export type Scope = "inbox" | "all" | { space: number };
 export const placeToScope = (p: Place): Scope => (p === "inbox" ? "inbox" : { space: p });
 export const placeOf = (spaceId: number | null): Place => spaceId ?? "inbox";
 
-export type Space = { id: number; name: string; color: Color | null; position: number; page_count: number };
+export type Space = {
+  id: number;
+  name: string;
+  color: Color | null;
+  /** Name of its icon, see SpaceIcon; none shows a hash. */
+  icon: string | null;
+  position: number;
+  page_count: number;
+};
 
 export type PageSummary = {
   id: number;
   space_id: number | null;
   title: string;
   status: Status | null;
-  next_step: string | null;
   /** Day of its next session still to do. */
   next_session: string | null;
   tags: string[];
@@ -33,7 +40,6 @@ export type Page = {
   title: string;
   content: string;
   status: Status | null;
-  next_step: string | null;
   tags: string[];
   source: string;
   created_at: string;
@@ -45,7 +51,6 @@ export type PagePatch = Partial<{
   title: string;
   content: string;
   status: Status | "";
-  next_step: string;
   tags: string[];
 }>;
 
@@ -67,6 +72,7 @@ export const notes = {
   renameSpace: (id: number, name: string) => call<void>("space_rename", { id, name }),
   deleteSpace: (id: number) => call<void>("space_delete", { id }),
   setSpaceColor: (id: number, color: Color) => call<void>("space_set_color", { id, color }),
+  setSpaceIcon: (id: number, icon: string | null) => call<void>("space_set_icon", { id, icon }),
 
   pages: (scope: Scope) => call<PageSummary[]>("pages_list", { scope }),
   page: (id: number) => call<Page>("page_get", { id }),

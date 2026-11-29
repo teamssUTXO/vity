@@ -19,8 +19,8 @@ import {
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, type Space } from "../lib/notes";
-import { COLORS, TINT } from "../lib/sessions";
 import { useRoute, type Route } from "../lib/route";
+import { SpaceIcon, SpaceLookPanel } from "./SpaceLook";
 import { ConfirmDialog, Menu } from "./ui";
 
 function NavButton({
@@ -112,9 +112,8 @@ function SpaceItem({ space }: { space: Space }) {
   const [renaming, setRenaming] = useState(false);
   const [picking, setPicking] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const tint = TINT[space.color ?? "gray"];
   const swatches = useRef<HTMLDivElement>(null);
-  // Picking a colour ends with a pick, a click elsewhere or Escape.
+  // Picking a colour and an icon ends with a click elsewhere or Escape.
   useEffect(() => {
     if (!picking) return;
     const onDown = (e: MouseEvent) => !swatches.current?.contains(e.target as Node) && setPicking(false);
@@ -146,7 +145,7 @@ function SpaceItem({ space }: { space: Space }) {
   return (
     <div className="group/space relative">
       <NavButton
-        icon={<Hash style={{ color: tint.ink }} />}
+        icon={<SpaceIcon space={space} />}
         label={space.name}
         dropPlace={String(space.id)}
         active={active}
@@ -171,36 +170,15 @@ function SpaceItem({ space }: { space: Space }) {
           )}
           items={[
             { label: t("space.rename"), icon: <Pencil />, onSelect: () => setRenaming(true) },
-            { label: t("space.color"), icon: <Palette />, onSelect: () => setPicking(true) },
+            { label: t("space.look"), icon: <Palette />, onSelect: () => setPicking(true) },
             { label: t("space.delete"), icon: <Trash2 />, danger: true, onSelect: () => setConfirm(true) },
           ]}
         />
       </div>
       {picking && (
-        // Its colour: the one its sessions take, everywhere they show.
-        <div ref={swatches} role="radiogroup" aria-label={t("space.color")} className="animate-pop flex flex-wrap gap-1 px-2.5 pt-1 pb-2">
-          {COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              role="radio"
-              aria-checked={space.color === c}
-              aria-label={t(`color.${c}`)}
-              title={t(`color.${c}`)}
-              data-space-color={c}
-              onClick={async () => {
-                setPicking(false);
-                await notes.setSpaceColor(space.id, c);
-                bump();
-              }}
-              className={`grid size-5 place-items-center rounded-full transition-shadow ${
-                space.color === c ? "shadow-[0_0_0_2px_#fafafa,0_0_0_3.5px_currentColor]" : "hover:shadow-[0_0_0_2px_#fafafa,0_0_0_3.5px_var(--color-line-strong)]"
-              }`}
-              style={{ background: TINT[c].bg, color: TINT[c].ink }}
-            >
-              <span className="size-2 rounded-full" style={{ background: TINT[c].ink }} />
-            </button>
-          ))}
+        // Its colour (the one its sessions take, everywhere they show) and its icon.
+        <div ref={swatches} className="animate-pop mx-1 mt-1 mb-2 w-fit rounded-xl border border-line bg-white shadow-[0_8px_24px_rgba(0,0,0,0.08)]">
+          <SpaceLookPanel space={space} />
         </div>
       )}
       {confirm && (

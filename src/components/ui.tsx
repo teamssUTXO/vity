@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
-import { Check, FileText } from "lucide-react";
+import { Check, CircleCheck, CircleDot, CirclePause, FileText, Lightbulb, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Status } from "../lib/notes";
 
@@ -61,23 +61,34 @@ export function IconButton({
   );
 }
 
-const statusStyle: Record<Status, string> = {
-  idea: "bg-info-bg text-info",
-  active: "bg-ok-bg text-ok",
-  paused: "bg-warn-bg text-warn",
-  done: "bg-soft-2 text-muted",
+/** Each status by a shape and a colour, so it reads without its word. */
+export const STATUS_LOOK: Record<Status, { icon: LucideIcon; className: string }> = {
+  idea: { icon: Lightbulb, className: "text-[#7c3aed]" },
+  active: { icon: CircleDot, className: "text-info" },
+  paused: { icon: CirclePause, className: "text-warn" },
+  done: { icon: CircleCheck, className: "text-ok" },
 };
 
-export function StatusChip({ status }: { status: Status }) {
+/** A note's status: its mark, and its word unless `bare`. */
+export function StatusMark({
+  status,
+  bare = false,
+  className = "text-[12px] text-muted",
+}: {
+  status: Status;
+  bare?: boolean;
+  className?: string;
+}) {
   const { t } = useI18n();
+  const look = STATUS_LOOK[status];
+  const Icon = look.icon;
   return (
-    <span className={`shrink-0 rounded-full px-2 py-px text-xs font-medium ${statusStyle[status]}`}>
-      {t(`pageStatus.${status}`)}
+    <span className={`inline-flex shrink-0 items-center gap-1 ${className}`} title={bare ? t(`pageStatus.${status}`) : undefined}>
+      <Icon aria-hidden className={`size-[13px] ${look.className}`} strokeWidth={2.2} />
+      {bare ? <span className="sr-only">{t(`pageStatus.${status}`)}</span> : t(`pageStatus.${status}`)}
     </span>
   );
 }
-
-export const statusChipClass = (s: Status) => statusStyle[s];
 
 export function PageIcon({ className = "" }: { className?: string }) {
   return <FileText aria-hidden className={`size-[15px] shrink-0 ${className}`} strokeWidth={1.8} />;

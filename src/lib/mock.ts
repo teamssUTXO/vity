@@ -13,8 +13,8 @@ const now = () => new Date().toISOString();
 let nextId = 100;
 
 const spaces: Space[] = [
-  { id: 1, name: "vity", color: "indigo", position: 0, page_count: 0 },
-  { id: 2, name: "Garden", color: "green", position: 1, page_count: 0 },
+  { id: 1, name: "vity", color: "indigo", icon: "rocket", position: 0, page_count: 0 },
+  { id: 2, name: "Garden", color: "green", icon: "sprout", position: 1, page_count: 0 },
 ];
 
 type Row = Page & { deleted_at: string | null };
@@ -27,7 +27,6 @@ function seed(space_id: number | null, title: string, content: string, extra: Pa
     title,
     content,
     status: null,
-    next_step: null,
     tags: [],
     source: "user",
     created_at: now(),
@@ -39,7 +38,6 @@ function seed(space_id: number | null, title: string, content: string, extra: Pa
 seed(null, "Welcome to vity", welcome.trim(), { source: "vity" });
 seed(1, "MCP server", "Expose **spaces**, pages and the calendar to Claude.\n\n- [ ] list tools\n- [ ] write skill", {
   status: "active",
-  next_step: "Draft the tool list",
   tags: ["ai", "mcp"],
 });
 seed(1, "Release checklist", "# Before release\n\n1. Bump version\n2. Build NSIS installer");
@@ -119,7 +117,6 @@ const summary = (p: Row): PageSummary => ({
   space_id: p.space_id,
   title: p.title,
   status: p.status,
-  next_step: p.next_step,
   next_session:
     (sessionCall("sessions_for_page", { pageId: p.id }, sessionCtx) as { day: string; state: string }[])
       .filter((x) => x.state === "planned" || x.state === "running" || x.state === "paused")
@@ -186,13 +183,16 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
         return withCounts();
       case "space_create": {
         const colors = COLORS;
-        const s = { id: nextId++, name: String(a.name).trim(), color: colors[spaces.length % 8], position: spaces.length, page_count: 0 };
+        const s = { id: nextId++, name: String(a.name).trim(), color: colors[spaces.length % 8], icon: null, position: spaces.length, page_count: 0 };
         if (!s.name) throw new Error("Space name is empty");
         spaces.push(s);
         return s;
       }
       case "space_set_color":
         spaces.find((s) => s.id === id)!.color = a.color as Color;
+        return null;
+      case "space_set_icon":
+        spaces.find((s) => s.id === id)!.icon = (a.icon as string | null) ?? null;
         return null;
       case "space_rename":
         spaces.find((s) => s.id === id)!.name = String(a.name).trim();

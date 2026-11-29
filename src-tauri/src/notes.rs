@@ -35,6 +35,8 @@ pub struct Space {
     pub name: String,
     /// One of `sessions::COLORS`: what its sessions are coloured with.
     pub color: Option<String>,
+    /// Name of its icon in the sidebar (see SpaceIcon in the UI); none shows a hash.
+    pub icon: Option<String>,
     pub position: i64,
     pub page_count: i64,
 }
@@ -45,7 +47,6 @@ pub struct PageSummary {
     pub space_id: Option<i64>,
     pub title: String,
     pub status: Option<String>,
-    pub next_step: Option<String>,
     /// Day of its next session still to do, if any.
     pub next_session: Option<String>,
     pub tags: Vec<String>,
@@ -61,7 +62,6 @@ pub struct Page {
     pub title: String,
     pub content: String,
     pub status: Option<String>,
-    pub next_step: Option<String>,
     pub tags: Vec<String>,
     pub source: String,
     pub created_at: String,
@@ -75,7 +75,6 @@ pub struct PagePatch {
     pub title: Option<String>,
     pub content: Option<String>,
     pub status: Option<String>,
-    pub next_step: Option<String>,
     pub tags: Option<Vec<String>>,
 }
 
@@ -94,14 +93,21 @@ pub struct SearchHit {
 pub fn list_spaces(conn: &Connection) -> Result<Vec<Space>> {
     let mut stmt = conn
         .prepare(
-            "SELECT s.id, s.name, s.color, s.position,
+            "SELECT s.id, s.name, s.color, s.icon, s.position,
                     (SELECT COUNT(*) FROM pages p WHERE p.space_id = s.id AND p.deleted_at IS NULL)
              FROM spaces s WHERE s.archived = 0
              ORDER BY s.position, s.id",
         )
         .map_err(err)?;
     stmt.query_map([], |r| {
-        Ok(Space { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, position: r.get(3)?, page_count: r.get(4)? })
+        Ok(Space {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            color: r.get(2)?,
+            icon: r.get(3)?,
+            position: r.get(4)?,
+            page_count: r.get(5)?,
+        })
     })
     .map_err(err)?
     .collect::<rusqlite::Result<_>>()
@@ -144,6 +150,23 @@ pub fn set_space_color(conn: &Connection, id: i64, color: &str) -> Result<()> {
     Ok(())
 }
 
+/// Its icon: a short name the UI knows (lowercase words and dashes); none clears it.
+pub fn set_space_icon(conn: &Connection, id: i64, icon: Option<&str>) -> Result<()> {
+    let icon = icon.map(str::trim).filter(|i| !i.is_empty());
+    if let Some(i) = icon {
+        if i.len() > 40 || !i.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+            return Err(format!("Unknown icon '{i}'"));
+        }
+    }
+    let n = conn
+        .execute(&format!("UPDATE spaces SET icon = ?1, updated_at = {NOW} WHERE id = ?2"), params![icon, id])
+        .map_err(err)?;
+    if n == 0 {
+        return Err(format!("Space {id} not found"));
+    }
+    Ok(())
+}
+
 pub fn rename_space(conn: &Connection, id: i64, name: &str) -> Result<()> {
     let name = clean_name(name)?;
     let n = conn
@@ -174,24 +197,23 @@ fn tags_from_json(s: String) -> Vec<String> {
     serde_json::from_str(&s).unwrap_or_default()
 }
 
-const SUMMARY_COLS: &str = "id, space_id, title, status, next_step,
+const SUMMARY_COLS: &str = "id, space_id, title, status,
     (SELECT MIN(s.day) FROM session_pages sp JOIN sessions s ON s.id = sp.session_id
       WHERE sp.page_id = pages.id AND s.state IN ('planned', 'running', 'paused')),
     tags, substr(content, 1, 600), updated_at, deleted_at";
 
 fn summary_from_row(r: &Row) -> rusqlite::Result<PageSummary> {
-    let content: String = r.get(7)?;
+    let content: String = r.get(6)?;
     Ok(PageSummary {
         id: r.get(0)?,
         space_id: r.get(1)?,
         title: r.get(2)?,
         status: r.get(3)?,
-        next_step: r.get(4)?,
-        next_session: r.get(5)?,
-        tags: tags_from_json(r.get(6)?),
+        next_session: r.get(4)?,
+        tags: tags_from_json(r.get(5)?),
         excerpt: excerpt(&content, 160),
-        updated_at: r.get(8)?,
-        deleted_at: r.get(9)?,
+        updated_at: r.get(7)?,
+        deleted_at: r.get(8)?,
     })
 }
 
@@ -228,7 +250,7 @@ pub fn list_trash(conn: &Connection) -> Result<Vec<PageSummary>> {
 
 pub fn get_page(conn: &Connection, id: i64) -> Result<Page> {
     conn.query_row(
-        "SELECT id, space_id, title, content, status, next_step, tags, source, created_at, updated_at
+        "SELECT id, space_id, title, content, status, tags, source, created_at, updated_at
          FROM pages WHERE id = ?1 AND deleted_at IS NULL",
         params![id],
         |r| {
@@ -238,11 +260,10 @@ pub fn get_page(conn: &Connection, id: i64) -> Result<Page> {
                 title: r.get(2)?,
                 content: r.get(3)?,
                 status: r.get(4)?,
-                next_step: r.get(5)?,
-                tags: tags_from_json(r.get(6)?),
-                source: r.get(7)?,
-                created_at: r.get(8)?,
-                updated_at: r.get(9)?,
+                tags: tags_from_json(r.get(5)?),
+                source: r.get(6)?,
+                created_at: r.get(7)?,
+                updated_at: r.get(8)?,
             })
         },
     )
@@ -308,9 +329,6 @@ pub fn update_page(conn: &Connection, id: i64, patch: &PagePatch) -> Result<Page
             }
         }
         push("status", opt(s));
-    }
-    if let Some(n) = &patch.next_step {
-        push("next_step", opt(empty_to_null(n)));
     }
     if let Some(tags) = &patch.tags {
         let mut clean: Vec<String> = Vec::new();
@@ -522,21 +540,19 @@ mod tests {
             p.id,
             &PagePatch {
                 status: Some("active".into()),
-                next_step: Some("Call Bob".into()),
                 tags: Some(vec!["#mvp".into(), "MVP".into(), " ".into(), "ui".into()]),
                 ..Default::default()
             },
         )
         .unwrap();
         assert_eq!(p.status.as_deref(), Some("active"));
-        assert_eq!(p.next_step.as_deref(), Some("Call Bob"));
         assert_eq!(p.tags, vec!["mvp", "ui"]);
 
         let bad_status = PagePatch { status: Some("later".into()), ..Default::default() };
         assert!(update_page(&c, p.id, &bad_status).is_err());
 
-        let cleared = PagePatch { next_step: Some(" ".into()), ..Default::default() };
-        assert_eq!(update_page(&c, p.id, &cleared).unwrap().next_step, None);
+        let cleared = PagePatch { status: Some(" ".into()), ..Default::default() };
+        assert_eq!(update_page(&c, p.id, &cleared).unwrap().status, None);
     }
 
     #[test]
@@ -548,6 +564,11 @@ mod tests {
         set_space_color(&c, a.id, "rose").unwrap();
         assert_eq!(list_spaces(&c).unwrap()[0].color.as_deref(), Some("rose"));
         assert!(set_space_color(&c, a.id, "pink").is_err());
+        set_space_icon(&c, a.id, Some("book-open")).unwrap();
+        assert_eq!(list_spaces(&c).unwrap()[0].icon.as_deref(), Some("book-open"));
+        assert!(set_space_icon(&c, a.id, Some("<svg>")).is_err());
+        set_space_icon(&c, a.id, None).unwrap();
+        assert_eq!(list_spaces(&c).unwrap()[0].icon, None);
 
         let p = create_page(&c, None, "Report", "", "user").unwrap();
         let plan = |day: &str| crate::sessions::SessionInput {
@@ -616,7 +637,7 @@ mod tests {
         assert!(matches!(serde_json::from_str::<Scope>(r#""all""#).unwrap(), Scope::All));
         assert!(matches!(serde_json::from_str::<Scope>(r#"{"space":3}"#).unwrap(), Scope::Space(3)));
         let p: PagePatch =
-            serde_json::from_str(r#"{"status":"","next_step":"Call","tags":["a"]}"#).unwrap();
+            serde_json::from_str(r#"{"status":"","tags":["a"]}"#).unwrap();
         assert_eq!(p.status.as_deref(), Some(""));
         assert!(p.title.is_none());
     }

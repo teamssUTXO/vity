@@ -5,22 +5,11 @@ import { Markdown } from "@tiptap/markdown";
 import { Placeholder } from "@tiptap/extensions";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ChevronDown,
-  ChevronRight,
-  CircleDashed,
-  Ellipsis,
-  FolderInput,
-  Hash,
-  Inbox,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, CircleDashed, Ellipsis, FolderInput, Hash, Inbox, Trash2, X } from "lucide-react";
 import { MarkdownTips } from "../components/MarkdownTips";
 import { NoteSessions } from "../components/NoteSessions";
-import { IconButton, Menu, statusChipClass } from "../components/ui";
+import { SpaceIcon } from "../components/SpaceLook";
+import { IconButton, Menu, STATUS_LOOK, StatusMark } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, STATUSES, type Page, type PagePatch, type Place, type Status } from "../lib/notes";
@@ -136,14 +125,7 @@ function TagsInput({ tags, onChange }: { tags: string[]; onChange: (tags: string
   );
 }
 
-type Props = Pick<Page, "status" | "next_step" | "tags">;
-
-const statusDot: Record<Status, string> = {
-  idea: "bg-info",
-  active: "bg-ok",
-  paused: "bg-warn",
-  done: "bg-faint",
-};
+type Props = Pick<Page, "status" | "tags">;
 
 function StatusPicker({ status, onChange }: { status: Status | null; onChange: (s: Status | "") => void }) {
   const { t } = useI18n();
@@ -155,11 +137,12 @@ function StatusPicker({ status, onChange }: { status: Status | null; onChange: (
           <button
             type="button"
             {...p}
+            data-page-status={status}
             aria-label={`${t("page.status")}: ${t(`pageStatus.${status}`)}`}
-            className={`inline-flex h-7 items-center gap-1 rounded-md pr-1.5 pl-2 text-[13px] font-medium ${statusChipClass(status)}`}
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-line pr-1.5 pl-2 transition-colors hover:bg-soft"
           >
-            {t(`pageStatus.${status}`)}
-            <ChevronDown aria-hidden className="size-3 opacity-60" />
+            <StatusMark status={status} className="text-[13px] text-ink" />
+            <ChevronDown aria-hidden className="size-3 text-faint" />
           </button>
         ) : (
           <button type="button" {...p} className={ghost}>
@@ -171,7 +154,10 @@ function StatusPicker({ status, onChange }: { status: Status | null; onChange: (
       items={[
         ...STATUSES.map((s) => ({
           label: t(`pageStatus.${s}`),
-          icon: <span className={`size-2 rounded-full ${statusDot[s]}`} />,
+          icon: (() => {
+            const { icon: Icon, className } = STATUS_LOOK[s];
+            return <Icon className={className} strokeWidth={2.2} />;
+          })(),
           checked: status === s,
           onSelect: () => onChange(s),
         })),
@@ -183,7 +169,7 @@ function StatusPicker({ status, onChange }: { status: Status | null; onChange: (
 
 /**
  * Optional properties of any page, always in one row and in the same order:
- * status, next step, tags, then its sessions. Empty ones show as faint prompts.
+ * status, tags, then its sessions. Empty ones show as faint prompts.
  */
 function Properties({
   page,
@@ -195,47 +181,9 @@ function Properties({
   onChange: (patch: PagePatch) => void;
 }) {
   const { t } = useI18n();
-  const [editingStep, setEditingStep] = useState(false);
-  const stepRef = useRef<HTMLInputElement>(null);
-  const step = props.next_step ?? "";
-  const showStep = editingStep || !!step;
-  const placeholder = t("page.nextStepPlaceholder");
-
-  useEffect(() => {
-    if (editingStep) stepRef.current?.focus();
-  }, [editingStep]);
-
   return (
     <section aria-label={t("page.properties")} className="-ml-2 flex flex-wrap items-center gap-1">
       <StatusPicker status={props.status} onChange={(status) => onChange({ status })} />
-      {showStep ? (
-        <span className="inline-flex max-w-full items-center rounded-md">
-          <label className="flex h-7 min-w-0 items-center gap-1.5 rounded-md px-2 focus-within:bg-soft hover:bg-soft">
-            <ArrowRight aria-hidden className="size-[14px] shrink-0 text-faint" />
-            {/* The hidden copy sizes the input to its text, so the row reads like plain words. */}
-            <span className="inline-grid max-w-[360px] min-w-0 text-[13px]">
-              <span aria-hidden className="invisible col-start-1 row-start-1 truncate whitespace-pre">
-                {step || placeholder}
-              </span>
-              <input
-                ref={stepRef}
-                size={1}
-                value={step}
-                onChange={(e) => onChange({ next_step: e.target.value })}
-                onBlur={() => setEditingStep(false)}
-                placeholder={placeholder}
-                aria-label={t("page.nextStep")}
-                className="col-start-1 row-start-1 w-full min-w-0 bg-transparent outline-none placeholder:text-faint focus-visible:outline-none"
-              />
-            </span>
-          </label>
-        </span>
-      ) : (
-        <button type="button" className={ghost} onClick={() => setEditingStep(true)}>
-          <ArrowRight aria-hidden />
-          {t("page.addNextStep")}
-        </button>
-      )}
       <TagsInput tags={props.tags} onChange={(tags) => onChange({ tags })} />
       <NoteSessions note={page} />
     </section>
@@ -252,7 +200,6 @@ function PageEditor({ page }: { page: Page }) {
   const [title, setTitle] = useState(page.title);
   const [props, setProps] = useState<Props>({
     status: page.status,
-    next_step: page.next_step,
     tags: page.tags,
   });
   const [place, setPlace] = useState<Place>(page.space_id ?? "inbox");
@@ -306,7 +253,7 @@ function PageEditor({ page }: { page: Page }) {
 
   const placeItems = [
     { label: t("nav.inbox"), icon: <Inbox />, onSelect: () => moveTo("inbox") },
-    ...spaces.map((s) => ({ label: s.name, icon: <Hash />, onSelect: () => moveTo(s.id) })),
+    ...spaces.map((s) => ({ label: s.name, icon: <SpaceIcon space={s} />, onSelect: () => moveTo(s.id) })),
   ];
 
   return (

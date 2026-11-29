@@ -597,9 +597,6 @@ html.vity-transparent body {
 .vity-focus {
   animation: vity-alert-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-.vity-focus-dot {
-  animation: vity-focus-pulse 2s ease-in-out infinite;
-}
 /* Past its end: the bar's timer blinks for a while to say it should be over. */
 .vity-blink {
   animation: vity-blink 1.2s ease-in-out infinite;
@@ -607,11 +604,6 @@ html.vity-transparent body {
 @keyframes vity-blink {
   50% {
     opacity: 0.25;
-  }
-}
-@keyframes vity-focus-pulse {
-  50% {
-    opacity: 0.35;
   }
 }
 

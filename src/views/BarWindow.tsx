@@ -123,7 +123,7 @@ export function BarWindow() {
         className="vity-focus flex h-8 shrink-0 cursor-grab items-center overflow-hidden rounded-full border border-line bg-white shadow-[0_3px_10px_-4px_rgba(0,0,0,0.18)] transition-[width] duration-[240ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] select-none active:cursor-grabbing"
       >
         <span className="flex w-[82px] shrink-0 items-center justify-center gap-2">
-          <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${warm ? "bg-warn" : "vity-focus-dot bg-[#22c55e]"}`} />
+          <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${warm ? "bg-warn" : "bg-[#22c55e]"}`} />
           <span
             data-bar-timer
             className={`text-[11px] font-medium tabular-nums ${warm ? "text-warn" : "text-[#16a34a]"} ${

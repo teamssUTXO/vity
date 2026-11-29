@@ -284,7 +284,7 @@ export function AgendaColumn({
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-1.5">
-                  {s.state === "running" && <span aria-hidden className="vity-focus-dot size-1.5 shrink-0 rounded-full bg-[#22c55e]" />}
+                  {s.state === "running" && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[#22c55e]" />}
                   {s.state === "paused" && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warn" />}
                   {s.state === "done" && <Check aria-hidden className="size-3 shrink-0" style={{ color: tint.ink }} strokeWidth={3} />}
                   <span className={`truncate text-[12.5px] font-semibold text-ink ${s.state === "done" ? "line-through decoration-1" : ""}`}>

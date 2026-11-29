@@ -170,7 +170,7 @@ function NowSlide({ session, ref }: { session: Session; ref?: Ref<HTMLDivElement
       session={session}
       label={
         <>
-          <span className={`size-2 rounded-full ${warm ? "bg-warn" : "vity-focus-dot bg-[#22c55e]"}`} />
+          <span className={`size-2 rounded-full ${warm ? "bg-warn" : "bg-[#22c55e]"}`} />
           <span className={warm ? "text-warn" : "text-ok"}>
             {paused
               ? t("now.paused", { dur: clock(pausedFor) })

@@ -51,7 +51,7 @@ export const fr: Messages = {
   "settings.shortcutRecord": "Appuie sur les touches…",
   "settings.shortcutChange": "Modifier",
   "settings.shortcutRecordHint": "Garde Ctrl, Alt, Maj ou Win avec une touche. Échap annule.",
-  "settings.shortcutReset": "Revenir à {key}",
+  "settings.shortcutReset": "Rétablir par défaut",
   "settings.shortcutFailed": "{key} est impossible : une autre application le tient.",
   "settings.autostart": "Lancer avec Windows",
   "settings.autostartHint": "vity attend dans la zone de notification à l'ouverture de session.",

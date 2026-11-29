@@ -54,7 +54,7 @@ export const en = {
   "settings.shortcutRecord": "Press the keys…",
   "settings.shortcutChange": "Change",
   "settings.shortcutRecordHint": "Hold Ctrl, Alt, Shift or Win with a key. Escape cancels.",
-  "settings.shortcutReset": "Back to {key}",
+  "settings.shortcutReset": "Reset to default",
   "settings.shortcutFailed": "{key} can't be used: another app holds it.",
   "settings.autostart": "Start with Windows",
   "settings.autostartHint": "vity waits in the notification area when you sign in.",

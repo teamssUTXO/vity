@@ -194,7 +194,7 @@ export function ShortcutField({
           className="flex items-center gap-1 rounded px-1 text-[12px] text-muted transition-colors hover:text-ink"
         >
           <RotateCcw aria-hidden className="size-3" />
-          {t("settings.shortcutReset", { key: shortcut(DEFAULT_SHORTCUT) })}
+          {t("settings.shortcutReset")}
         </button>
       )}
       {(hint || error) && (

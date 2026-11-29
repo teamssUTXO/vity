@@ -429,10 +429,10 @@ export function WeekAgenda({
     <div
       ref={scroller}
       data-week={days[0]}
-      className="h-[clamp(420px,72vh,820px)] overflow-y-auto overscroll-contain rounded-2xl border border-line"
+      className="no-scrollbar h-[clamp(420px,72vh,820px)] overflow-y-auto overscroll-contain rounded-2xl border border-line"
     >
       <div className="sticky top-0 z-20 bg-white">
-      <div className="grid border-b border-line pr-2" style={cols}>
+      <div className="grid border-b border-line" style={cols}>
         <span />
         {days.map((d) => (
           <button
@@ -453,7 +453,7 @@ export function WeekAgenda({
           </button>
         ))}
       </div>
-      <div className="grid border-b border-line pr-2" style={cols}>
+      <div className="grid border-b border-line" style={cols}>
         <span />
         {days.map((d) => (
           <div key={d} data-drop-date={d} className="flex min-h-8 min-w-0 flex-col gap-1 border-l border-line p-1">
@@ -477,7 +477,7 @@ export function WeekAgenda({
         ))}
       </div>
       </div>
-        <div className="grid pr-2" style={{ ...cols, paddingTop: PAD, paddingBottom: PAD }}>
+        <div className="grid" style={{ ...cols, paddingTop: PAD, paddingBottom: PAD }}>
           <HourGutter />
           {days.map((d) => (
             <AgendaColumn

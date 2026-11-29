@@ -306,7 +306,7 @@ export const en = {
   "today.agenda": "Day",
   "today.fit": "To fit in",
   "today.fitAdd": "Add",
-  "today.fitAddPlaceholder": "Title, then Enter",
+  "today.fitAddPlaceholder": "What are you planning?",
   "today.reminder": "Reminder at {time}",
   "calendar.addSession": "Add a session for this day",
   "page.plan": "Plan a session",

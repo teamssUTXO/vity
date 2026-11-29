@@ -130,7 +130,7 @@ function Shell() {
             }}
           />
         </div>
-        <main className="min-w-0 flex-1 overflow-y-auto">
+        <main className={`min-w-0 flex-1 overflow-y-auto ${route.view === "calendar" ? "no-scrollbar" : ""}`}>
           {route.view === "today" && <Today status={status} />}
           {route.view === "calendar" && <CalendarView />}
           {route.view === "alerts" && <AlertsView />}

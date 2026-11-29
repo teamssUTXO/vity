@@ -293,7 +293,7 @@ export const fr: Messages = {
   "today.agenda": "Journée",
   "today.fit": "À caser",
   "today.fitAdd": "Ajouter",
-  "today.fitAddPlaceholder": "Titre, puis Entrée",
+  "today.fitAddPlaceholder": "Tu programmes quoi ?",
   "today.reminder": "Rappel à {time}",
   "calendar.addSession": "Ajouter une session ce jour-là",
   "page.plan": "Planifier une session",

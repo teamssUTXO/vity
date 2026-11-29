@@ -383,7 +383,7 @@ export function DayAgenda({ ready = true, ...props }: ColumnProps & { /** Its se
     <div
       ref={scroller}
       data-agenda={props.day}
-      className="no-scrollbar relative h-full min-h-[360px] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-white"
+      className="no-scrollbar relative h-full min-h-[360px] overflow-y-auto rounded-2xl border border-line bg-white"
     >
       <div data-agenda-head className="sticky top-0 z-20 flex h-10 items-center border-b border-line bg-white/95 px-4 backdrop-blur">
         <span className="font-head text-[14px] font-semibold tabular-nums">{date}</span>
@@ -429,7 +429,7 @@ export function WeekAgenda({
     <div
       ref={scroller}
       data-week={days[0]}
-      className="no-scrollbar h-[clamp(420px,72vh,820px)] overflow-y-auto overscroll-contain rounded-2xl border border-line"
+      className="no-scrollbar h-[clamp(420px,72vh,820px)] overflow-y-auto rounded-2xl border border-line"
     >
       <div className="sticky top-0 z-20 bg-white">
       <div className="grid border-b border-line" style={cols}>

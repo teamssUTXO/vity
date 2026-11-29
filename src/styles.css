@@ -53,6 +53,10 @@ body {
     outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }
+  /* A desktop app: scrolling stops at the edge, with no rubber band pulling the content away. */
+  * {
+    overscroll-behavior: none;
+  }
 }
 
 kbd {

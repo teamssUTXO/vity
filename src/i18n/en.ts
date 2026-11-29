@@ -49,7 +49,7 @@ export const en = {
   "settings.sectionStartup": "Startup",
   "settings.sectionData": "Your data",
   "settings.shortcut": "Show and hide vity",
-  "settings.shortcutHint": "Works from any app. Click it to pick another.",
+  "settings.shortcutHint": "Works from any app.",
   "settings.shortcutConflict": "Taken by another app. Pick another one.",
   "settings.shortcutRecord": "Press the keys…",
   "settings.shortcutChange": "Change",

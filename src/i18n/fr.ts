@@ -46,7 +46,7 @@ export const fr: Messages = {
   "settings.sectionStartup": "Démarrage",
   "settings.sectionData": "Tes données",
   "settings.shortcut": "Afficher et masquer vity",
-  "settings.shortcutHint": "Marche depuis n'importe quelle application. Clique dessus pour en choisir un autre.",
+  "settings.shortcutHint": "Marche depuis n'importe quelle application.",
   "settings.shortcutConflict": "Pris par une autre application. Choisis-en un autre.",
   "settings.shortcutRecord": "Appuie sur les touches…",
   "settings.shortcutChange": "Modifier",

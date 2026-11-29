@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { useI18n } from "../i18n";
 import { api, type HotkeyStatus } from "../lib/api";
-import { Button, IconButton } from "./ui";
+import { Button } from "./ui";
 
 export const DEFAULT_SHORTCUT = "Alt+Space";
 
@@ -173,25 +173,30 @@ export function ShortcutField({
         {recording ? (
           <Button onClick={() => setRecording(false)}>{t("common.cancel")}</Button>
         ) : (
-          <>
-            {current !== DEFAULT_SHORTCUT && (
-              <IconButton label={t("settings.shortcutReset", { key: shortcut(DEFAULT_SHORTCUT) })} onClick={() => void apply(DEFAULT_SHORTCUT)}>
-                <RotateCcw />
-              </IconButton>
-            )}
-            <Button
-              data-shortcut-change
-              aria-describedby={labelId}
-              onClick={() => {
-                setError(null);
-                setRecording(true);
-              }}
-            >
-              {t("settings.shortcutChange")}
-            </Button>
-          </>
+          <Button
+            data-shortcut-change
+            aria-describedby={labelId}
+            onClick={() => {
+              setError(null);
+              setRecording(true);
+            }}
+          >
+            {t("settings.shortcutChange")}
+          </Button>
         )}
       </div>
+      {/* Back to the default, as a quiet link under the keys. */}
+      {!recording && current !== DEFAULT_SHORTCUT && (
+        <button
+          type="button"
+          data-shortcut-reset
+          onClick={() => void apply(DEFAULT_SHORTCUT)}
+          className="flex items-center gap-1 rounded px-1 text-[12px] text-muted transition-colors hover:text-ink"
+        >
+          <RotateCcw aria-hidden className="size-3" />
+          {t("settings.shortcutReset", { key: shortcut(DEFAULT_SHORTCUT) })}
+        </button>
+      )}
       {(hint || error) && (
         <span role={error ? "alert" : undefined} className={`max-w-[280px] text-right text-[12px] ${error ? "text-warn" : "text-muted"}`}>
           {error ?? hint}

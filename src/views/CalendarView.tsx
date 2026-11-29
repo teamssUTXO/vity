@@ -344,6 +344,7 @@ export function CalendarView() {
             days={week}
             today={today}
             list={weekSessions ?? []}
+            ready={weekSessions !== undefined}
             intl={intl}
             onPickDay={(d) => {
               setSelected(d);

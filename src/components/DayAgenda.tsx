@@ -4,6 +4,7 @@ import type { CSSProperties, PointerEvent, Ref } from "react";
 import { Bell, Check } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Alert } from "../lib/alerts";
+import { fromIsoDay } from "../lib/dates";
 import { TINT, colorOf, endMin, fromMin, nowMin, toMin, type Session } from "../lib/sessions";
 import { RepeatMark } from "./RepeatPicker";
 
@@ -14,6 +15,13 @@ const SNAP = 15;
 const DRAG_START = 4;
 /** Grab zone at the bottom of a block that resizes it. */
 const EDGE = 7;
+/** The whole day, midnight to midnight. */
+const DAY_END = 24 * 60;
+/** Space above the first hour, so its label is not cut. */
+const PAD = 16;
+/** A day opens at 6:00 with this much of the night above, so the hours before show. */
+const OPEN_AT = 6 * 60;
+const PEEK = 20;
 
 const px = (min: number) => (min * HOUR) / 60;
 const snap = (min: number) => Math.round(min / SNAP) * SNAP;
@@ -75,18 +83,6 @@ function useNow(active: boolean) {
   return now;
 }
 
-/** Hours shown: 7:00 to 22:00, stretched to fit anything planned outside. */
-export function hourRange(list: Session[]) {
-  const mins = list.filter(isTimed).flatMap((s) => [toMin(s.start), endMin(s)!]);
-  return {
-    first: Math.max(0, Math.min(7, Math.floor(Math.min(...mins, 24 * 60) / 60))),
-    last: Math.min(24, Math.max(22, Math.ceil(Math.max(...mins, 0) / 60))),
-  };
-}
-
-/** Where a time sits in a day from `first` o'clock. */
-const topOf = (first: number) => (min: number) => px(min - first * 60);
-
 type ColumnProps = {
   ref?: Ref<AgendaHandle>;
   day: string;
@@ -115,22 +111,31 @@ export function AgendaColumn({
   onCreate,
   onOpen,
   onChange,
-  first,
-  last,
   compact = false,
-}: ColumnProps & { first: number; last: number; compact?: boolean }) {
+}: ColumnProps & { compact?: boolean }) {
   const { t } = useI18n();
   const now = useNow(isToday);
   const track = useRef<HTMLDivElement>(null);
   const press = useRef<{ x: number; y: number; target: Drag } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const timed = list.filter(isTimed);
-  const top = topOf(first);
 
   const minuteAt = (y: number) => {
     const box = track.current!.getBoundingClientRect();
-    return Math.max(first * 60, Math.min(last * 60, first * 60 + ((y - box.top) * 60) / HOUR));
+    return Math.max(0, Math.min(DAY_END, ((y - box.top) * 60) / HOUR));
   };
+
+  // Escape drops a press or a drag on its way: nothing is planned, moved or opened.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !press.current) return;
+      e.preventDefault();
+      press.current = null;
+      setDrag(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   useImperativeHandle(ref, () => ({
     minuteAt: (x, y) => {
       const box = track.current?.getBoundingClientRect();
@@ -180,7 +185,7 @@ export function AgendaColumn({
     } else {
       const s = timed.find((x) => x.id === d.id)!;
       if (!canMove(s)) return;
-      const start = Math.max(first * 60, Math.min(last * 60 - d.len, snap(at - d.grab)));
+      const start = Math.max(0, Math.min(DAY_END - d.len, snap(at - d.grab)));
       setDrag({ ...d, start, moved: true });
     }
   };
@@ -195,8 +200,8 @@ export function AgendaColumn({
       const [a, b] = drag ? [Math.min(d.from, d.to), Math.max(d.from, d.to)] : [d.from, d.from + 60];
       const end = b - a < SNAP ? a + 60 : b;
       const box = track.current!.getBoundingClientRect();
-      const anchor = new DOMRect(box.left, box.top + top(a), box.width, px(end - a));
-      onCreate(day, fromMin(a), fromMin(Math.min(end, 24 * 60 - 1)), anchor);
+      const anchor = new DOMRect(box.left, box.top + px(a), box.width, px(end - a));
+      onCreate(day, fromMin(a), fromMin(Math.min(end, DAY_END - 1)), anchor);
       return;
     }
     const s = timed.find((x) => x.id === d.id);
@@ -238,7 +243,7 @@ export function AgendaColumn({
             isToday && compact ? "bg-soft/40" : ""
           }`}
           style={{
-            height: px((last - first) * 60),
+            height: px(DAY_END),
             backgroundImage: `repeating-linear-gradient(to bottom, var(--color-line) 0 1px, transparent 1px ${HOUR}px)`,
           }}
         >
@@ -249,7 +254,7 @@ export function AgendaColumn({
             const short = px(b - a) < 38;
             const faded = s.state === "missed" || s.state === "skipped";
             const style: CSSProperties = {
-              top: top(a) + 1,
+              top: px(a) + 1,
               height: Math.max(px(b - a) - 2, 16),
               left: `calc(${(col / n) * 100}% + 4px)`,
               width: `calc(${100 / n}% - 6px)`,
@@ -301,7 +306,7 @@ export function AgendaColumn({
             <div
               aria-hidden
               className="pointer-events-none absolute right-1.5 left-1 flex items-start rounded-lg border-[1.5px] border-dashed border-ink/50 bg-ink/[0.03] px-2.5 py-1 text-[11px] text-muted tabular-nums"
-              style={{ top: top(preview.start) + 1, height: Math.max(px(preview.end - preview.start) - 2, 16) }}
+              style={{ top: px(preview.start) + 1, height: Math.max(px(preview.end - preview.start) - 2, 16) }}
             >
               {fromMin(preview.start)} – {fromMin(preview.end)}
               {preview.title && <span className="ml-1.5 truncate font-medium text-ink">{preview.title}</span>}
@@ -316,7 +321,7 @@ export function AgendaColumn({
                 data-agenda-reminder={r.id}
                 title={t("today.reminder", { time: r.fire_at.slice(11, 16) }) + ` · ${r.message}`}
                 className="absolute -right-1 z-[5] flex h-5 max-w-[45%] -translate-y-1/2 items-center gap-1 rounded-full border border-line bg-white pr-2 pl-1.5 text-[11px] text-muted shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
-                style={{ top: top(at) }}
+                style={{ top: px(at) }}
               >
                 <Bell aria-hidden className="size-3 shrink-0" />
                 <span className="truncate">{r.message}</span>
@@ -324,8 +329,8 @@ export function AgendaColumn({
             );
           })}
 
-          {isToday && now >= first * 60 && now <= last * 60 && (
-            <div aria-hidden className="pointer-events-none absolute right-0 -left-1 z-[6]" style={{ top: top(now) }}>
+          {isToday && (
+            <div aria-hidden className="pointer-events-none absolute right-0 -left-1 z-[6]" style={{ top: px(now) }}>
               <div className="h-[2px] bg-ok" />
               <div className="absolute -top-[4px] -left-[3px] size-2.5 rounded-full bg-ok" />
             </div>
@@ -335,12 +340,11 @@ export function AgendaColumn({
 }
 
 /** The hours along the left of a day or a week. */
-function HourGutter({ first, last }: { first: number; last: number }) {
-  const top = topOf(first);
+function HourGutter() {
   return (
     <div aria-hidden className="relative">
-      {Array.from({ length: last - first }, (_, i) => first + i).map((h) => (
-        <span key={h} className="absolute right-2.5 -translate-y-1/2 text-[11px] text-faint tabular-nums" style={{ top: top(h * 60) }}>
+      {Array.from({ length: 24 }, (_, h) => (
+        <span key={h} className="absolute right-3 -translate-y-1/2 text-[11px] text-faint tabular-nums" style={{ top: px(h * 60) }}>
           {fromMin(h * 60)}
         </span>
       ))}
@@ -348,32 +352,45 @@ function HourGutter({ first, last }: { first: number; last: number }) {
   );
 }
 
-/** Scrolls a day (or week) to the hour before now, or to its first session. */
-function useOpenAt(el: React.RefObject<HTMLDivElement | null>, key: string, list: Session[], isToday: boolean, first: number) {
+/**
+ * Opens a day (or a week) at 6:00 with a little of the night above it, or higher
+ * for a session planned earlier. Today also keeps the current time in view.
+ */
+function useOpenAt(el: React.RefObject<HTMLDivElement | null>, key: string, list: Session[], isToday: boolean, ready: boolean) {
   useLayoutEffect(() => {
-    if (!el.current) return;
-    const timed = list.filter(isTimed);
-    const focus = isToday ? nowMin() - 60 : timed.length ? Math.min(...timed.map((s) => toMin(s.start))) - 30 : 8 * 60;
-    el.current.scrollTop = Math.max(0, topOf(first)(focus));
-    // Only when the day or week changes: later updates keep the user's scroll.
+    const box = el.current;
+    if (!box || !ready) return;
+    const starts = list.filter(isTimed).map((s) => toMin(s.start));
+    let at = PAD + px(Math.max(0, Math.min(OPEN_AT, ...starts) - PEEK));
+    if (isToday) {
+      // The hours box under its sticky header: the time line stays an hour off its bottom.
+      const view = box.clientHeight - (box.querySelector<HTMLElement>("[data-agenda-head]")?.offsetHeight ?? 0);
+      at = Math.max(at, PAD + px(nowMin() + 60) - view);
+    }
+    box.scrollTop = at;
+    // Once its sessions are in, then when the day or week changes: later updates keep the user's scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, ready]);
 }
 
-/** One day in its own scrolling box: Today's agenda. */
-export function DayAgenda(props: ColumnProps) {
+/** One day in its own scrolling box, its date on top: Today's agenda. */
+export function DayAgenda({ ready = true, ...props }: ColumnProps & { /** Its sessions are loaded. */ ready?: boolean }) {
+  const { intl } = useI18n();
   const scroller = useRef<HTMLDivElement>(null);
-  const { first, last } = hourRange(props.list);
-  useOpenAt(scroller, props.day, props.list, props.isToday, first);
+  useOpenAt(scroller, props.day, props.list, props.isToday, ready);
+  const date = new Intl.DateTimeFormat(intl, { day: "2-digit", month: "2-digit", year: "numeric" }).format(fromIsoDay(props.day));
   return (
     <div
       ref={scroller}
       data-agenda={props.day}
-      className="relative h-[clamp(360px,62vh,640px)] overflow-y-auto overscroll-contain rounded-2xl border border-line"
+      className="relative h-full min-h-[360px] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-white"
     >
-      <div className="grid grid-cols-[52px_minmax(0,1fr)] pt-2 pr-2 pb-2">
-        <HourGutter first={first} last={last} />
-        <AgendaColumn {...props} first={first} last={last} />
+      <div data-agenda-head className="sticky top-0 z-20 flex h-10 items-center border-b border-line bg-white/95 px-4 backdrop-blur">
+        <span className="font-head text-[14px] font-semibold tabular-nums">{date}</span>
+      </div>
+      <div className="grid grid-cols-[60px_minmax(0,1fr)] pr-4" style={{ paddingTop: PAD, paddingBottom: PAD }}>
+        <HourGutter />
+        <AgendaColumn {...props} />
       </div>
     </div>
   );
@@ -391,8 +408,10 @@ export function WeekAgenda({
   intl,
   onPickDay,
   onOpenUntimed,
+  ready = true,
   ...rest
 }: Omit<ColumnProps, "day" | "isToday" | "list" | "ref" | "ghost" | "reminders"> & {
+  ready?: boolean;
   days: string[];
   today: string;
   list: Session[];
@@ -401,8 +420,7 @@ export function WeekAgenda({
   onOpenUntimed: (s: Session, anchor: DOMRect) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const { first, last } = hourRange(list);
-  useOpenAt(scroller, days[0], list.filter((s) => s.day === today), days.includes(today), first);
+  useOpenAt(scroller, days[0], list, false, ready);
   const cols = { gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))` };
   const name = (day: string) => new Intl.DateTimeFormat(intl, { weekday: "short" }).format(new Date(`${day}T12:00:00`));
   return (
@@ -459,8 +477,8 @@ export function WeekAgenda({
         ))}
       </div>
       </div>
-        <div className="grid pt-2 pr-2 pb-2" style={cols}>
-          <HourGutter first={first} last={last} />
+        <div className="grid pr-2" style={{ ...cols, paddingTop: PAD, paddingBottom: PAD }}>
+          <HourGutter />
           {days.map((d) => (
             <AgendaColumn
               key={d}
@@ -469,8 +487,6 @@ export function WeekAgenda({
               day={d}
               isToday={d === today}
               list={list.filter((s) => s.day === d)}
-              first={first}
-              last={last}
             />
           ))}
         </div>

@@ -19,7 +19,6 @@ export const en = {
 
   // Today
   "today.title": "Today",
-  "today.hint": "Closing the window keeps vity running in the notification area.",
   "today.hotkeyConflict": "{key} is already used by another app, so it can't open vity. Close that app or restart vity.",
   "status.hotkeyConflict":
     "{key} is already used by another app. Close it or pick another shortcut.",
@@ -142,21 +141,6 @@ export const en = {
   "page.more": "More actions",
 
   // Today: cover and modules
-  "home.inside": "What's inside",
-  "home.ready": "Ready",
-  "home.soon": "Soon",
-  "home.f.notes": "Pages & spaces",
-  "home.f.notes.desc": "Markdown pages sorted by project, with status and next steps.",
-  "home.f.search": "Instant search",
-  "home.f.search.desc": "Ctrl K finds any word in any page.",
-  "home.f.calendar": "Day planner",
-  "home.f.calendar.desc": "Sessions on each day, with the notes to move forward. What's left moves to tomorrow.",
-  "home.f.alerts": "Full-screen alerts",
-  "home.f.alerts.desc": "Reminders you can't miss, on every screen.",
-  "home.f.sticky": "Sticky notes",
-  "home.f.sticky.desc": "Pin any page above your other windows.",
-  "home.f.ai": "AI assistants",
-  "home.f.ai.desc": "Let Claude capture ideas and plan for you, over MCP.",
 
   // Day planning and calendar
   "calendar.today": "Today",
@@ -317,11 +301,9 @@ export const en = {
   "now.pause": "Pause",
   "now.resume": "Resume",
   "today.agenda": "Day",
-  "today.fit": "To fit in today",
-  "today.fitAdd": "Add something to fit in",
-  "today.fitHint": "Drag it onto the day to give it a time, or ▶ to start it now.",
-  "today.fitEmpty": "What you plan for today with no set time waits here.",
-  "today.newHint": "Click or drag on the day to plan a session. Drag a session to move it, its bottom edge to change its end.",
+  "today.fit": "To fit in",
+  "today.fitAdd": "Add",
+  "today.fitAddPlaceholder": "Title, then Enter",
   "today.reminder": "Reminder at {time}",
   "calendar.addSession": "Add a session for this day",
   "page.plan": "Plan a session",

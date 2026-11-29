@@ -1,16 +1,16 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { CalendarDays, CornerDownRight, FileText, Plus, TriangleAlert } from "lucide-react";
 import { DayAgenda, type AgendaHandle } from "../components/DayAgenda";
-import { ModuleTiles } from "../components/ModuleTiles";
 import { NowCard } from "../components/NowCard";
+import { IconButton } from "../components/ui";
 import { PlayMenu } from "../components/PlayMenu";
 import { SessionEditor, newInput, type EditorOpen } from "../components/SessionEditor";
 import { useI18n } from "../i18n";
 import { alerts, nextTime } from "../lib/alerts";
 import type { AppStatus } from "../lib/api";
 import { useBump, useData } from "../lib/data";
-import { formatDay, fromIsoDay, todayIso } from "../lib/dates";
+import { formatDay, todayIso } from "../lib/dates";
 import { useRoute } from "../lib/route";
 import { TINT, colorOf, fromMin, inputOf, sessions, type Session } from "../lib/sessions";
 
@@ -35,9 +35,25 @@ function FitList({
 }) {
   const { t, intl } = useI18n();
   const bump = useBump();
+  const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const press = useRef<{ x: number; y: number; s: Session; dragging: boolean } | null>(null);
   const last = useRef<Dragging | null>(null);
+
+  const dragged = useRef(onDrag);
+  dragged.current = onDrag;
+  // Escape drops a drag on its way: the session stays to fit in.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !press.current) return;
+      e.preventDefault();
+      press.current = null;
+      last.current = null;
+      dragged.current(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   const down = (e: ReactPointerEvent<HTMLElement>, s: Session) => {
     if (e.button !== 0) return;
@@ -69,14 +85,47 @@ function FitList({
     await sessions.create({ ...newInput(todayIso()), title });
     bump();
   };
+  const stopAdding = () => {
+    setDraft("");
+    setAdding(false);
+  };
 
   return (
-    <aside className="flex min-w-0 flex-col gap-2.5" aria-labelledby="fit-title">
-      <h2 id="fit-title" className="flex items-baseline gap-2 text-[13px] font-medium text-muted">
-        {t("today.fit")}
-        {list.length > 0 && <span className="text-faint tabular-nums">{list.length}</span>}
-      </h2>
-      <ul className="flex flex-col gap-1.5">
+    <aside className="flex min-h-0 min-w-0 flex-col gap-2.5" aria-labelledby="fit-title">
+      <div className="flex h-7 items-center gap-2">
+        <h2 id="fit-title" className="flex-1 text-[13px] font-medium text-muted">
+          {t("today.fit")}
+        </h2>
+        {list.length > 0 && (
+          <span data-fit-count className="grid h-5 min-w-5 place-items-center rounded-full bg-soft-2 px-1.5 text-[11.5px] font-medium text-muted tabular-nums">
+            {list.length}
+          </span>
+        )}
+        <IconButton label={t("today.fitAdd")} data-fit-add onClick={() => setAdding(true)}>
+          <Plus />
+        </IconButton>
+      </div>
+      {adding && (
+        <input
+          autoFocus
+          value={draft}
+          data-fit-input
+          placeholder={t("today.fitAddPlaceholder")}
+          aria-label={t("today.fitAdd")}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => !draft.trim() && stopAdding()}
+          onKeyDown={(e) => {
+            // Enter adds and stays open for the next one; Escape closes.
+            if (e.key === "Enter") void add();
+            if (e.key === "Escape") {
+              e.preventDefault();
+              stopAdding();
+            }
+          }}
+          className="h-10 shrink-0 rounded-xl border border-line-strong bg-white px-3 text-[13.5px] outline-none placeholder:text-faint focus:border-ink focus-visible:outline-none"
+        />
+      )}
+      <ul className="-mr-1 flex min-h-0 flex-col gap-1.5 overflow-y-auto pr-1">
         {list.map((s) => (
           <li
             key={s.id}
@@ -122,38 +171,20 @@ function FitList({
           </li>
         ))}
       </ul>
-      <label className="flex h-9 cursor-text items-center gap-2.5 rounded-xl px-3 text-faint transition-colors hover:text-muted">
-        <Plus aria-hidden className="size-[15px] shrink-0" strokeWidth={1.8} />
-        <input
-          value={draft}
-          data-fit-input
-          placeholder={t("today.fitAdd")}
-          aria-label={t("today.fitAdd")}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void add();
-            if (e.key === "Escape" && draft) {
-              e.preventDefault();
-              setDraft("");
-            }
-          }}
-          className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-[13px] placeholder:text-faint focus-visible:outline-none"
-        />
-      </label>
-      <p className="px-1 text-[12px] leading-snug text-faint">{list.length ? t("today.fitHint") : t("today.fitEmpty")}</p>
     </aside>
   );
 }
 
 export function Today({ status }: { status: AppStatus | null }) {
-  const { t, rich, shortcut, locale } = useI18n();
+  const { t, rich, shortcut } = useI18n();
   const { go } = useRoute();
   const bump = useBump();
   const today = todayIso();
   const agenda = useRef<AgendaHandle>(null);
   const [editor, setEditor] = useState<EditorOpen | null>(null);
   const [dragging, setDragging] = useState<Dragging | null>(null);
-  const { data: list = [] } = useData(() => sessions.list(today, today), [today]);
+  const { data: loaded } = useData(() => sessions.list(today, today), [today]);
+  const list = loaded ?? [];
   const { data: active } = useData(sessions.active, []);
   const { data: upcoming = [] } = useData(() => alerts.list(50), []);
   // One running since yesterday still belongs on today's card.
@@ -182,13 +213,11 @@ export function Today({ status }: { status: AppStatus | null }) {
     void save(d.session, fromMin(start), fromMin(Math.min(start + 60, 24 * 60 - 1)), true);
   };
 
-  const dateLabel = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(fromIsoDay(today));
-
   return (
-    <div className="@container mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-10 py-10">
-      <header className="flex flex-wrap items-end gap-x-3 gap-y-1">
+    // As tall as the window: the day gets every hour it can show.
+    <div className="@container mx-auto flex h-full min-h-[640px] w-full max-w-[1120px] flex-col gap-6 px-10 pt-10 pb-6">
+      <header className="flex items-end gap-3">
         <h1 className="font-head text-[28px] font-semibold tracking-[-0.02em]">{t("today.title")}</h1>
-        <span className="pb-1 text-[14px] text-muted first-letter:uppercase">{dateLabel}</span>
         <button
           type="button"
           onClick={() => go({ view: "calendar" })}
@@ -208,12 +237,13 @@ export function Today({ status }: { status: AppStatus | null }) {
 
       <NowCard day={day} />
 
-      <div className="grid grid-cols-1 gap-6 @[760px]:grid-cols-[minmax(0,1fr)_250px]">
-        <section aria-label={t("today.agenda")} className="flex min-w-0 flex-col gap-2">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 @[760px]:grid-cols-[minmax(0,1fr)_260px]">
+        <section aria-label={t("today.agenda")} className="flex min-h-[420px] min-w-0 flex-col">
           <DayAgenda
             ref={agenda}
             day={today}
             isToday
+            ready={loaded !== undefined}
             list={list}
             reminders={reminders}
             ghost={dragging?.start != null ? { start: dragging.start, end: dragging.start + 60, title: dragging.session.title } : null}
@@ -221,13 +251,10 @@ export function Today({ status }: { status: AppStatus | null }) {
             onOpen={open}
             onChange={(s, start, end) => void save(s, start, end)}
           />
-          <p className="px-1 text-[12px] text-faint">{t("today.newHint")}</p>
         </section>
         <FitList list={fit} day={day} onOpen={open} onDrag={track} onDrop={drop} />
       </div>
 
-      <ModuleTiles />
-      <p className="text-[13px] text-faint">{t("today.hint")}</p>
 
       {dragging && (
         <div

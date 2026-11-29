@@ -352,4 +352,6 @@ export const fr: Messages = {
   "space.color": "Couleur",
   "space.look": "Couleur et icône",
   "space.icon": "Icône",
+  "space.description": "Description",
+  "space.descriptionPlaceholder": "À quoi sert cet espace…",
 };

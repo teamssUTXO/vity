@@ -7,7 +7,6 @@ import {
   Ellipsis,
   Hash,
   Inbox,
-  Palette,
   Pencil,
   Plug,
   Plus,
@@ -20,7 +19,7 @@ import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, type Space } from "../lib/notes";
 import { useRoute, type Route } from "../lib/route";
-import { SpaceIcon, SpaceLookPanel } from "./SpaceLook";
+import { SpaceIcon } from "./SpaceLook";
 import { ConfirmDialog, Menu } from "./ui";
 
 function NavButton({
@@ -31,6 +30,7 @@ function NavButton({
   trailing,
   nav,
   dropPlace,
+  hint,
 }: {
   icon: ReactNode;
   label: string;
@@ -41,6 +41,8 @@ function NavButton({
   nav?: string;
   /** Notes dropped here move to this place ("inbox" or a space id), see NoteDnd. */
   dropPlace?: string;
+  /** Shown on hover. */
+  hint?: string;
 }) {
   return (
     <button
@@ -48,6 +50,7 @@ function NavButton({
       onClick={onClick}
       data-nav={nav}
       data-drop-place={dropPlace}
+      title={hint}
       aria-current={active ? "page" : undefined}
       className={`group flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-colors ${
         active ? "bg-soft-2 text-ink" : "text-muted hover:bg-soft hover:text-ink"
@@ -110,21 +113,7 @@ function SpaceItem({ space }: { space: Space }) {
   const { route, go } = useRoute();
   const bump = useBump();
   const [renaming, setRenaming] = useState(false);
-  const [picking, setPicking] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const swatches = useRef<HTMLDivElement>(null);
-  // Picking a colour and an icon ends with a click elsewhere or Escape.
-  useEffect(() => {
-    if (!picking) return;
-    const onDown = (e: MouseEvent) => !swatches.current?.contains(e.target as Node) && setPicking(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPicking(false);
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [picking]);
   const active =
     (route.view === "place" || route.view === "page") && route.place === space.id;
 
@@ -147,6 +136,7 @@ function SpaceItem({ space }: { space: Space }) {
       <NavButton
         icon={<SpaceIcon space={space} />}
         label={space.name}
+        hint={space.description || undefined}
         dropPlace={String(space.id)}
         active={active}
         onClick={() => go({ view: "place", place: space.id })}
@@ -170,17 +160,10 @@ function SpaceItem({ space }: { space: Space }) {
           )}
           items={[
             { label: t("space.rename"), icon: <Pencil />, onSelect: () => setRenaming(true) },
-            { label: t("space.look"), icon: <Palette />, onSelect: () => setPicking(true) },
             { label: t("space.delete"), icon: <Trash2 />, danger: true, onSelect: () => setConfirm(true) },
           ]}
         />
       </div>
-      {picking && (
-        // Its colour (the one its sessions take, everywhere they show) and its icon.
-        <div ref={swatches} className="animate-pop mx-1 mt-1 mb-2 w-fit rounded-xl border border-line bg-white shadow-[0_8px_24px_rgba(0,0,0,0.08)]">
-          <SpaceLookPanel space={space} />
-        </div>
-      )}
       {confirm && (
         <ConfirmDialog
           title={t("space.deleteTitle", { name: space.name })}

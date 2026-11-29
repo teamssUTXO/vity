@@ -118,8 +118,10 @@ export function SpaceLookPanel({ space }: { space: Space }) {
                   await notes.setSpaceIcon(space.id, name === "hash" ? null : name);
                   bump();
                 }}
-                className={`grid size-7 place-items-center rounded-md transition-colors ${on ? "" : "text-muted hover:bg-soft hover:text-ink"}`}
-                style={on ? { background: tint.bg, color: tint.ink } : undefined}
+                className={`grid size-7 place-items-center rounded-md transition-colors ${
+                  on ? "shadow-[inset_0_0_0_1.5px_currentColor]" : "text-muted hover:bg-soft hover:text-ink"
+                }`}
+                style={on ? { color: tint.ink } : undefined}
               >
                 <Icon aria-hidden className="size-[15px]" />
               </button>

@@ -36,6 +36,11 @@ pub fn space_set_icon(db: State<Db>, id: i64, icon: Option<String>) -> Result<()
 }
 
 #[tauri::command]
+pub fn space_set_description(db: State<Db>, id: i64, description: String) -> Result<()> {
+    with(&db, |c| notes::set_space_description(c, id, &description))
+}
+
+#[tauri::command]
 pub fn space_delete(db: State<Db>, id: i64) -> Result<()> {
     with(&db, |c| notes::delete_space(c, id))
 }

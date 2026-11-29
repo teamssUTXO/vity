@@ -237,6 +237,7 @@ pub fn run() {
             notes_cmd::space_rename,
             notes_cmd::space_set_color,
             notes_cmd::space_set_icon,
+            notes_cmd::space_set_description,
             notes_cmd::space_delete,
             notes_cmd::pages_list,
             notes_cmd::page_get,

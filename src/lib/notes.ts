@@ -17,6 +17,8 @@ export type Space = {
   color: Color | null;
   /** Name of its icon, see SpaceIcon; none shows a hash. */
   icon: string | null;
+  /** What it is for; "" when not written. */
+  description: string;
   position: number;
   page_count: number;
 };
@@ -73,6 +75,7 @@ export const notes = {
   deleteSpace: (id: number) => call<void>("space_delete", { id }),
   setSpaceColor: (id: number, color: Color) => call<void>("space_set_color", { id, color }),
   setSpaceIcon: (id: number, icon: string | null) => call<void>("space_set_icon", { id, icon }),
+  setSpaceDescription: (id: number, description: string) => call<void>("space_set_description", { id, description }),
 
   pages: (scope: Scope) => call<PageSummary[]>("pages_list", { scope }),
   page: (id: number) => call<Page>("page_get", { id }),

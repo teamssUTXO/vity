@@ -365,6 +365,8 @@ export const en = {
   "space.color": "Colour",
   "space.look": "Colour and icon",
   "space.icon": "Icon",
+  "space.description": "Description",
+  "space.descriptionPlaceholder": "What this space is for…",
 } as const;
 
 export type MessageKey = keyof typeof en;

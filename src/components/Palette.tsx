@@ -105,6 +105,7 @@ export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpa
         id: `space-${s.id}`,
         icon: <SpaceIcon space={s} />,
         label: s.name,
+        detail: s.description || undefined,
         run: open({ view: "place", place: s.id }),
       })),
       { id: "go-trash", icon: <Trash2 />, label: t("nav.trash"), run: open({ view: "trash" }) },

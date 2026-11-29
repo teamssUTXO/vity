@@ -37,6 +37,8 @@ pub struct Space {
     pub color: Option<String>,
     /// Name of its icon in the sidebar (see SpaceIcon in the UI); none shows a hash.
     pub icon: Option<String>,
+    /// What the space is for, in a few lines; empty when not written.
+    pub description: String,
     pub position: i64,
     pub page_count: i64,
 }
@@ -93,7 +95,7 @@ pub struct SearchHit {
 pub fn list_spaces(conn: &Connection) -> Result<Vec<Space>> {
     let mut stmt = conn
         .prepare(
-            "SELECT s.id, s.name, s.color, s.icon, s.position,
+            "SELECT s.id, s.name, s.color, s.icon, s.description, s.position,
                     (SELECT COUNT(*) FROM pages p WHERE p.space_id = s.id AND p.deleted_at IS NULL)
              FROM spaces s WHERE s.archived = 0
              ORDER BY s.position, s.id",
@@ -105,8 +107,9 @@ pub fn list_spaces(conn: &Connection) -> Result<Vec<Space>> {
             name: r.get(1)?,
             color: r.get(2)?,
             icon: r.get(3)?,
-            position: r.get(4)?,
-            page_count: r.get(5)?,
+            description: r.get(4)?,
+            position: r.get(5)?,
+            page_count: r.get(6)?,
         })
     })
     .map_err(err)?
@@ -160,6 +163,18 @@ pub fn set_space_icon(conn: &Connection, id: i64, icon: Option<&str>) -> Result<
     }
     let n = conn
         .execute(&format!("UPDATE spaces SET icon = ?1, updated_at = {NOW} WHERE id = ?2"), params![icon, id])
+        .map_err(err)?;
+    if n == 0 {
+        return Err(format!("Space {id} not found"));
+    }
+    Ok(())
+}
+
+/// What the space is for: trimmed, at most 500 characters; empty clears it.
+pub fn set_space_description(conn: &Connection, id: i64, description: &str) -> Result<()> {
+    let text: String = description.trim().chars().take(500).collect();
+    let n = conn
+        .execute(&format!("UPDATE spaces SET description = ?1, updated_at = {NOW} WHERE id = ?2"), params![text, id])
         .map_err(err)?;
     if n == 0 {
         return Err(format!("Space {id} not found"));
@@ -569,6 +584,10 @@ mod tests {
         assert!(set_space_icon(&c, a.id, Some("<svg>")).is_err());
         set_space_icon(&c, a.id, None).unwrap();
         assert_eq!(list_spaces(&c).unwrap()[0].icon, None);
+        assert_eq!(list_spaces(&c).unwrap()[0].description, "");
+        set_space_description(&c, a.id, "  Client work, invoices.  ").unwrap();
+        assert_eq!(list_spaces(&c).unwrap()[0].description, "Client work, invoices.");
+        assert!(set_space_description(&c, 999, "x").is_err());
 
         let p = create_page(&c, None, "Report", "", "user").unwrap();
         let plan = |day: &str| crate::sessions::SessionInput {

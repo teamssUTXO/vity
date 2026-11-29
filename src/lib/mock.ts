@@ -13,8 +13,8 @@ const now = () => new Date().toISOString();
 let nextId = 100;
 
 const spaces: Space[] = [
-  { id: 1, name: "vity", color: "indigo", icon: "rocket", position: 0, page_count: 0 },
-  { id: 2, name: "Garden", color: "green", icon: "sprout", position: 1, page_count: 0 },
+  { id: 1, name: "vity", color: "indigo", icon: "rocket", description: "The app itself: what to build next.", position: 0, page_count: 0 },
+  { id: 2, name: "Garden", color: "green", icon: "sprout", description: "", position: 1, page_count: 0 },
 ];
 
 type Row = Page & { deleted_at: string | null };
@@ -183,13 +183,16 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
         return withCounts();
       case "space_create": {
         const colors = COLORS;
-        const s = { id: nextId++, name: String(a.name).trim(), color: colors[spaces.length % 8], icon: null, position: spaces.length, page_count: 0 };
+        const s = { id: nextId++, name: String(a.name).trim(), color: colors[spaces.length % 8], icon: null, description: "", position: spaces.length, page_count: 0 };
         if (!s.name) throw new Error("Space name is empty");
         spaces.push(s);
         return s;
       }
       case "space_set_color":
         spaces.find((s) => s.id === id)!.color = a.color as Color;
+        return null;
+      case "space_set_description":
+        spaces.find((s) => s.id === id)!.description = String(a.description).trim().slice(0, 500);
         return null;
       case "space_set_icon":
         spaces.find((s) => s.id === id)!.icon = (a.icon as string | null) ?? null;

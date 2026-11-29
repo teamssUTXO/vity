@@ -336,6 +336,10 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE pages DROP COLUMN next_step;
     ALTER TABLE spaces ADD COLUMN icon TEXT;
     "#,
+    // v13 — a space says what it is for.
+    r#"
+    ALTER TABLE spaces ADD COLUMN description TEXT NOT NULL DEFAULT '';
+    "#,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {

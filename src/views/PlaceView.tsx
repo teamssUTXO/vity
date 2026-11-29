@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarClock, FilePlus2, Inbox, Trash2 } from "lucide-react";
 import { useDraggableNote } from "../components/NoteDnd";
 import { SpaceIcon, SpaceLookPanel } from "../components/SpaceLook";
@@ -6,9 +6,8 @@ import { Button, IconButton, PageIcon, Popover, StatusMark } from "../components
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { formatDay } from "../lib/dates";
-import { notes, placeToScope, STATUSES, withoutTitle, type PageSummary, type Place, type Status } from "../lib/notes";
+import { notes, placeToScope, STATUSES, type PageSummary, type Place, type Space, type Status } from "../lib/notes";
 import { useRoute } from "../lib/route";
-import { TINT } from "../lib/sessions";
 
 type Filter = "all" | Status;
 
@@ -17,7 +16,6 @@ function PageRow({ page }: { page: PageSummary }) {
   const { go } = useRoute();
   const bump = useBump();
   const title = page.title || t("common.untitled");
-  const excerpt = withoutTitle(page.excerpt, page.title);
   // Drag onto a space (or the inbox) in the sidebar to move the note there.
   const { attributes, listeners, setNodeRef, isDragging } = useDraggableNote(page);
   return (
@@ -42,7 +40,7 @@ function PageRow({ page }: { page: PageSummary }) {
             <span className={`truncate font-medium ${page.title ? "" : "text-faint"}`}>{title}</span>
             {page.status && <StatusMark status={page.status} />}
           </span>
-          {excerpt && <span className="truncate text-[13px] text-muted">{excerpt}</span>}
+          {page.excerpt && <span className="truncate text-[13px] text-muted">{page.excerpt}</span>}
           {page.tags.length > 0 && (
             <span className="flex flex-wrap gap-1 pt-0.5">
               {page.tags.map((tag) => (
@@ -81,6 +79,51 @@ function PageRow({ page }: { page: PageSummary }) {
   );
 }
 
+/** What a space is for, written under its name; saved when left. */
+function SpaceDescription({ space }: { space: Space }) {
+  const { t } = useI18n();
+  const bump = useBump();
+  const [text, setText] = useState(space.description);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => setText(space.description), [space.description]);
+  // Grows with its text.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "0px";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
+  const save = async () => {
+    if (text.trim() === space.description) return;
+    await notes.setSpaceDescription(space.id, text);
+    bump();
+  };
+  return (
+    <textarea
+      ref={box}
+      rows={1}
+      value={text}
+      maxLength={500}
+      data-space-description
+      aria-label={t("space.description")}
+      placeholder={t("space.descriptionPlaceholder")}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => void save()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+        if (e.key === "Escape") {
+          setText(space.description);
+          e.currentTarget.blur();
+        }
+      }}
+      className="-mx-1.5 resize-none overflow-hidden rounded-md bg-transparent px-1.5 py-0.5 text-[14px] leading-relaxed text-muted outline-none placeholder:text-faint hover:bg-soft focus:bg-soft focus:text-ink focus-visible:outline-none"
+    />
+  );
+}
+
 export function PlaceView({ place }: { place: Place }) {
   const { t, rich, pageCount } = useI18n();
   const { go } = useRoute();
@@ -108,12 +151,12 @@ export function PlaceView({ place }: { place: Place }) {
   const activeFilter = filter === "all" || used.includes(filter) ? filter : "all";
   const shown = (pages ?? []).filter((p) => activeFilter === "all" || p.status === activeFilter);
 
-  const tile = "grid size-11 shrink-0 place-items-center rounded-xl [&>svg]:size-[22px]";
+  const tile = "grid size-10 shrink-0 place-items-center rounded-lg [&>svg]:size-[26px]";
 
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-10 py-10">
-      <header className="flex flex-col gap-3 border-b border-line pb-5">
-        <div className="flex items-center gap-3.5">
+      <header className="flex flex-col gap-2 border-b border-line pb-5">
+        <div className="flex items-center gap-2.5">
           {space ? (
             <Popover
               align="left"
@@ -125,8 +168,7 @@ export function PlaceView({ place }: { place: Place }) {
                   data-space-look-open
                   aria-label={t("space.look")}
                   title={t("space.look")}
-                  className={`${tile} transition-shadow hover:shadow-[0_0_0_3px_var(--color-line)]`}
-                  style={{ background: TINT[space.color ?? "gray"].bg }}
+                  className={`${tile} -ml-2 transition-colors hover:bg-soft`}
                 >
                   <SpaceIcon space={space} />
                 </button>
@@ -135,42 +177,44 @@ export function PlaceView({ place }: { place: Place }) {
               {() => <SpaceLookPanel space={space} />}
             </Popover>
           ) : place === "inbox" ? (
-            <span className={`${tile} bg-soft text-muted`}>
+            <span className={`${tile} -ml-2 text-muted`}>
               <Inbox aria-hidden />
             </span>
           ) : (
-            <span className={`${tile} bg-soft`} />
+            <span className={`${tile} -ml-2`} />
           )}
-          <div className="flex min-w-0 flex-1 flex-col">
-            <h1 className="truncate font-head text-[28px] leading-tight font-semibold tracking-[-0.02em]">{title}</h1>
-            {pages && <span className="text-[13px] text-muted">{pageCount(pages.length)}</span>}
-          </div>
+          <h1 className="min-w-0 flex-1 truncate font-head text-[28px] leading-tight font-semibold tracking-[-0.02em]">{title}</h1>
           <Button variant="primary" className="shrink-0" onClick={create}>
             <FilePlus2 aria-hidden className="size-[14px]" />
             {t("list.newPage")}
           </Button>
         </div>
-        {place === "inbox" && <p className="text-[13.5px] text-muted">{t("list.inboxHint")}</p>}
+        {space && <SpaceDescription space={space} />}
+        {place === "inbox" && <p className="text-[14px] text-muted">{t("list.inboxHint")}</p>}
       </header>
 
-      {used.length > 0 && (
-        <div role="tablist" className="flex w-fit gap-0.5 rounded-lg bg-soft p-0.5">
-          {filters.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              role="tab"
-              aria-selected={activeFilter === f.id}
-              onClick={() => setFilter(f.id)}
-              className={`rounded-md px-3 py-1 text-[13px] transition-colors ${
-                activeFilter === f.id ? "bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-ink"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {/* The list's own header: how many notes, and the status filters once some note has one. */}
+      <div className="flex min-h-8 items-center gap-3">
+        {pages && <span data-place-count className="text-[13px] font-medium text-muted">{pageCount(pages.length)}</span>}
+        {used.length > 0 && (
+          <div role="tablist" className="ml-auto flex w-fit gap-0.5 rounded-lg bg-soft p-0.5">
+            {filters.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="tab"
+                aria-selected={activeFilter === f.id}
+                onClick={() => setFilter(f.id)}
+                className={`rounded-md px-3 py-1 text-[13px] transition-colors ${
+                  activeFilter === f.id ? "bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-ink"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {pages && shown.length === 0 ? (
         <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-line px-6 py-14 text-center">

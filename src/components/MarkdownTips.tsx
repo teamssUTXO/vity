@@ -86,13 +86,11 @@ export function MarkdownTips() {
       >
         {(close) => (
           <>
-            <header className="flex items-center justify-between py-1.5 pr-1.5 pl-3">
-              <span className="text-[13px] font-medium text-ink">{t("tips.open")}</span>
-              <IconButton label={t("common.close")} onClick={close}>
-                <X />
-              </IconButton>
-            </header>
-            <div className="flex flex-col gap-2 pb-2">
+            {/* The cross shares the first group's title row. */}
+            <IconButton label={t("common.close")} onClick={close} className="absolute top-1.5 right-1.5">
+              <X />
+            </IconButton>
+            <div className="flex flex-col gap-2 pt-3 pb-2">
               <Group title={t("tips.lines")} tips={blocks} />
               <hr data-tips-divider className="mx-3 border-line" />
               <Group title={t("tips.inline")} tips={inline} />

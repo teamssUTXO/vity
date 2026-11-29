@@ -130,7 +130,6 @@ export const en = {
   "tips.italic": "Italic",
   "tips.strike": "Strikethrough",
   "tips.code": "Code",
-  "tips.footer": "Formatting appears as you type. Backspace right after undoes it.",
   "page.moveTo": "Move to",
   "page.trash": "Move to trash",
   "page.saving": "Saving…",

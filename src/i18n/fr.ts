@@ -122,7 +122,6 @@ export const fr: Messages = {
   "tips.italic": "Italique",
   "tips.strike": "Barré",
   "tips.code": "Code",
-  "tips.footer": "La mise en forme apparaît pendant la frappe. Retour arrière juste après l'annule.",
   "page.moveTo": "Déplacer vers",
   "page.trash": "Mettre à la corbeille",
   "page.saving": "Enregistrement…",

@@ -94,9 +94,9 @@ export function MarkdownTips() {
             </header>
             <div className="flex flex-col gap-2 pb-2">
               <Group title={t("tips.lines")} tips={blocks} />
+              <hr data-tips-divider className="mx-3 border-line" />
               <Group title={t("tips.inline")} tips={inline} />
             </div>
-            <footer className="border-t border-line px-3 py-2 text-xs text-faint">{t("tips.footer")}</footer>
           </>
         )}
       </Popover>

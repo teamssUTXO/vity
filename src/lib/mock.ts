@@ -105,12 +105,21 @@ seedSessions(sessionCtx, {
 const strip = (md: string) =>
   md
     .split("\n")
-    .map((l) => l.replace(/^\s*(#+|>|[-*] \[[ xX]\]|[-*]|\d+\.)\s*/, "").replace(/\*\*|__|`/g, ""))
-    .filter(Boolean)
-    .join(" · ");
-const excerpt = (md: string) => {
-  const s = strip(md);
-  return s.length > 160 ? s.slice(0, 160).trimEnd() + "…" : s;
+    .map((l) =>
+      l
+        .replace(/^\s*(#+|>)?\s*([-*+] |\d+[.)] )?(\[[ xX]\] )?/, "")
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/\*|`|~~|__|==|<[/a-zA-Z][^>]*>/g, "")
+        .trim(),
+    )
+    .filter((l) => l && !/^[-*_]{3,}$/.test(l));
+/** Like notes.rs: the first line in plain words, the title left out, "…" when more follows. */
+const excerpt = (md: string, title: string) => {
+  const lines = strip(md.replace(/```[\s\S]*?```/g, ""));
+  if (title.trim() && lines[0]?.toLowerCase() === title.trim().toLowerCase()) lines.shift();
+  if (!lines.length) return "";
+  const first = lines[0].slice(0, 160);
+  return lines.length > 1 || first.length < lines[0].length ? `${first.trimEnd()}…` : first;
 };
 const summary = (p: Row): PageSummary => ({
   id: p.id,
@@ -123,7 +132,7 @@ const summary = (p: Row): PageSummary => ({
       .map((x) => x.day)
       .sort()[0] ?? null,
   tags: p.tags,
-  excerpt: excerpt(p.content),
+  excerpt: excerpt(p.content, p.title),
   updated_at: p.updated_at,
   deleted_at: p.deleted_at,
 });
@@ -155,7 +164,7 @@ function search(query: string, limit: number): SearchHit[] {
     })
     .slice(0, limit)
     .map((p) => {
-      const text = strip(p.content);
+      const text = strip(p.content).join(" · ");
       const i = strip_accents(text).indexOf(words[0]);
       if (i < 0) return hit(p, "");
       const start = Math.max(0, i - 40);

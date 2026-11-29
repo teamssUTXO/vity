@@ -219,14 +219,15 @@ const SUMMARY_COLS: &str = "id, space_id, title, status,
 
 fn summary_from_row(r: &Row) -> rusqlite::Result<PageSummary> {
     let content: String = r.get(6)?;
+    let title: String = r.get(2)?;
     Ok(PageSummary {
         id: r.get(0)?,
         space_id: r.get(1)?,
-        title: r.get(2)?,
+        excerpt: excerpt(&content, &title, 160),
+        title,
         status: r.get(3)?,
         next_session: r.get(4)?,
         tags: tags_from_json(r.get(5)?),
-        excerpt: excerpt(&content, 160),
         updated_at: r.get(7)?,
         deleted_at: r.get(8)?,
     })
@@ -465,36 +466,107 @@ pub fn search(conn: &Connection, query: &str, limit: i64) -> Result<Vec<SearchHi
 // ---------------------------------------------------------------- text helpers
 
 /// Strips the most common Markdown markers from one line.
+/// A line of Markdown in plain words: no list, quote or heading marks before it,
+/// no emphasis, code or link marks inside it.
 fn strip_line(line: &str) -> String {
     let mut l = line.trim();
-    for prefix in ["- [ ] ", "- [x] ", "- [X] ", "* [ ] ", "* [x] "] {
-        if let Some(rest) = l.strip_prefix(prefix) {
+    l = l.trim_start_matches('#').trim_start_matches('>').trim_start();
+    for bullet in ["- ", "* ", "+ "] {
+        if let Some(rest) = l.strip_prefix(bullet) {
+            l = rest;
+            break;
+        }
+    }
+    // "1. item" or "1) item" -> "item"
+    if let Some(i) = l.find(['.', ')']) {
+        if i > 0 && l[..i].chars().all(|c| c.is_ascii_digit()) && l[i + 1..].starts_with(' ') {
+            l = &l[i + 2..];
+        }
+    }
+    for task in ["[ ] ", "[x] ", "[X] "] {
+        if let Some(rest) = l.strip_prefix(task) {
             l = rest;
         }
     }
-    let l = l.trim_start_matches('#').trim_start_matches('>').trim_start();
-    let l = l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")).unwrap_or(l);
-    // "1. item" -> "item"
-    let l = match l.split_once(". ") {
-        Some((n, rest)) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => rest,
-        _ => l,
-    };
-    l.replace("**", "").replace("__", "").replace('`', "")
+    inline_plain(l).trim().to_string()
 }
 
-/// First characters of a Markdown text, flattened to one line.
-pub fn excerpt(md: &str, max: usize) -> String {
-    let flat = md
+/// `[text](url)` and `![alt](url)` keep their words; `*`, `~~`, `__`, `==` and
+/// backticks go; `<tags>` go.
+fn inline_plain(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        match c {
+            '\\' if next.is_some() => {
+                out.push(next.unwrap());
+                i += 2;
+                continue;
+            }
+            '!' if next == Some('[') => {}
+            '[' => {
+                // A link: its text, without the address.
+                if let Some(close) = chars[i + 1..].iter().position(|&x| x == ']').map(|p| p + i + 1) {
+                    if chars.get(close + 1) == Some(&'(') {
+                        if let Some(end) = chars[close + 1..].iter().position(|&x| x == ')').map(|p| p + close + 1) {
+                            out.extend(&chars[i + 1..close]);
+                            i = end + 1;
+                            continue;
+                        }
+                    }
+                }
+                out.push(c);
+            }
+            '<' => match chars[i + 1..].iter().position(|&x| x == '>') {
+                Some(p) if chars.get(i + 1).is_some_and(|x| x.is_ascii_alphabetic() || *x == '/') => i += p + 1,
+                _ => out.push(c),
+            },
+            '*' | '`' => {}
+            '~' | '=' if next == Some(c) => i += 1,
+            '_' if next == Some('_') => i += 1,
+            _ => out.push(c),
+        }
+        i += 1;
+    }
+    out
+}
+
+/// A rule (`---`, `***`, `___`) shows no words.
+fn is_rule(line: &str) -> bool {
+    let l: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    l.len() >= 3 && (l.chars().all(|c| c == '-') || l.chars().all(|c| c == '*') || l.chars().all(|c| c == '_'))
+}
+
+/// A note's preview: the first line of its text in plain words (leaving out its
+/// title when the text opens with it), then "…" when more follows.
+pub fn excerpt(md: &str, title: &str, max: usize) -> String {
+    let mut in_code = false;
+    let mut lines = md
         .lines()
+        .filter(|l| {
+            if l.trim_start().starts_with("```") {
+                in_code = !in_code;
+                return false;
+            }
+            !in_code && !is_rule(l)
+        })
         .map(strip_line)
         .filter(|l| !l.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ");
-    if flat.chars().count() <= max {
-        flat
-    } else {
-        let cut: String = flat.chars().take(max).collect();
+        .peekable();
+    let title = title.trim().to_lowercase();
+    if !title.is_empty() && lines.peek().is_some_and(|l| l.to_lowercase() == title) {
+        lines.next();
+    }
+    let Some(first) = lines.next() else { return String::new() };
+    let more = lines.next().is_some();
+    let cut: String = first.chars().take(max).collect();
+    if more || cut.chars().count() < first.chars().count() {
         format!("{}…", cut.trim_end())
+    } else {
+        first
     }
 }
 
@@ -647,6 +719,16 @@ mod tests {
         assert_eq!(list_trash(&c).unwrap().len(), 1);
         purge(&c, None).unwrap();
         assert!(list_trash(&c).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_preview_is_the_first_line_in_plain_words() {
+        let md = "# Plan\n\n**Call** [Bob](https://x.y) about ~~the~~ `budget` *today*\n- [ ] second";
+        assert_eq!(excerpt(md, "Plan", 160), "Call Bob about the budget today…");
+        assert_eq!(excerpt("> just one line", "", 160), "just one line");
+        assert_eq!(excerpt("```\ncode\n```\n---\n1. first item", "", 160), "first item");
+        assert_eq!(excerpt("a long line", "", 6), "a long…");
+        assert_eq!(excerpt("", "x", 160), "");
     }
 
     #[test]

@@ -168,8 +168,8 @@ function StatusPicker({ status, onChange }: { status: Status | null; onChange: (
 }
 
 /**
- * Optional properties of any page, always in one row and in the same order:
- * status, tags, then its sessions. Empty ones show as faint prompts.
+ * Optional properties of any page, in one row above its title and always in the
+ * same order: status, tags, then its sessions. Empty ones show as faint prompts.
  */
 function Properties({
   page,
@@ -182,7 +182,7 @@ function Properties({
 }) {
   const { t } = useI18n();
   return (
-    <section aria-label={t("page.properties")} className="-ml-2 flex flex-wrap items-center gap-1">
+    <section aria-label={t("page.properties")} className="-mb-2 -ml-2 flex flex-wrap items-center gap-1">
       <StatusPicker status={props.status} onChange={(status) => onChange({ status })} />
       <TagsInput tags={props.tags} onChange={(tags) => onChange({ tags })} />
       <NoteSessions note={page} />
@@ -303,6 +303,12 @@ function PageEditor({ page }: { page: Page }) {
       </div>
 
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-5 px-10 pt-6 pb-24">
+        {/* Status, tags and sessions sit above the title, out of the way of the writing. */}
+        <Properties
+          page={{ id: page.id, title, space_id: place === "inbox" ? null : place }}
+          props={props}
+          onChange={changeProps}
+        />
         <textarea
           ref={titleRef}
           value={title}
@@ -326,11 +332,6 @@ function PageEditor({ page }: { page: Page }) {
             }
           }}
           className="resize-none overflow-hidden bg-transparent font-head text-[30px] leading-tight font-semibold tracking-[-0.02em] outline-none placeholder:text-faint"
-        />
-        <Properties
-          page={{ id: page.id, title, space_id: place === "inbox" ? null : place }}
-          props={props}
-          onChange={changeProps}
         />
         <EditorContent editor={editor} className="flex-1 cursor-text" onClick={() => editor?.commands.focus()} />
         <MarkdownTips />

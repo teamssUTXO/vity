@@ -127,10 +127,11 @@ test("the review counts the sessions of the week, per project and in the history
     input: { title: "", day: day(0), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
   });
   await invoke(app, "session_start", { id: s.id, until: at(30).slice(11) });
-  await invoke(app, "session_finish", { id: s.id, done: true });
+  const done = await invoke<Session>(app, "session_finish", { id: s.id, done: true });
   await app.locator("[data-nav=review]").click();
   await expect(app.locator(`[data-review-session="${s.id}"]`)).toContainText("e2e review note");
-  await expect(app.locator(`[data-review-project="${space.id}"]`)).toHaveCount(0);
+  // A project shows only with time worked: none here, or a second when the machine was slow.
+  await expect(app.locator(`[data-review-project="${space.id}"]`)).toHaveCount(done.worked_secs > 0 ? 1 : 0);
   await app.locator("[data-review-period=month]").click();
   await expect(app.locator(`[data-review-session="${s.id}"]`)).toBeVisible();
 });

@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type React from "react";
-import type { CSSProperties, PointerEvent, Ref } from "react";
+import type { CSSProperties, PointerEvent, ReactNode, Ref } from "react";
 import { Bell, Check } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Alert } from "../lib/alerts";
@@ -374,7 +374,16 @@ function useOpenAt(el: React.RefObject<HTMLDivElement | null>, key: string, list
 }
 
 /** One day in its own scrolling box, its date on top: Today's agenda. */
-export function DayAgenda({ ready = true, ...props }: ColumnProps & { /** Its sessions are loaded. */ ready?: boolean }) {
+export function DayAgenda({
+  ready = true,
+  action,
+  ...props
+}: ColumnProps & {
+  /** Its sessions are loaded. */
+  ready?: boolean;
+  /** Shown at the right of the date. */
+  action?: ReactNode;
+}) {
   const { intl } = useI18n();
   const scroller = useRef<HTMLDivElement>(null);
   useOpenAt(scroller, props.day, props.list, props.isToday, ready);
@@ -387,6 +396,7 @@ export function DayAgenda({ ready = true, ...props }: ColumnProps & { /** Its se
     >
       <div data-agenda-head className="sticky top-0 z-20 flex h-10 items-center border-b border-line bg-white/95 px-4 backdrop-blur">
         <span className="font-head text-[14px] font-semibold tabular-nums">{date}</span>
+        {action && <div className="-mr-2 ml-auto">{action}</div>}
       </div>
       <div className="grid grid-cols-[60px_minmax(0,1fr)] pr-4" style={{ paddingTop: PAD, paddingBottom: PAD }}>
         <HourGutter />

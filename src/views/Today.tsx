@@ -238,16 +238,8 @@ export function Today({ status }: { status: AppStatus | null }) {
   return (
     // As tall as the window: the day gets every hour it can show.
     <div className="@container mx-auto flex h-full min-h-[640px] w-full max-w-[1120px] flex-col gap-6 px-10 pt-10 pb-6">
-      <header className="flex items-end gap-3">
+      <header>
         <h1 className="font-head text-[28px] font-semibold tracking-[-0.02em]">{t("today.title")}</h1>
-        <button
-          type="button"
-          onClick={() => go({ view: "calendar" })}
-          className="mb-0.5 ml-auto flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted hover:bg-soft hover:text-ink"
-        >
-          <CalendarDays aria-hidden className="size-3.5" />
-          {t("today.openCalendar")}
-        </button>
       </header>
 
       {status && !status.hotkey.registered && (
@@ -276,6 +268,16 @@ export function Today({ status }: { status: AppStatus | null }) {
             onCreate={pick}
             onOpen={open}
             onChange={(s, start, end) => void save(s, start, end)}
+            action={
+              <button
+                type="button"
+                onClick={() => go({ view: "calendar" })}
+                className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs whitespace-nowrap text-muted transition-colors hover:bg-soft hover:text-ink"
+              >
+                <CalendarDays aria-hidden className="size-3.5" />
+                {t("today.openCalendar")}
+              </button>
+            }
           />
         </section>
         {/* The editor takes the place of the list while it is open, beside the day. */}

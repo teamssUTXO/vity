@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { alertWindows, at, cleanup, day, expect, invoke, test, windows } from "./fixtures";
+import { at, cleanup, day, expect, invoke, shownWindows, takesClicks, test, windows } from "./fixtures";
 
 type Session = { id: number; title: string; state: string };
 
@@ -313,24 +313,28 @@ test("a reminder comes as a card in the corner, waits 5 minutes, comes back and 
   const alert = await invoke<{ id: number }>(app, "alert_create", {
     input: { message: "e2e call Sam", fire_at: at(0), recurrence: null, page_id: null },
   });
-  await expect.poll(() => windows(app, "#reminder").length, { timeout: 10_000 }).toBe(1);
-  expect(await alertWindows(app)).toHaveLength(0);
-  const card = windows(app, "#reminder")[0];
+  const cards = async () => (await shownWindows(app, "#reminder")).length;
+  await expect.poll(cards, { timeout: 10_000 }).toBe(1);
+  expect(await shownWindows(app, "#alert")).toHaveLength(0);
+  const card = (await shownWindows(app, "#reminder"))[0];
   await expect(card.locator("[data-reminder]")).toContainText("e2e call Sam");
   await card.waitForTimeout(1500);
   expect(await card.evaluate(() => (window as { vityChimes?: number }).vityChimes ?? 0)).toBe(1);
 
   // "In 5 minutes", the only delay: the card goes and the reminder waits.
+  await takesClicks(card);
   await card.locator("[data-reminder-later]").click();
-  await expect.poll(() => windows(app, "#reminder").length, { timeout: 10_000 }).toBe(0);
+  await expect.poll(cards, { timeout: 10_000 }).toBe(0);
   const snoozed = (await invoke<{ id: number; snoozed_until: string | null; state: string }[]>(app, "alerts_list")).find((a) => a.id === alert.id)!;
   expect([snoozed.state, !!snoozed.snoozed_until]).toEqual(["pending", true]);
 
   // Planned again for now: it comes back; done closes it.
   await invoke(app, "alert_update", { id: alert.id, input: { message: "e2e call Sam", fire_at: at(0), recurrence: null, page_id: null } });
-  await expect.poll(() => windows(app, "#reminder").length, { timeout: 10_000 }).toBe(1);
-  await windows(app, "#reminder")[0].locator("[data-reminder-done]").click();
-  await expect.poll(() => windows(app, "#reminder").length, { timeout: 10_000 }).toBe(0);
+  await expect.poll(cards, { timeout: 10_000 }).toBe(1);
+  const again = (await shownWindows(app, "#reminder"))[0];
+  await takesClicks(again);
+  await again.locator("[data-reminder-done]").click();
+  await expect.poll(cards, { timeout: 10_000 }).toBe(0);
   // The list in the main window follows without a reload, and "Lately" tells how it went.
   await expect(app.locator("[data-alert-row]", { hasText: "e2e call Sam" })).toHaveCount(0);
   const log = await invoke<{ alert_id: number; action: string }[]>(app, "alerts_recent", { limit: 50 });
@@ -340,13 +344,13 @@ test("a reminder comes as a card in the corner, waits 5 minutes, comes back and 
 test("an important reminder takes every screen", async ({ app }) => {
   test.skip(!(await screenIsFree(app)), "One of your reminders or sessions is on screen: answer it, then run again.");
   await invoke(app, "alert_create", { input: { message: "e2e pay the rent", fire_at: at(0), recurrence: null, page_id: null, important: true } });
-  await expect.poll(async () => (await alertWindows(app)).length, { timeout: 10_000 }).toBeGreaterThan(0);
-  const screen = (await alertWindows(app))[0];
+  await expect.poll(async () => (await shownWindows(app, "#alert")).length, { timeout: 10_000 }).toBeGreaterThan(0);
+  const screen = (await shownWindows(app, "#alert"))[0];
   // On screen only once drawn: the text is there already.
   expect(await screen.locator("h1").textContent()).toBe("e2e pay the rent");
-  expect(windows(app, "#reminder")).toHaveLength(0);
+  expect(await shownWindows(app, "#reminder")).toHaveLength(0);
   await screen.keyboard.press("Enter");
-  await expect.poll(async () => (await alertWindows(app)).length, { timeout: 10_000 }).toBe(0);
+  await expect.poll(async () => (await shownWindows(app, "#alert")).length, { timeout: 10_000 }).toBe(0);
 });
 
 test("a session rings when it starts; started, the bar follows it until done", async ({ app }) => {
@@ -364,14 +368,14 @@ test("a session rings when it starts; started, the bar follows it until done", a
   const s = await invoke<Session>(app, "session_create", {
     input: { title: "e2e write the intro", day: day(0), start: start.slice(11), end, color: null, page_ids: [], alert_start: true, alert_end: false },
   });
-  await expect.poll(async () => (await alertWindows(app)).length, { timeout: 10_000 }).toBeGreaterThan(0);
-  const screen = (await alertWindows(app))[0];
+  await expect.poll(async () => (await shownWindows(app, "#alert")).length, { timeout: 10_000 }).toBeGreaterThan(0);
+  const screen = (await shownWindows(app, "#alert"))[0];
   await expect(screen.locator("h1")).toHaveText("e2e write the intro");
   // One chime, from the primary screen only.
   await screen.waitForTimeout(1500);
   expect((await chimes()) - before).toBe(1);
   await screen.locator("[data-call-start]").click();
-  await expect.poll(async () => (await alertWindows(app)).length, { timeout: 10_000 }).toBe(0);
+  await expect.poll(async () => (await shownWindows(app, "#alert")).length, { timeout: 10_000 }).toBe(0);
 
   // Started: the bar shows it, timer only at rest, the full bar when hovered.
   await expect.poll(() => windows(app, "#bar").length, { timeout: 10_000 }).toBe(1);

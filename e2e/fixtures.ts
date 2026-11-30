@@ -46,11 +46,12 @@ export async function cleanup(page: Page) {
 }
 
 /**
- * The full-screen alert windows on screen (one per screen), which load the app with
- * "#alert". The primary screen's one stays loaded and hidden between calls.
+ * The windows of a kind on screen: "#alert" (full screen, one per screen) or "#reminder"
+ * (the card). They are built hidden and shown once drawn, and a hidden one takes no
+ * clicks; the primary screen's alert window stays loaded, hidden, between calls.
  */
-export async function alertWindows(page: Page) {
-  const all = windows(page, "#alert");
+export async function shownWindows(page: Page, hash: string) {
+  const all = windows(page, hash);
   const shown = await Promise.all(
     all.map((p) =>
       p
@@ -64,6 +65,24 @@ export async function alertWindows(page: Page) {
     ),
   );
   return all.filter((_, i) => shown[i]);
+}
+
+/**
+ * A window just shown takes clicks only a moment later (a quarter second or so):
+ * clicks an empty corner until one gets through, so the next click counts.
+ */
+export async function takesClicks(win: Page) {
+  await win.evaluate(() => {
+    const w = window as { vityTook?: boolean };
+    w.vityTook = false;
+    document.addEventListener("mousedown", () => (w.vityTook = true), { capture: true, once: true });
+  });
+  await expect
+    .poll(async () => {
+      await win.mouse.click(1, 1);
+      return win.evaluate(() => (window as { vityTook?: boolean }).vityTook);
+    })
+    .toBe(true);
 }
 
 /** Other windows of the app, which load the same page with a "#…": "#reminder" (the card), "#bar". */

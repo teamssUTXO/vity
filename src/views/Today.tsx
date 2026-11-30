@@ -213,7 +213,7 @@ export function Today({ status }: { status: AppStatus | null }) {
     dragging?.start != null
       ? { start: dragging.start, end: dragging.start + 60, title: dragging.session.title }
       : draft && draft.day === today && draft.start && draft.end
-        ? { start: toMin(draft.start), end: toMin(draft.end), title: draft.title }
+        ? { start: toMin(draft.start), end: toMin(draft.end), title: draft.title, id: editor?.session?.id }
         : null;
   const save = (s: Session, start: string, end: string, ring = s.alert_start) =>
     sessions

@@ -210,6 +210,28 @@ test("Today: dragging on the day plans a session there", async ({ app }) => {
   await expect(app.locator("[data-session-block]", { hasText: "e2e dragged session" })).toBeVisible();
 });
 
+test("Today: a session opened among others stays in its column", async ({ app }) => {
+  const plan = (title: string, start: string, end: string) =>
+    invoke<Session>(app, "session_create", {
+      input: { title, day: day(0), start, end, color: "teal", page_ids: [], alert_start: false, alert_end: false },
+    });
+  const a = await plan("e2e first", "22:00", "23:00");
+  const b = await plan("e2e second", "22:30", "23:30");
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-nav=today]").click();
+  const blockA = app.locator(`[data-session-block="${a.id}"]`);
+  const blockB = app.locator(`[data-session-block="${b.id}"]`);
+  await blockB.scrollIntoViewIfNeeded();
+  await blockB.click({ position: { x: 20, y: 12 } });
+  await expect(app.locator("[data-session-title]")).toHaveValue("e2e second");
+
+  // No outline across the day: the open one is drawn where it is, beside the other.
+  await expect(app.locator("[data-agenda-preview]")).toHaveCount(0);
+  await expect(blockB).toHaveCSS("outline-style", "solid");
+  const [boxA, boxB] = [(await blockA.boundingBox())!, (await blockB.boundingBox())!];
+  expect(boxA.x + boxA.width).toBeLessThanOrEqual(boxB.x);
+});
+
 /** Never answer one of the user's own calls: skip while one is on screen. */
 async function screenIsFree(app: Page) {
   const fired = await invoke<{ message: string }[]>(app, "alerts_fired");

@@ -32,11 +32,12 @@ const canMove = (s: Session) => s.state === "planned" || s.state === "missed" ||
 
 /**
  * Side by side when they overlap, like any calendar: each block gets a column in
- * its group of overlapping blocks, and the group's column count.
+ * its group of overlapping blocks, and the group's column count. `at` gives where
+ * each block stands.
  */
-function columns(list: Timed[]) {
+function columns(list: Timed[], at: (s: Timed) => [number, number]) {
   const out = new Map<number, { col: number; cols: number }>();
-  const sorted = [...list].sort((a, b) => toMin(a.start) - toMin(b.start) || toMin(b.end) - toMin(a.end));
+  const sorted = [...list].sort((a, b) => at(a)[0] - at(b)[0] || at(b)[1] - at(a)[1]);
   let group: Timed[] = [];
   let groupEnd = -1;
   let ends: number[] = [];
@@ -46,17 +47,17 @@ function columns(list: Timed[]) {
     ends = [];
   };
   for (const s of sorted) {
-    const start = toMin(s.start);
+    const [start, end] = at(s);
     if (start >= groupEnd) {
       flush();
       groupEnd = -1;
     }
     let col = ends.findIndex((e) => e <= start);
     if (col === -1) col = ends.length;
-    ends[col] = endMin(s)!;
+    ends[col] = end;
     out.set(s.id, { col, cols: 0 });
     group.push(s);
-    groupEnd = Math.max(groupEnd, endMin(s)!);
+    groupEnd = Math.max(groupEnd, end);
   }
   flush();
   return out;
@@ -89,7 +90,8 @@ type ColumnProps = {
   isToday: boolean;
   list: Session[];
   reminders?: Alert[];
-  ghost?: { start: number; end: number; title: string } | null;
+  /** With an `id`, the times typed in that session's editor: the block shows them, in its column. */
+  ghost?: { start: number; end: number; title: string; id?: number } | null;
   onCreate: (day: string, start: string, end: string, anchor: DOMRect) => void;
   onOpen: (s: Session, anchor: DOMRect) => void;
   onChange: (s: Session, start: string, end: string) => void;
@@ -215,17 +217,23 @@ export function AgendaColumn({
     }
   };
 
+  /** The session open in an editor: drawn in place, at the times typed there. */
+  const editing = ghost?.id !== undefined ? timed.find((s) => s.id === ghost.id) : undefined;
+  const at = (s: Timed): [number, number] =>
+    ghost && s === editing ? [ghost.start, ghost.end + s.extra_min] : [toMin(s.start), endMin(s)!];
   /** Where a block is drawn, following a drag in progress. */
   const span = (s: Timed) => {
     if (drag?.kind === "move" && drag.id === s.id && drag.moved) return [drag.start, drag.start + drag.len];
     if (drag?.kind === "resize" && drag.id === s.id) return [drag.start, drag.end];
-    return [toMin(s.start), endMin(s)!];
+    return at(s);
   };
-  const cols = columns(timed);
+  const cols = columns(timed, at);
   const preview =
     drag?.kind === "create" && drag.to !== drag.from
       ? { start: Math.min(drag.from, drag.to), end: Math.max(drag.from, drag.to), title: "" }
-      : ghost;
+      : editing
+        ? null
+        : ghost;
 
   return (
         <div
@@ -263,6 +271,7 @@ export function AgendaColumn({
               ["--ink" as string]: tint.ink,
             };
             const moving = drag && "id" in drag && drag.id === s.id;
+            const open = s === editing;
             return (
               <button
                 key={s.id}
@@ -275,11 +284,13 @@ export function AgendaColumn({
                   if (e.detail === 0) onOpen(s, e.currentTarget.getBoundingClientRect());
                 }}
                 style={style}
-                className={`group absolute flex overflow-hidden rounded-lg border-l-[3px] text-left transition-[top,height,box-shadow,opacity] duration-150 ${
+                className={`group absolute flex overflow-hidden rounded-lg border-l-[3px] text-left transition-[top,height,left,width,box-shadow,opacity] duration-150 ${
                   short ? "items-center gap-2 px-2" : "flex-col gap-0.5 px-2.5 py-1.5"
                 } ${faded ? "border border-dashed opacity-60" : ""} ${
                   s.state === "done" || s.state === "stopped" ? "opacity-60" : ""
                 } ${moving ? "z-10 shadow-[0_8px_20px_-8px_rgba(0,0,0,0.3)]" : "hover:shadow-[0_2px_8px_-4px_rgba(0,0,0,0.25)]"} ${
+                  open ? "z-10 outline-2 outline-offset-1 outline-(--ink)" : ""
+                } ${
                   canMove(s) ? "cursor-grab" : "cursor-pointer"
                 }`}
               >
@@ -288,7 +299,7 @@ export function AgendaColumn({
                   {s.state === "paused" && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warn" />}
                   {s.state === "done" && <Check aria-hidden className="size-3 shrink-0" style={{ color: tint.ink }} strokeWidth={3} />}
                   <span className={`truncate text-[12.5px] font-semibold text-ink ${s.state === "done" ? "line-through decoration-1" : ""}`}>
-                    {s.title}
+                    {(open && ghost?.title) || s.title}
                   </span>
                   {s.repeat && <RepeatMark repeat={s.repeat} className="text-muted" />}
                 </span>
@@ -305,6 +316,7 @@ export function AgendaColumn({
           {preview && (
             <div
               aria-hidden
+              data-agenda-preview
               className="pointer-events-none absolute right-1.5 left-1 flex items-start rounded-lg border-[1.5px] border-dashed border-ink/50 bg-ink/[0.03] px-2.5 py-1 text-[11px] text-muted tabular-nums"
               style={{ top: px(preview.start) + 1, height: Math.max(px(preview.end - preview.start) - 2, 16) }}
             >

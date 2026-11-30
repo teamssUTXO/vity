@@ -29,6 +29,7 @@ const snap = (min: number) => Math.round(min / SNAP) * SNAP;
 type Timed = Session & { start: string; end: string };
 const isTimed = (s: Session): s is Timed => s.start !== null && s.end !== null;
 const canMove = (s: Session) => s.state === "planned" || s.state === "missed" || s.state === "skipped";
+const same = (a: [number, number], b: [number, number]) => a[0] === b[0] && a[1] === b[1];
 
 /**
  * Side by side when they overlap, like any calendar: each block gets a column in
@@ -94,7 +95,8 @@ type ColumnProps = {
   ghost?: { start: number; end: number; title: string; id?: number } | null;
   onCreate: (day: string, start: string, end: string, anchor: DOMRect) => void;
   onOpen: (s: Session, anchor: DOMRect) => void;
-  onChange: (s: Session, start: string, end: string) => void;
+  /** A block moved or resized; a promise that fails puts it back. */
+  onChange: (s: Session, start: string, end: string) => Promise<unknown> | void;
 };
 
 /**
@@ -123,9 +125,30 @@ export function AgendaColumn({
   const timed = list.filter(isTimed);
   /** The session open in an editor: drawn in place, at the times typed there. */
   const editing = ghost?.id !== undefined ? timed.find((s) => s.id === ghost.id) : undefined;
-  /** Where a block stands: its times, or the ones in its editor. Drags start from there. */
-  const place = (s: Timed): [number, number] =>
+  /** Where its data puts a block: its times, or the ones in its editor. */
+  const given = (s: Timed): [number, number] =>
     ghost && s === editing ? [ghost.start, ghost.end + s.extra_min] : [toMin(s.start), endMin(s)!];
+
+  /**
+   * A block just dropped stays where it landed while its data catches up (saved,
+   * or taken by its editor), instead of going back for that time. Data that moves
+   * elsewhere, or a failed save, shows the block where it really is.
+   */
+  const [landed, setLanded] = useState<{ id: number; from: [number, number]; at: [number, number] } | null>(null);
+  if (landed) {
+    const s = timed.find((x) => x.id === landed.id);
+    const now = s && given(s);
+    if (!now || same(now, landed.at) || !same(now, landed.from)) setLanded(null);
+  }
+  /** Where a block stands; drags start from there. */
+  const place = (s: Timed): [number, number] => (landed?.id === s.id ? landed.at : given(s));
+  const land = (s: Timed, start: string, end: string) => {
+    setLanded({ id: s.id, from: given(s), at: [toMin(start), toMin(end) + s.extra_min] });
+    onChange(s, start, end)?.catch((e) => {
+      console.warn("[vity] session", e);
+      setLanded(null);
+    });
+  };
 
   const minuteAt = (y: number) => {
     const box = track.current!.getBoundingClientRect();
@@ -215,9 +238,9 @@ export function AgendaColumn({
     const s = timed.find((x) => x.id === d.id);
     if (!s) return;
     if (d.kind === "resize") {
-      if (d.end !== place(s)[1]) onChange(s, fromMin(d.start), fromMin(d.end - s.extra_min));
+      if (d.end !== place(s)[1]) land(s, fromMin(d.start), fromMin(d.end - s.extra_min));
     } else if (d.moved && d.start !== place(s)[0]) {
-      onChange(s, fromMin(d.start), fromMin(d.start + d.len));
+      land(s, fromMin(d.start), fromMin(d.start + d.len));
     } else if (!d.moved) {
       onOpen(s, rectOf(s.id));
     }

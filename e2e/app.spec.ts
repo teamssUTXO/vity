@@ -234,9 +234,10 @@ test("Today: a session opened among others stays in its column", async ({ app })
   expect(boxA.x + boxA.width).toBeLessThanOrEqual(boxB.x);
 });
 
-test("Today: a dragged block keeps its length at the end of the day; open, it moves in its editor", async ({ app }) => {
+test("Today: a dropped block shows where it lands at once, keeps its length, and moves in its editor when open", async ({ app }) => {
   // Clear of now: a session reached by the clock starts.
-  test.skip(new Date().getHours() >= 21, "Too late in the day to drag a session at 22:00.");
+  const now = new Date();
+  test.skip(now.getHours() * 60 + now.getMinutes() >= 21 * 60 + 50, "Too late in the day to drag a session at 22:00.");
   const s = await invoke<Session & { start: string; end: string }>(app, "session_create", {
     input: { title: "e2e dragged", day: day(0), start: "22:00", end: "23:00", color: "teal", page_ids: [], alert_start: false, alert_end: false },
   });
@@ -247,24 +248,40 @@ test("Today: a dragged block keeps its length at the end of the day; open, it mo
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-nav=today]").click();
   const block = app.locator(`[data-session-block="${s.id}"]`);
+  /** Drags the block by some hours; gives the times it showed on each frame for a second after the drop. */
   const drag = async (hours: number) => {
     await block.scrollIntoViewIfNeeded();
     const b = (await block.boundingBox())!;
     await app.mouse.move(b.x + 30, b.y + 15);
     await app.mouse.down();
     await app.mouse.move(b.x + 30, b.y + 15 + hours * 48, { steps: 10 });
+    const frames = app.evaluate(
+      (id) =>
+        new Promise<string[]>((done) => {
+          const seen = new Set<string>();
+          const t0 = performance.now();
+          const tick = () => {
+            seen.add(document.querySelector(`[data-session-block="${id}"]`)?.getAttribute("aria-label") ?? "");
+            if (performance.now() - t0 < 1000) requestAnimationFrame(tick);
+            else done([...seen]);
+          };
+          requestAnimationFrame(tick);
+        }),
+      s.id,
+    );
     await app.mouse.up();
+    return frames;
   };
 
-  // Two hours down, as far as the day goes: it ends at 23:45, still an hour long.
-  await drag(2);
+  // Two hours down, as far as the day goes: it ends at 23:45, still an hour long,
+  // and shows there from the drop on, never back where it was while it saves.
+  expect(await drag(2)).toEqual(["e2e dragged, 22:45 – 23:45"]);
   await expect.poll(times).toBe("22:45–23:45");
 
   // Open in the editor, the move goes there, to be saved with the rest.
   await block.click({ position: { x: 30, y: 12 } });
   await expect(app.locator("[data-session-title]")).toHaveValue("e2e dragged");
-  await drag(-1);
-  await expect(block).toHaveAttribute("aria-label", "e2e dragged, 21:45 – 22:45");
+  expect(await drag(-1)).toEqual(["e2e dragged, 21:45 – 22:45"]);
   await expect(app.locator("[data-session-start]")).toHaveValue("21:45");
   expect(await times()).toBe("22:45–23:45");
 });

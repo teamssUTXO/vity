@@ -12,7 +12,7 @@ import type { AppStatus } from "../lib/api";
 import { useBump, useData } from "../lib/data";
 import { formatDay, todayIso } from "../lib/dates";
 import { useRoute } from "../lib/route";
-import { TINT, colorOf, fromMin, inputOf, sessions, toMin, type Session, type SessionInput } from "../lib/sessions";
+import { TINT, colorOf, fromMin, inputOf, isActive, sessions, toMin, type Session, type SessionInput } from "../lib/sessions";
 
 const DRAG_START = 5;
 const SNAP = 15;
@@ -209,17 +209,16 @@ export function Today({ status }: { status: AppStatus | null }) {
   // A slot picked on the day plans a session there, or moves the one being edited.
   const pick = (day: string, start: string, end: string) =>
     editor ? setSlot((s) => ({ day, start, end, n: (s?.n ?? 0) + 1 })) : edit({ input: newInput(day, start, end), pages: [] });
+  /** The session whose times the editor takes; a started one keeps its own, changed on the day. */
+  const held = editor?.session && !isActive(editor.session) ? editor.session.id : undefined;
   const ghost =
     dragging?.start != null
       ? { start: dragging.start, end: dragging.start + 60, title: dragging.session.title }
       : draft && draft.day === today && draft.start && draft.end
-        ? { start: toMin(draft.start), end: toMin(draft.end), title: draft.title, id: editor?.session?.id }
+        ? { start: toMin(draft.start), end: toMin(draft.end), title: draft.title, id: held }
         : null;
   const save = (s: Session, start: string, end: string, ring = s.alert_start) =>
-    sessions
-      .update(s.id, { ...inputOf(s), start, end, alert_start: ring })
-      .catch((e) => console.warn("[vity] session", e))
-      .finally(bump);
+    sessions.update(s.id, { ...inputOf(s), start, end, alert_start: ring }).finally(bump);
 
   // Dragged from "to fit in": where it would land, an hour long, on the quarter.
   const track = (d: Dragging | null) => {
@@ -232,7 +231,7 @@ export function Today({ status }: { status: AppStatus | null }) {
     if (at == null) return;
     const start = Math.floor(at / SNAP) * SNAP;
     // Given a time, it rings when it starts, like a session planned with one.
-    void save(d.session, fromMin(start), fromMin(Math.min(start + 60, 24 * 60 - 1)), true);
+    save(d.session, fromMin(start), fromMin(Math.min(start + 60, 24 * 60 - 1)), true).catch((e) => console.warn("[vity] session", e));
   };
 
   return (
@@ -269,7 +268,7 @@ export function Today({ status }: { status: AppStatus | null }) {
             onOpen={open}
             // The session open in the editor takes its new times there, saved with the rest.
             onChange={(s, start, end) =>
-              editor?.session?.id === s.id ? setSlot((x) => ({ day: today, start, end, n: (x?.n ?? 0) + 1 })) : void save(s, start, end)
+              s.id === held ? setSlot((x) => ({ day: today, start, end, n: (x?.n ?? 0) + 1 })) : save(s, start, end)
             }
             action={
               <button

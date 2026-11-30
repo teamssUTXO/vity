@@ -289,11 +289,7 @@ export function CalendarView() {
   );
   const move = (dir: 1 | -1) =>
     animate(dir > 0 ? "next" : "prev", () => (view === "week" ? setSelected(shiftDays(selected, 7 * dir)) : dir > 0 ? api()?.next() : api()?.prev()));
-  const save = (s: Session, start: string, end: string) =>
-    sessions
-      .update(s.id, { ...inputOf(s), start, end })
-      .catch((e) => console.warn("[vity] session", e))
-      .finally(bump);
+  const save = (s: Session, start: string, end: string) => sessions.update(s.id, { ...inputOf(s), start, end }).finally(bump);
 
   return (
     <div ref={root} className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-10 py-10">
@@ -363,7 +359,7 @@ export function CalendarView() {
               editor ? setSlot((x) => ({ day, start, end, n: (x?.n ?? 0) + 1 })) : edit({ input: newInput(day, start, end), pages: [] })
             }
             onOpen={open}
-            onChange={(s, start, end) => void save(s, start, end)}
+            onChange={save}
           />
         </div>
       ) : (

@@ -305,7 +305,9 @@ test("a reminder comes as a card in the corner, waits 5 minutes, comes back and 
   await app.locator("[data-nav=alerts]").click();
   await app.locator("[data-alert-message]").fill("e2e water the plants");
   await app.locator("[data-alert-time]").fill(later);
-  await app.locator("[role=radiogroup] [role=radio]").nth(1).click();
+  await app.locator("[data-alert-repeat]").click();
+  await app.locator("[role=menuitemradio]").nth(1).click();
+  await expect(app.locator("[data-alert-repeat]")).toContainText(/every day|tous les jours/i);
   await app.locator("[data-alert-message]").press("Enter");
   await expect(app.locator("[data-alert-row]", { hasText: "e2e water the plants" })).toBeVisible();
 
@@ -400,7 +402,7 @@ test("a session rings when it starts; started, the bar follows it until done", a
   expect((await invoke<Session>(app, "session_get", { id: s.id })).state).toBe("done");
 });
 
-test("the alerts timeline loads a page at a time", async ({ app }) => {
+test("the reminders list loads a page at a time", async ({ app }) => {
   for (let i = 0; i < 21; i++) {
     const time = `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`;
     await invoke(app, "alert_create", {
@@ -416,33 +418,35 @@ test("the alerts timeline loads a page at a time", async ({ app }) => {
   await expect(rows).toHaveCount(21);
 });
 
-test("an alert being edited is left as it was by clicking elsewhere", async ({ app }) => {
+test("an alert being edited opens in its row and is left as it was by clicking elsewhere", async ({ app }) => {
   const alert = await invoke<{ id: number }>(app, "alert_create", {
     input: { message: "e2e edit me", fire_at: `${day(2)}T10:00`, recurrence: null, page_id: null },
   });
   await app.locator("[data-nav=alerts]").click();
-  const row = app.locator(`[data-alert-row="${alert.id}"] button[aria-pressed]`);
-  const message = app.locator("[data-alert-message]");
-  const time = app.locator("[data-alert-time]");
-  await row.click();
+  const row = app.locator(`[data-alert-row="${alert.id}"]`);
+  const form = row.locator("[data-alert-form=edit]");
+  const message = form.locator("[data-alert-message]");
+  const time = form.locator("[data-alert-time]");
+  await row.locator("button").first().click();
   await expect(message).toHaveValue("e2e edit me");
-  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await expect(message).toBeFocused();
   // The time is typed the way people write it; the list of quarter hours opens with it.
   await time.fill("9h30");
   await expect(app.locator("[role=listbox] [data-slot='09:30']")).toHaveAttribute("aria-selected", "true");
   // A click elsewhere drops the changes.
   await app.locator("main h1").click();
-  await expect(message).toHaveValue("");
-  await expect(app.locator("[data-alert-form]")).toHaveAttribute("data-alert-form", "new");
+  await expect(form).toHaveCount(0);
+  await expect(row).toContainText("10:00");
   const fireAt = async () => (await invoke<{ id: number; fire_at: string }[]>(app, "alerts_list")).find((a) => a.id === alert.id)?.fire_at;
   expect(await fireAt()).toBe(`${day(2)}T10:00`);
   // Picked from the list and saved, it moves.
-  await row.click();
+  await row.locator("button").first().click();
   await time.click();
   await app.locator("[role=listbox] [data-slot='10:45']").click();
   await expect(time).toHaveValue("10:45");
   await message.press("Enter");
   await expect.poll(fireAt).toBe(`${day(2)}T10:45`);
+  await expect(form).toHaveCount(0);
 });
 
 test("drag a note from a list onto a space in the sidebar", async ({ app }) => {

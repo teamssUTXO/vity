@@ -121,6 +121,11 @@ export function AgendaColumn({
   const press = useRef<{ x: number; y: number; target: Drag } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const timed = list.filter(isTimed);
+  /** The session open in an editor: drawn in place, at the times typed there. */
+  const editing = ghost?.id !== undefined ? timed.find((s) => s.id === ghost.id) : undefined;
+  /** Where a block stands: its times, or the ones in its editor. Drags start from there. */
+  const place = (s: Timed): [number, number] =>
+    ghost && s === editing ? [ghost.start, ghost.end + s.extra_min] : [toMin(s.start), endMin(s)!];
 
   const minuteAt = (y: number) => {
     const box = track.current!.getBoundingClientRect();
@@ -159,8 +164,7 @@ export function AgendaColumn({
       const s = timed.find((x) => x.id === Number(block.dataset.sessionBlock));
       if (!s) return;
       const box = block.getBoundingClientRect();
-      const start = toMin(s.start);
-      const end = endMin(s)!;
+      const [start, end] = place(s);
       if (box.bottom - y <= EDGE && (canMove(s) || s.state === "running" || s.state === "paused")) {
         target = { kind: "resize", id: s.id, start, end };
       } else {
@@ -187,7 +191,9 @@ export function AgendaColumn({
     } else {
       const s = timed.find((x) => x.id === d.id)!;
       if (!canMove(s)) return;
-      const start = Math.max(0, Math.min(DAY_END - d.len, snap(at - d.grab)));
+      // Its end stays within the day (23:59 at most): a block keeps its length.
+      const last = Math.floor((DAY_END - 1 - d.len) / SNAP) * SNAP;
+      const start = Math.max(0, Math.min(last, snap(at - d.grab)));
       setDrag({ ...d, start, moved: true });
     }
   };
@@ -209,25 +215,21 @@ export function AgendaColumn({
     const s = timed.find((x) => x.id === d.id);
     if (!s) return;
     if (d.kind === "resize") {
-      if (d.end !== endMin(s)) onChange(s, s.start, fromMin(d.end - s.extra_min));
-    } else if (d.moved && d.start !== toMin(s.start)) {
+      if (d.end !== place(s)[1]) onChange(s, fromMin(d.start), fromMin(d.end - s.extra_min));
+    } else if (d.moved && d.start !== place(s)[0]) {
       onChange(s, fromMin(d.start), fromMin(d.start + d.len));
     } else if (!d.moved) {
       onOpen(s, rectOf(s.id));
     }
   };
 
-  /** The session open in an editor: drawn in place, at the times typed there. */
-  const editing = ghost?.id !== undefined ? timed.find((s) => s.id === ghost.id) : undefined;
-  const at = (s: Timed): [number, number] =>
-    ghost && s === editing ? [ghost.start, ghost.end + s.extra_min] : [toMin(s.start), endMin(s)!];
   /** Where a block is drawn, following a drag in progress. */
   const span = (s: Timed) => {
     if (drag?.kind === "move" && drag.id === s.id && drag.moved) return [drag.start, drag.start + drag.len];
     if (drag?.kind === "resize" && drag.id === s.id) return [drag.start, drag.end];
-    return at(s);
+    return place(s);
   };
-  const cols = columns(timed, at);
+  const cols = columns(timed, place);
   const preview =
     drag?.kind === "create" && drag.to !== drag.from
       ? { start: Math.min(drag.from, drag.to), end: Math.max(drag.from, drag.to), title: "" }
@@ -278,7 +280,7 @@ export function AgendaColumn({
                 type="button"
                 data-session-block={s.id}
                 data-state={s.state}
-                aria-label={`${s.title}, ${s.start} – ${fromMin(endMin(s)!)}`}
+                aria-label={`${s.title}, ${fromMin(a)} – ${fromMin(b)}`}
                 onClick={(e) => {
                   // Pointer clicks open from pointer up; this is for the keyboard.
                   if (e.detail === 0) onOpen(s, e.currentTarget.getBoundingClientRect());

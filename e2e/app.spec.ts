@@ -211,12 +211,14 @@ test("Today: dragging on the day plans a session there", async ({ app }) => {
 });
 
 test("Today: a session opened among others stays in its column", async ({ app }) => {
+  // Clear of now: a session reached by the clock starts.
+  test.skip(new Date().getHours() < 3, "Too early in the day for two sessions past at 01:00.");
   const plan = (title: string, start: string, end: string) =>
     invoke<Session>(app, "session_create", {
       input: { title, day: day(0), start, end, color: "teal", page_ids: [], alert_start: false, alert_end: false },
     });
-  const a = await plan("e2e first", "22:00", "23:00");
-  const b = await plan("e2e second", "22:30", "23:30");
+  const a = await plan("e2e first", "01:00", "02:00");
+  const b = await plan("e2e second", "01:30", "02:30");
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-nav=today]").click();
   const blockA = app.locator(`[data-session-block="${a.id}"]`);
@@ -230,6 +232,41 @@ test("Today: a session opened among others stays in its column", async ({ app })
   await expect(blockB).toHaveCSS("outline-style", "solid");
   const [boxA, boxB] = [(await blockA.boundingBox())!, (await blockB.boundingBox())!];
   expect(boxA.x + boxA.width).toBeLessThanOrEqual(boxB.x);
+});
+
+test("Today: a dragged block keeps its length at the end of the day; open, it moves in its editor", async ({ app }) => {
+  // Clear of now: a session reached by the clock starts.
+  test.skip(new Date().getHours() >= 21, "Too late in the day to drag a session at 22:00.");
+  const s = await invoke<Session & { start: string; end: string }>(app, "session_create", {
+    input: { title: "e2e dragged", day: day(0), start: "22:00", end: "23:00", color: "teal", page_ids: [], alert_start: false, alert_end: false },
+  });
+  const times = async () => {
+    const x = await invoke<{ start: string; end: string }>(app, "session_get", { id: s.id });
+    return `${x.start}–${x.end}`;
+  };
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-nav=today]").click();
+  const block = app.locator(`[data-session-block="${s.id}"]`);
+  const drag = async (hours: number) => {
+    await block.scrollIntoViewIfNeeded();
+    const b = (await block.boundingBox())!;
+    await app.mouse.move(b.x + 30, b.y + 15);
+    await app.mouse.down();
+    await app.mouse.move(b.x + 30, b.y + 15 + hours * 48, { steps: 10 });
+    await app.mouse.up();
+  };
+
+  // Two hours down, as far as the day goes: it ends at 23:45, still an hour long.
+  await drag(2);
+  await expect.poll(times).toBe("22:45–23:45");
+
+  // Open in the editor, the move goes there, to be saved with the rest.
+  await block.click({ position: { x: 30, y: 12 } });
+  await expect(app.locator("[data-session-title]")).toHaveValue("e2e dragged");
+  await drag(-1);
+  await expect(block).toHaveAttribute("aria-label", "e2e dragged, 21:45 – 22:45");
+  await expect(app.locator("[data-session-start]")).toHaveValue("21:45");
+  expect(await times()).toBe("22:45–23:45");
 });
 
 /** Never answer one of the user's own calls: skip while one is on screen. */

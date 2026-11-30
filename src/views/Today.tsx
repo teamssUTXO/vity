@@ -267,7 +267,10 @@ export function Today({ status }: { status: AppStatus | null }) {
             ghost={ghost}
             onCreate={pick}
             onOpen={open}
-            onChange={(s, start, end) => void save(s, start, end)}
+            // The session open in the editor takes its new times there, saved with the rest.
+            onChange={(s, start, end) =>
+              editor?.session?.id === s.id ? setSlot((x) => ({ day: today, start, end, n: (x?.n ?? 0) + 1 })) : void save(s, start, end)
+            }
             action={
               <button
                 type="button"

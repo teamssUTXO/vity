@@ -185,7 +185,6 @@ export const en = {
   "key.esc": "Esc",
   "key.enter": "Enter",
   // Alerts
-  "alerts.intro": "A card in the corner at the time you choose, with a soft chime. An important one takes every screen.",
   "alerts.message": "Message",
   "alerts.messagePlaceholder": "What should vity remind you of?",
   "alerts.day": "Day",

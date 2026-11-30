@@ -382,9 +382,9 @@ export function AlertsView() {
 
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-10 py-10">
-      <div className="flex items-start justify-between gap-6">
-        <PageHeader title={t("nav.alerts")}>{t("alerts.intro")}</PageHeader>
-        <Button onClick={test} data-alert-test className="mt-1.5 shrink-0 whitespace-nowrap">
+      <div className="flex items-center justify-between gap-6">
+        <PageHeader title={t("nav.alerts")} />
+        <Button onClick={test} data-alert-test className="shrink-0 whitespace-nowrap">
           <Bell className="size-3.5" />
           {t("alerts.test")}
         </Button>

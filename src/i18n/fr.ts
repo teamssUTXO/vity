@@ -172,7 +172,6 @@ export const fr: Messages = {
   "key.esc": "Échap",
   "key.enter": "Entrée",
   // Alertes
-  "alerts.intro": "Une carte dans le coin à l'heure choisie, avec un son doux. Un rappel important prend tous les écrans.",
   "alerts.message": "Message",
   "alerts.messagePlaceholder": "De quoi vity doit-il te faire penser ?",
   "alerts.day": "Jour",

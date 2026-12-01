@@ -541,6 +541,16 @@ html[data-vt="prev"]::view-transition-new(vity-calendar) { animation-name: vt-pr
   animation: vity-slide-in 180ms ease-out;
 }
 
+/* "Not yet": a short shake, for what asks to be done first. */
+@keyframes vity-nudge {
+  20% { transform: translateX(-3px); }
+  45% { transform: translateX(3px); }
+  70% { transform: translateX(-2px); }
+}
+.animate-nudge {
+  animation: vity-nudge 320ms ease-in-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

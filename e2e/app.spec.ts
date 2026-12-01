@@ -154,6 +154,12 @@ test("a note planned in a session shows on its day, on Today and in the note", a
   await app.locator(`[data-drop-place="inbox"]`).click();
   await app.locator(`[data-page-row="${page.id}"] button`).first().click();
   await expect(app.locator("[data-note-next-session]")).toBeVisible();
+  // On its day in the calendar, the note opens straight from the session's row.
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-cal-today]").click();
+  await app.locator("main section [data-day-session]", { hasText: "e2e planned note" }).locator(`[data-note-link="${page.id}"]`).click();
+  await expect(app.locator("[data-session-editor]")).toHaveCount(0);
+  await expect(app.locator("[data-note-next-session]")).toBeVisible();
 });
 
 test("Today: a session to fit in starts with ▶, takes a break, ends done", async ({ app }) => {
@@ -283,7 +289,50 @@ test("Today: a dropped block shows where it lands at once, keeps its length, and
   await expect(app.locator("[data-session-title]")).toHaveValue("e2e dragged");
   expect(await drag(-1)).toEqual(["e2e dragged, 21:45 – 22:45"]);
   await expect(app.locator("[data-session-start]")).toHaveValue("21:45");
+  await expect(app.locator("[data-session-save]")).toBeVisible();
   expect(await times()).toBe("22:45–23:45");
+});
+
+test("Today: a session opens to read, beside a day that keeps its width; Save shows once changed", async ({ app }) => {
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e quick note" });
+  const s = await invoke<Session>(app, "session_create", {
+    input: { title: "e2e quick look", day: day(0), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
+  });
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-nav=today]").click();
+  const agenda = app.locator("[data-agenda]");
+  const editor = app.locator("[data-session-editor]");
+  const save = app.locator("[data-session-save]");
+  const title = app.locator("[data-session-title]");
+  const width = async () => (await agenda.boundingBox())!.width;
+  const before = await width();
+  const openIt = async () => {
+    await app.locator(`[data-fit="${s.id}"]`).click({ position: { x: 12, y: 12 } });
+    await expect(title).toHaveValue("e2e quick look");
+  };
+
+  // Open, nothing to save yet; the day stays as wide.
+  await openIt();
+  await expect(save).toHaveCount(0);
+  expect(await width()).toBe(before);
+  // A press outside leaves it.
+  await app.locator("h1").click();
+  await expect(editor).toHaveCount(0);
+
+  // Changed, Save shows; a press outside keeps it open; changed back, Save goes.
+  await openIt();
+  await title.fill("e2e quick look, renamed");
+  await expect(save).toBeVisible();
+  await app.locator("h1").click();
+  await expect(editor).toHaveCount(1);
+  await title.fill("e2e quick look");
+  await expect(save).toHaveCount(0);
+
+  // Its note opens from its chip, the change saved on the way.
+  await title.fill("e2e quick look, renamed");
+  await editor.locator(`[data-note-link="${page.id}"]`).click();
+  await expect(app.locator("[data-note-next-session]")).toBeVisible();
+  expect((await invoke<Session>(app, "session_get", { id: s.id })).title).toBe("e2e quick look, renamed");
 });
 
 /** Never answer one of the user's own calls: skip while one is on screen. */

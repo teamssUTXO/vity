@@ -223,6 +223,7 @@ export const fr: Messages = {
   "session.notes": "Notes",
   "session.addNote": "Ajouter une note",
   "session.removeNote": "Retirer {title}",
+  "session.openNote": "Ouvrir {title}",
   "session.when": "Quand",
   "session.atTimes": "À heure fixe",
   "session.anyTime": "Dans la journée",

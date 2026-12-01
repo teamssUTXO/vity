@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
-import { Check, CornerDownRight, FileText, Plus } from "lucide-react";
+import { Check, CornerDownRight, Plus } from "lucide-react";
 import { useI18n } from "../i18n";
 import { useBump } from "../lib/data";
 import { formatDay } from "../lib/dates";
 import { TINT, colorOf, endMin, formatDuration, fromMin, sessions, workedSecs, type Session } from "../lib/sessions";
 import { useDraggableSession } from "./NoteDnd";
+import { NoteLink } from "./NoteLink";
 import { RepeatMark } from "./RepeatPicker";
 import { newInput } from "./SessionEditor";
 
@@ -46,9 +47,10 @@ function Row({ session, onOpen }: { session: Session; onOpen: (s: Session, ancho
           )}
         </span>
         {s.pages.length > 0 && (
-          <span className="flex min-w-0 items-center gap-1 text-[13px] text-muted">
-            <FileText aria-hidden className="size-3 shrink-0" />
-            <span className="truncate">{s.pages.map((p) => p.title || t("common.untitled")).join(", ")}</span>
+          <span className="flex min-w-0 items-center gap-3 text-[13px] text-muted">
+            {s.pages.map((p) => (
+              <NoteLink key={p.id} note={p} />
+            ))}
           </span>
         )}
       </span>

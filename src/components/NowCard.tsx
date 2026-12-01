@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { AnimatePresence, MotionConfig, motion, useAnimate } from "motion/react";
-import { ArrowRight, Check, FileText, Pause, Play, Square } from "lucide-react";
+import { ArrowRight, Check, Pause, Play, Square } from "lucide-react";
 import { useI18n } from "../i18n";
 import { useCountdown, useMinuteTick } from "../lib/countdown";
 import { useBump } from "../lib/data";
-import { useRoute } from "../lib/route";
 import {
   TINT,
   clock,
@@ -20,6 +19,7 @@ import {
   workedSecs,
   type Session,
 } from "../lib/sessions";
+import { NoteLink } from "./NoteLink";
 
 /** Re-renders every second, for live timers. */
 function useTick() {
@@ -132,23 +132,6 @@ function Slide({
   );
 }
 
-/** Its notes, each opening the note. */
-function Notes({ session }: { session: Session }) {
-  const { t } = useI18n();
-  const { go } = useRoute();
-  return session.pages.map((p) => (
-    <button
-      key={p.id}
-      type="button"
-      onClick={() => go({ view: "page", id: p.id, place: p.space_id ?? "inbox" })}
-      className="flex max-w-[240px] items-center gap-1.5 hover:text-ink"
-    >
-      <FileText aria-hidden className="size-3.5 shrink-0" />
-      <span className="truncate">{p.title || t("common.untitled")}</span>
-    </button>
-  ));
-}
-
 const DONE_BTN =
   "flex h-10 items-center gap-2 rounded-xl bg-ok px-4 text-[14px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(21,128,61,0.35)] transition-colors hover:bg-[#166534] disabled:opacity-70";
 const QUIET_BTN =
@@ -203,7 +186,7 @@ function NowSlide({ session, ref }: { session: Session; ref?: Ref<HTMLDivElement
               />
             </span>
           )}
-          <Notes session={session} />
+          {session.pages.map((p) => <NoteLink key={p.id} note={p} />)}
         </>
       }
       actions={({ stamp, refuse, go, busy }) => (
@@ -257,7 +240,7 @@ function NextSlide({ session, ref }: { session: Session; ref?: Ref<HTMLDivElemen
         </>
       }
       title={session.title}
-      meta={<Notes session={session} />}
+      meta={session.pages.map((p) => <NoteLink key={p.id} note={p} />)}
       actions={({ go, busy }) => (
         <button
           type="button"

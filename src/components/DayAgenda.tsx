@@ -429,6 +429,8 @@ export function DayAgenda({
     <div
       ref={scroller}
       data-agenda={props.day}
+      // Its presses plan on it: they move or open what the editor holds, not leave it.
+      data-keeps-editor
       className="no-scrollbar relative h-full min-h-[360px] overflow-y-auto rounded-2xl border border-line bg-white"
     >
       <div data-agenda-head className="sticky top-0 z-20 flex h-10 items-center border-b border-line bg-white/95 px-4 backdrop-blur">
@@ -476,6 +478,8 @@ export function WeekAgenda({
     <div
       ref={scroller}
       data-week={days[0]}
+      // Its presses plan on it: they move or open what the editor holds, not leave it.
+      data-keeps-editor
       className="no-scrollbar h-[clamp(420px,72vh,820px)] overflow-y-auto rounded-2xl border border-line"
     >
       <div className="sticky top-0 z-20 bg-white">

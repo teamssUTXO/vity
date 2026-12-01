@@ -236,6 +236,7 @@ export const en = {
   "session.notes": "Notes",
   "session.addNote": "Add a note",
   "session.removeNote": "Remove {title}",
+  "session.openNote": "Open {title}",
   "session.when": "When",
   "session.atTimes": "At set times",
   "session.anyTime": "Any time",

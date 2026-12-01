@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { CalendarDays, CornerDownRight, FileText, Plus, TriangleAlert } from "lucide-react";
+import { CalendarDays, CornerDownRight, Plus, TriangleAlert } from "lucide-react";
 import { DayAgenda, type AgendaHandle } from "../components/DayAgenda";
+import { NoteLink } from "../components/NoteLink";
 import { NowCard } from "../components/NowCard";
 import { IconButton } from "../components/ui";
 import { PlayMenu } from "../components/PlayMenu";
@@ -140,13 +141,15 @@ function FitList({
             className="group flex cursor-grab touch-none items-start gap-2.5 rounded-xl border border-line bg-white py-2 pr-1.5 pl-3 transition-[border-color,box-shadow] select-none hover:border-line-strong hover:shadow-[0_2px_8px_-4px_rgba(0,0,0,0.15)] active:cursor-grabbing"
           >
             <span aria-hidden className="mt-[7px] size-2 shrink-0 rounded-full" style={{ background: TINT[colorOf(s)].ink }} />
-            {/* Pointer presses open it on release (see `up`); this is for the keyboard. */}
-            <button
-              type="button"
-              onClick={(e) => e.detail === 0 && onOpen(s, e.currentTarget.getBoundingClientRect())}
-              className="flex min-w-0 flex-1 cursor-[inherit] flex-col gap-0.5 text-left"
-            >
-              <span className="truncate text-[13.5px] font-medium">{s.title}</span>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              {/* Pointer presses open it on release (see `up`); this is for the keyboard. */}
+              <button
+                type="button"
+                onClick={(e) => e.detail === 0 && onOpen(s, e.currentTarget.getBoundingClientRect())}
+                className="cursor-[inherit] truncate text-left text-[13.5px] font-medium"
+              >
+                {s.title}
+              </button>
               {(s.carried_from || s.pages.length > 0) && (
                 <span className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
                   {s.carried_from && (
@@ -155,15 +158,12 @@ function FitList({
                       {t("session.carried", { day: formatDay(s.carried_from, intl) })}
                     </span>
                   )}
-                  {s.pages.length > 0 && (
-                    <span className="flex min-w-0 items-center gap-1">
-                      <FileText aria-hidden className="size-3 shrink-0" />
-                      <span className="truncate">{s.pages.map((p) => p.title || t("common.untitled")).join(", ")}</span>
-                    </span>
-                  )}
+                  {s.pages.map((p) => (
+                    <NoteLink key={p.id} note={p} className="max-w-[180px]" />
+                  ))}
                 </span>
               )}
-            </button>
+            </div>
             {/* Its own popover: presses inside it are not a drag of the row. */}
             <span onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
               <PlayMenu session={s} day={day} />
@@ -250,11 +250,8 @@ export function Today({ status }: { status: AppStatus | null }) {
 
       <NowCard day={day} />
 
-      <div
-        className={`grid min-h-0 flex-1 grid-cols-1 gap-6 ${
-          editor ? "@[760px]:grid-cols-[minmax(0,1fr)_340px]" : "@[760px]:grid-cols-[minmax(0,1fr)_260px]"
-        }`}
-      >
+      {/* The side column keeps its width, editor or list: the day never resizes. */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 @[760px]:grid-cols-[minmax(0,1fr)_320px]">
         <section aria-label={t("today.agenda")} className="flex min-h-[420px] min-w-0 flex-col">
           <DayAgenda
             ref={agenda}

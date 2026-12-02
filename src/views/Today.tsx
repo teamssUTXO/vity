@@ -13,7 +13,7 @@ import type { AppStatus } from "../lib/api";
 import { useBump, useData } from "../lib/data";
 import { formatDay, todayIso } from "../lib/dates";
 import { useRoute } from "../lib/route";
-import { TINT, colorOf, fromMin, inputOf, isActive, sessions, toMin, type Session, type SessionInput } from "../lib/sessions";
+import { TINT, colorOf, formatDuration, fromMin, inputOf, isActive, sessions, toMin, workedSecs, type Session, type SessionInput } from "../lib/sessions";
 
 const DRAG_START = 5;
 const SNAP = 15;
@@ -126,6 +126,11 @@ function FitList({
           className="h-10 shrink-0 rounded-xl border border-line-strong bg-white px-3 text-[13.5px] outline-none placeholder:text-faint focus:border-ink focus-visible:outline-none"
         />
       )}
+      {list.length === 0 && !adding && (
+        <p data-fit-empty className="rounded-xl border border-dashed border-line px-4 py-5 text-center text-[13px] leading-relaxed text-muted">
+          {t("today.fitEmpty")}
+        </p>
+      )}
       <ul className="-mr-1 flex min-h-0 flex-col gap-1.5 overflow-y-auto pr-1">
         {list.map((s) => (
           <li
@@ -195,6 +200,9 @@ export function Today({ status }: { status: AppStatus | null }) {
   const day = active && !list.some((s) => s.id === active.id) ? [...list, active] : list;
   const reminders = upcoming.filter((a) => nextTime(a).slice(0, 10) === today);
   const fit = list.filter((s) => s.state === "planned" && s.start === null);
+  /** The day at a glance, as on the calendar: its sessions (skipped ones aside) and the time worked. */
+  const counted = list.filter((s) => s.state !== "skipped").length;
+  const worked = list.reduce((sum, s) => sum + workedSecs(s), 0);
 
   const edit = (o: EditorOpen) => {
     setDraft(null);
@@ -237,8 +245,15 @@ export function Today({ status }: { status: AppStatus | null }) {
   return (
     // As tall as the window: the day gets every hour it can show.
     <div className="@container mx-auto flex h-full min-h-[640px] w-full max-w-[1120px] flex-col gap-6 px-10 pt-10 pb-6">
-      <header>
+      <header className="flex flex-col gap-1">
         <h1 className="font-head text-[28px] font-semibold tracking-[-0.02em]">{t("today.title")}</h1>
+        {counted > 0 && (
+          <p data-today-recap className="text-[13px] text-muted">
+            {worked >= 60
+              ? t("calendar.recapWorked", { count: counted, time: formatDuration(t, worked) })
+              : t(counted === 1 ? "calendar.recapOne" : "calendar.recap", { count: counted })}
+          </p>
+        )}
       </header>
 
       {status && !status.hotkey.registered && (

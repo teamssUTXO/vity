@@ -23,7 +23,7 @@ import {
 import { DatePicker } from "./DatePicker";
 import { RepeatPicker } from "./RepeatPicker";
 import { TimePicker } from "./TimePicker";
-import { Button, ConfirmDialog, IconButton, Popover } from "./ui";
+import { Button, ConfirmDialog, IconButton, Popover, useFloating } from "./ui";
 
 /** A note in the editor: enough to show its chip and find its project. */
 export type NoteRef = { id: number; title: string; space_id: number | null };
@@ -64,6 +64,10 @@ function NotePicker({
   const [open, setOpen] = useState(false);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [active, setActive] = useState(0);
+  const field = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const shown = open && hits.length > 0;
+  useFloating(field, list, shown, { match: true });
 
   useEffect(() => {
     if (!open) return;
@@ -112,12 +116,12 @@ function NotePicker({
           ))}
         </ul>
       )}
-      <div className="relative">
+      <div ref={field} className="relative">
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2 size-[14px] -translate-y-1/2 text-faint" />
         <input
           value={query}
           role="combobox"
-          aria-expanded={open && hits.length > 0}
+          aria-expanded={shown}
           aria-label={t("session.addNote")}
           placeholder={t("session.addNote")}
           data-session-notes
@@ -136,11 +140,12 @@ function NotePicker({
           }}
           className="h-8 w-full rounded-lg bg-soft pr-2 pl-7 text-[13px] outline-none placeholder:text-faint focus:bg-soft-2"
         />
-        {open && hits.length > 0 && (
+        {shown && (
           <ul
+            ref={list}
             role="listbox"
             onMouseDown={(e) => e.preventDefault()}
-            className="animate-pop absolute top-full right-0 left-0 z-10 mt-1 flex flex-col rounded-xl border border-line bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
+            className="animate-pop fixed z-50 flex flex-col rounded-xl border border-line bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
           >
             {hits.map((h, i) => (
               <li key={h.id}>
@@ -429,7 +434,13 @@ export function SessionEditor({
           <Section label={t("session.when")}>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className={started ? "pointer-events-none opacity-50" : ""}>
-                <DatePicker value={draft.day} clearable={false} label={t("session.when")} onChange={(day) => day && setDay(day)} />
+                <DatePicker
+                  value={draft.day}
+                  clearable={false}
+                  align="left"
+                  label={t("session.when")}
+                  onChange={(day) => day && setDay(day)}
+                />
               </span>
               <div role="radiogroup" aria-label={t("session.when")} className="ml-auto flex gap-0.5 rounded-lg bg-soft p-0.5">
                 {[false, true].map((on) => (

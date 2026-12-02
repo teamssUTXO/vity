@@ -315,6 +315,11 @@ test("Today: a session opens to read, beside a day that keeps its width; Save sh
   await openIt();
   await expect(save).toHaveCount(0);
   expect(await width()).toBe(before);
+  // Its date picks from a calendar shown whole, not cut by the panel.
+  await editor.locator("button[aria-expanded]").first().click();
+  await expect(editor.locator("[role=dialog]")).toBeInViewport({ ratio: 1 });
+  await app.keyboard.press("Escape");
+  await expect(editor.locator("[role=dialog]")).toHaveCount(0);
   // A press outside leaves it.
   await app.locator("h1").click();
   await expect(editor).toHaveCount(0);

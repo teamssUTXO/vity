@@ -25,6 +25,7 @@ export function DatePicker({
   iconOnly = false,
   clearable = true,
   placeholder,
+  align = "right",
 }: {
   value: string | null;
   onChange: (iso: string) => void;
@@ -34,6 +35,8 @@ export function DatePicker({
   clearable?: boolean;
   /** Shown with no day picked (by default "Pick a date"). */
   placeholder?: string;
+  /** The trigger's edge the calendar lines up with. */
+  align?: "left" | "right";
 }) {
   const { t, locale, intl } = useI18n();
   const selected = value ? fromIsoDay(value) : undefined;
@@ -46,7 +49,7 @@ export function DatePicker({
 
   return (
     <Popover
-      align="right"
+      align={align}
       label={label}
       className="w-[300px] p-2"
       trigger={(p) =>

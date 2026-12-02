@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ComponentProps, ReactNode, RefObject } from "react";
 import { Check, CircleCheck, CircleDot, CirclePause, FileText, Lightbulb, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Status } from "../lib/notes";
@@ -94,9 +94,66 @@ export function PageIcon({ className = "" }: { className?: string }) {
   return <FileText aria-hidden className={`size-[15px] shrink-0 ${className}`} strokeWidth={1.8} />;
 }
 
+/** Room kept between a floating panel and the window's edges. */
+const EDGE = 8;
+
+/**
+ * Places an open floating panel by its anchor, in fixed position, so a box that
+ * scrolls (a side panel, a list) never cuts it: under the anchor (or over it, for
+ * `side` "top"), flipped to the other side when that one has more room, aligned
+ * on the anchor's `align` edge and kept inside the window. It follows the anchor
+ * as things scroll, and its own size as it changes. `match`: as wide as the anchor.
+ *
+ * The panel must be `fixed`, with no margin. A parent with a transform or a
+ * filter (a blurred sticky header) holds fixed boxes: a probe beside the panel
+ * finds where that box starts, so it lands right there too.
+ */
+export function useFloating(
+  anchor: RefObject<HTMLElement | null>,
+  panel: RefObject<HTMLElement | null>,
+  open: boolean,
+  { align = "left", side = "bottom", gap = 4, match = false }: { align?: "left" | "right"; side?: "top" | "bottom"; gap?: number; match?: boolean } = {},
+) {
+  useLayoutEffect(() => {
+    const p = panel.current;
+    if (!open || !p) return;
+    const place = () => {
+      const a = anchor.current?.getBoundingClientRect();
+      if (!a || !p.parentElement) return;
+      if (match) p.style.width = `${a.width}px`;
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:fixed;top:0;left:0";
+      p.parentElement.appendChild(probe);
+      const origin = probe.getBoundingClientRect();
+      probe.remove();
+      const { offsetWidth: w, offsetHeight: h } = p;
+      const below = innerHeight - a.bottom - gap - EDGE;
+      const above = a.top - gap - EDGE;
+      const up = side === "top" ? above >= h || above > below : below < h && above > below;
+      const top = up ? Math.max(EDGE, a.top - gap - h) : Math.max(EDGE, Math.min(a.bottom + gap, innerHeight - EDGE - h));
+      const left = Math.max(EDGE, Math.min(align === "right" ? a.right - w : a.left, innerWidth - EDGE - w));
+      p.style.top = `${top - origin.top}px`;
+      p.style.left = `${left - origin.left}px`;
+      p.style.transformOrigin = up ? "bottom" : "top";
+    };
+    place();
+    const sized = new ResizeObserver(place);
+    sized.observe(p);
+    // Its own list scrolling does not move it.
+    const scrolled = (e: Event) => !p.contains(e.target as Node) && place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", scrolled, true);
+    return () => {
+      sized.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", scrolled, true);
+    };
+  }, [anchor, panel, open, align, side, gap, match]);
+}
+
 type TriggerProps = { onClick: () => void; "aria-expanded": boolean };
 
-/** Floating panel anchored under its trigger; closes on outside click and Escape. */
+/** Floating panel by its trigger (see `useFloating`); closes on outside click and Escape. */
 export function Popover({
   trigger,
   children,
@@ -116,6 +173,8 @@ export function Popover({
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useFloating(box, panel, open, { align, side, gap: side === "top" ? 8 : 4 });
   useEscape(() => setOpen(false), open);
   useEffect(() => {
     if (!open) return;
@@ -130,13 +189,10 @@ export function Popover({
       {trigger({ onClick: () => setOpen((o) => !o), "aria-expanded": open })}
       {open && (
         <div
+          ref={panel}
           role={role}
           aria-label={label}
-          className={`animate-pop absolute z-30 rounded-xl border border-line bg-white shadow-[0_8px_24px_rgba(0,0,0,0.08)] ${
-            side === "top" ? "bottom-full mb-2 origin-bottom" : "top-full mt-1"
-          } ${
-            align === "right" ? "right-0" : "left-0"
-          } ${className}`}
+          className={`animate-pop fixed z-50 rounded-xl border border-line bg-white shadow-[0_8px_24px_rgba(0,0,0,0.08)] ${className}`}
         >
           {children(() => setOpen(false))}
         </div>

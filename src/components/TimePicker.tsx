@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import { Clock } from "lucide-react";
+import { useFloating } from "./ui";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -22,7 +23,7 @@ export function parseTime(text: string): string | null {
 
 /**
  * Time field: type it ("9h30" works) or pick it from a list of quarter hours that
- * opens under the field, scrolled to the time chosen. `value` and `onChange` use
+ * opens by the field (see `useFloating`), scrolled to the time chosen. `value` and `onChange` use
  * `HH:MM`. Extra props (data-*, aria-label) go on the text field.
  */
 export function TimePicker({
@@ -35,7 +36,9 @@ export function TimePicker({
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  useFloating(box, list, open);
   // The closest quarter at or before the time: where the list opens.
   const near = [...SLOTS].reverse().find((s) => s <= value) ?? SLOTS[0];
 
@@ -46,7 +49,10 @@ export function TimePicker({
   }, [value]);
   useEffect(() => {
     if (!open) return;
-    list.current?.querySelector<HTMLElement>(`[data-slot="${near}"]`)?.scrollIntoView({ block: "center" });
+    // Scrolls the list only, not the boxes around the field.
+    const ul = list.current;
+    const slot = ul?.querySelector<HTMLElement>(`[data-slot="${near}"]`);
+    if (ul && slot) ul.scrollTop = slot.offsetTop - (ul.clientHeight - slot.offsetHeight) / 2;
   }, [open, near]);
 
   const pick = (time: string) => {
@@ -56,7 +62,7 @@ export function TimePicker({
   };
 
   return (
-    <div className="relative">
+    <div ref={box} className="relative">
       <Clock aria-hidden className="pointer-events-none absolute top-1/2 left-2 size-[14px] -translate-y-1/2 text-muted" />
       <input
         {...input}
@@ -102,7 +108,7 @@ export function TimePicker({
           role="listbox"
           // Keep the focus in the field while picking.
           onMouseDown={(e) => e.preventDefault()}
-          className="animate-pop absolute top-full left-0 z-30 mt-1 flex max-h-[232px] w-[112px] flex-col overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
+          className="animate-pop fixed z-50 flex max-h-[232px] w-[112px] flex-col overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
         >
           {SLOTS.map((s) => (
             <li key={s}>

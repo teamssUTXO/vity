@@ -578,6 +578,14 @@ test("the keyboard goes everywhere: pages, the shortcuts help, the calendar, a n
   // Alt + ← goes back.
   await app.keyboard.press("Alt+ArrowLeft");
   await expect(current).toHaveAttribute("data-nav", "calendar");
+  // The review goes back a period with ←, and to this one with T.
+  await app.keyboard.press("Control+4");
+  const range = app.locator("[data-review-range]");
+  const now = await range.textContent();
+  await app.keyboard.press("ArrowLeft");
+  await expect(range).not.toHaveText(now!);
+  await app.keyboard.press("t");
+  await expect(range).toHaveText(now!);
 });
 
 test("Escape while dragging on the day plans nothing", async ({ app }) => {

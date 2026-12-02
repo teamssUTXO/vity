@@ -1,17 +1,19 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
-import { IconButton } from "../components/ui";
+import { ArrowDownRight, ArrowUpRight, CalendarDays, ChartNoAxesColumn, ChevronLeft, ChevronRight } from "lucide-react";
+import { NoteLink } from "../components/NoteLink";
+import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useData } from "../lib/data";
 import { formatDay, fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
 import { notes } from "../lib/notes";
+import { useRoute } from "../lib/route";
 import { TINT, formatDuration, repeatLabel, sessions, toMin, workedSecs, type Color, type Session } from "../lib/sessions";
-import { PageHeader } from "./PageHeader";
+import { ariaKeys, useShortcuts, withKeys } from "../lib/shortcuts";
 
 type Period = "week" | "month";
 
-/** The days of the week (Monday first) or the month holding `day`, moved by `offset` periods. */
+/** The days of the week (Monday first) or the month holding today, moved by `offset` periods. */
 function rangeOf(period: Period, offset: number) {
   const d = new Date();
   if (period === "week") {
@@ -30,52 +32,88 @@ function rangeOf(period: Period, offset: number) {
 /** Minutes a session was planned for: its slot, when it had one. */
 const plannedMin = (s: Session) => (s.start && s.end ? toMin(s.end) - toMin(s.start) : 0);
 
-function Tile({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+/** What has happened by `today`: nothing still to come counts yet. */
+const happened = (list: Session[], today: string) => list.filter((s) => s.day <= today && s.state !== "planned");
+const workedIn = (list: Session[]) => list.reduce((sum, s) => sum + workedSecs(s), 0);
+
+/** A titled card of the review. */
+function Card({ title, aside, children, className = "" }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-2xl border border-line px-4 py-3.5">
+    <section className={`flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-white p-5 ${className}`}>
+      <header className="flex items-baseline justify-between gap-3">
+        <h2 className="text-[13px] font-medium text-muted">{title}</h2>
+        {aside && <span className="text-[12px] text-faint tabular-nums">{aside}</span>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function Tile({ label, value, sub, loading }: { label: string; value: ReactNode; sub?: ReactNode; loading: boolean }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 rounded-2xl border border-line bg-white px-4 py-3.5">
       <span className="text-[12px] text-muted">{label}</span>
-      <span className="font-head text-[26px] leading-none font-semibold tracking-[-0.02em] tabular-nums">{value}</span>
-      {sub && <span className="text-[12px] text-faint">{sub}</span>}
+      {loading ? (
+        <span aria-hidden className="h-[26px] w-20 animate-pulse rounded-md bg-soft-2" />
+      ) : (
+        <span className="font-head text-[26px] leading-none font-semibold tracking-[-0.02em] tabular-nums">{value}</span>
+      )}
+      <span className="min-h-[18px] text-[12px] text-muted">{!loading && sub}</span>
     </div>
+  );
+}
+
+/** Up or down from the period before, in words and with an arrow; not coloured, the change is not a verdict. */
+function Change({ now, before, period }: { now: number; before: number; period: Period }) {
+  const { t } = useI18n();
+  const delta = now - before;
+  if (Math.abs(delta) < 60) return <span className="text-faint">{t(period === "week" ? "review.sameWeek" : "review.sameMonth")}</span>;
+  const Arrow = delta > 0 ? ArrowUpRight : ArrowDownRight;
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Arrow aria-hidden className="size-3.5" />
+      {t(period === "week" ? "review.vsWeek" : "review.vsMonth", {
+        delta: `${delta > 0 ? "+" : "−"}${formatDuration(t, Math.abs(delta))}`,
+      })}
+    </span>
   );
 }
 
 type Project = { key: string; name: string; color: Color | "gray"; secs: number };
 
-/** Time worked per project: one bar each, longest first, named and valued at its tip. */
+/** Time worked per project: one bar each, longest first, its share on hover or focus. */
 function ByProject({ projects, total }: { projects: Project[]; total: number }) {
   const { t } = useI18n();
-  const [hover, setHover] = useState<string | null>(null);
   const max = Math.max(...projects.map((p) => p.secs), 1);
   return (
-    <ul className="flex flex-col gap-2.5" aria-label={t("review.byProject")}>
+    <ul className="flex flex-col gap-3" aria-label={t("review.byProject")}>
       {projects.map((p) => {
         const share = Math.round((p.secs / Math.max(total, 1)) * 100);
         return (
           <li
             key={p.key}
             data-review-project={p.key}
-            className="relative grid grid-cols-[minmax(0,150px)_minmax(0,1fr)] items-center gap-3 rounded-lg py-0.5"
-            onMouseEnter={() => setHover(p.key)}
-            onMouseLeave={() => setHover(null)}
+            tabIndex={0}
+            aria-label={t("review.share", { name: p.name, time: formatDuration(t, p.secs), share })}
+            title={t("review.share", { name: p.name, time: formatDuration(t, p.secs), share })}
+            className="group flex flex-col gap-1.5 rounded-md outline-offset-4"
           >
-            <span className="flex min-w-0 items-center gap-2 text-[13px]">
-              <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: TINT[p.color].ink }} />
-              <span className="truncate">{p.name}</span>
-            </span>
-            <span className="flex min-w-0 items-center gap-2">
-              <span
-                aria-hidden
-                className="h-2.5 rounded-r-[4px] transition-[width] duration-500"
-                style={{ width: `${Math.max(1.5, (p.secs / max) * 82)}%`, background: TINT[p.color].ink }}
-              />
-              <span className="shrink-0 text-[12px] text-muted tabular-nums">{formatDuration(t, p.secs)}</span>
-            </span>
-            {hover === p.key && (
-              <span role="tooltip" className="pointer-events-none absolute -top-8 left-[150px] z-10 rounded-lg bg-ink px-2 py-1 text-[12px] whitespace-nowrap text-white">
-                {t("review.share", { name: p.name, time: formatDuration(t, p.secs), share })}
+            <span className="flex items-baseline justify-between gap-3 text-[13px]">
+              <span className="flex min-w-0 items-center gap-2">
+                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: TINT[p.color].ink }} />
+                <span className="truncate">{p.name}</span>
               </span>
-            )}
+              <span className="shrink-0 text-muted tabular-nums">
+                {formatDuration(t, p.secs)}
+                <span className="ml-1.5 text-faint">{share} %</span>
+              </span>
+            </span>
+            <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-soft">
+              <span
+                className="block h-full rounded-full transition-[width,filter] duration-500 group-hover:brightness-90"
+                style={{ width: `${Math.max(2, (p.secs / max) * 100)}%`, background: TINT[p.color].ink }}
+              />
+            </span>
           </li>
         );
       })}
@@ -83,45 +121,75 @@ function ByProject({ projects, total }: { projects: Project[]; total: number }) 
   );
 }
 
-/** Time worked per day: one column each on a shared baseline; hover tells the day and the time. */
+/**
+ * Time worked per day: one column each on a shared baseline, the day's average as a
+ * dashed line. Hover or focus (the arrows move between days) tells the day and the time.
+ */
 function ByDay({ days, secs, today }: { days: string[]; secs: number[]; today: string }) {
   const { t, intl } = useI18n();
-  const [hover, setHover] = useState<number | null>(null);
+  const [shown, setShown] = useState<number | null>(null);
+  /** The one day in the tab order: today, or the first; then the last one visited. */
+  const [stop, setStop] = useState(() => Math.max(0, days.indexOf(today)));
   const max = Math.max(...secs, 1);
+  const worked = secs.filter((s) => s > 0);
+  const average = worked.length ? worked.reduce((a, b) => a + b, 0) / worked.length : 0;
   const week = days.length <= 7;
   const label = (d: string) =>
     week ? new Intl.DateTimeFormat(intl, { weekday: "short" }).format(fromIsoDay(d)) : String(Number(d.slice(8)));
+  const focusDay = (i: number) => document.querySelector<HTMLElement>(`[data-review-day="${days[i]}"]`)?.focus();
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative flex h-36 items-end gap-[2px] border-b border-line" role="list" aria-label={t("review.byDay")}>
+      {/* The arrows move between days here, not between periods. */}
+      <div data-own-keys className="relative flex h-40 items-end gap-[3px] border-b border-line" role="list" aria-label={t("review.byDay")}>
+        {average > 0 && (
+          <span
+            aria-hidden
+            title={t("review.average", { time: formatDuration(t, average) })}
+            className="pointer-events-none absolute inset-x-0 border-t border-dashed border-line-strong"
+            style={{ bottom: `${(average / max) * 100}%` }}
+          />
+        )}
         {days.map((d, i) => (
           <div
             key={d}
             role="listitem"
+            tabIndex={i === Math.min(stop, days.length - 1) ? 0 : -1}
+            data-review-day={d}
             aria-label={`${formatDay(d, intl)}: ${formatDuration(t, secs[i])}`}
-            className="flex h-full flex-1 cursor-default items-end justify-center"
-            onMouseEnter={() => setHover(i)}
-            onMouseLeave={() => setHover(null)}
+            className="group flex h-full flex-1 cursor-default items-end justify-center rounded-t-md outline-offset-2"
+            onMouseEnter={() => setShown(i)}
+            onMouseLeave={() => setShown(null)}
+            onFocus={() => {
+              setShown(i);
+              setStop(i);
+            }}
+            onBlur={() => setShown(null)}
+            onKeyDown={(e) => {
+              const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: days.length - 1 }[e.key];
+              if (to === undefined || to < 0 || to >= days.length) return;
+              e.preventDefault();
+              focusDay(to);
+            }}
           >
             <span
-              className={`w-full max-w-6 rounded-t-[4px] transition-[height,background-color] duration-500 ${
-                hover === i ? "bg-ink" : d === today ? "bg-ink/80" : "bg-ink/45"
+              className={`w-full max-w-7 rounded-t-[4px] transition-[height,background-color] duration-500 ${
+                shown === i ? "bg-ink" : d === today ? "bg-ink/80" : "bg-ink/35"
               }`}
               style={{ height: secs[i] ? `${Math.max(3, (secs[i] / max) * 100)}%` : 0 }}
             />
           </div>
         ))}
-        {hover !== null && (
+        {shown !== null && (
           <span
             role="tooltip"
-            className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full rounded-lg bg-ink px-2 py-1 text-[12px] whitespace-nowrap text-white"
-            style={{ left: `${((hover + 0.5) / days.length) * 100}%` }}
+            className="animate-pop pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full rounded-lg bg-ink px-2 py-1 text-[12px] whitespace-nowrap text-white"
+            style={{ left: `${((shown + 0.5) / days.length) * 100}%` }}
           >
-            {formatDay(days[hover], intl)} · {formatDuration(t, secs[hover])}
+            {formatDay(days[shown], intl)} · {formatDuration(t, secs[shown])}
           </span>
         )}
       </div>
-      <div className="flex gap-[2px] text-[10.5px] text-faint capitalize">
+      <div className="flex gap-[3px] text-[10.5px] text-faint capitalize">
         {days.map((d, i) => (
           <span key={d} className={`flex-1 text-center ${d === today ? "font-semibold text-ink" : ""}`}>
             {week || i % 5 === 0 || d === today ? label(d) : ""}
@@ -138,10 +206,10 @@ type Series = { id: number; title: string; color: Color | "gray"; rule: string; 
 function BySeries({ series }: { series: Series[] }) {
   const { t, intl } = useI18n();
   return (
-    <ul className="flex flex-col" aria-label={t("review.series")}>
+    <ul className="-my-2.5 flex flex-col" aria-label={t("review.series")}>
       {series.map((s) => {
         const done = s.list.filter((x) => x.state === "done").length;
-        const secs = s.list.reduce((sum, x) => sum + workedSecs(x), 0);
+        const secs = workedIn(s.list);
         const ink = TINT[s.color].ink;
         return (
           <li
@@ -191,25 +259,86 @@ const STATE_TONE: Record<string, string> = {
   paused: "bg-warn-bg text-warn",
 };
 
+/** What happened, day by day (latest first), each day with its time worked. */
+function History({ list, spaces }: { list: Session[]; spaces: { id: number; color: string | null }[] }) {
+  const { t, intl } = useI18n();
+  const days = new Map<string, Session[]>();
+  for (const s of list) days.set(s.day, [...(days.get(s.day) ?? []), s]);
+  const dayName = (d: string) => new Intl.DateTimeFormat(intl, { weekday: "long", day: "numeric", month: "long" }).format(fromIsoDay(d));
+  return (
+    <div className="-mx-5 -mb-5 flex flex-col">
+      {[...days].map(([day, items]) => (
+        <div key={day} className="border-t border-line first:border-0">
+          <div className="flex items-baseline justify-between bg-side/60 px-5 py-1.5 text-[12px]">
+            <span className="font-medium text-muted first-letter:uppercase">{dayName(day)}</span>
+            <span className="text-faint tabular-nums">{workedIn(items) >= 60 ? formatDuration(t, workedIn(items)) : ""}</span>
+          </div>
+          <ul>
+            {items.map((s) => {
+              const space = spaces.find((x) => x.id === s.space_id);
+              const color = (s.color ?? space?.color ?? "gray") as Color | "gray";
+              const secs = workedSecs(s);
+              return (
+                <li key={s.id} data-review-session={s.id} className="flex items-center gap-3 border-t border-line/60 px-5 py-2.5 text-[13px] first:border-0">
+                  <span className="w-11 shrink-0 text-muted tabular-nums">{s.start ?? "—"}</span>
+                  <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: TINT[color].ink }} />
+                  <span className="min-w-0 flex-1 truncate font-medium">{s.title}</span>
+                  {s.pages.length > 0 && (
+                    <span className="hidden min-w-0 items-center gap-3 text-[12px] text-muted md:flex">
+                      {s.pages.map((p) => (
+                        <NoteLink key={p.id} note={p} className="max-w-[160px]" />
+                      ))}
+                    </span>
+                  )}
+                  <span className="w-14 shrink-0 text-right text-muted tabular-nums">{secs >= 60 ? formatDuration(t, secs) : ""}</span>
+                  <span className={`w-20 shrink-0 rounded-full px-2 py-0.5 text-center text-[11px] font-medium ${STATE_TONE[s.state] ?? "bg-soft text-muted"}`}>
+                    {t(`session.state.${s.state}`)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
  * The review: how the time set aside was really spent, over a week or a month.
- * Time worked and planned, sessions done, missed or skipped, the time per project
- * (the space of the session's first note) and per day, how each series held,
- * then the history.
+ * Time worked (against the period before) and planned, sessions done, missed or
+ * skipped; the time per day and per project (the space of the session's first
+ * note); how each series held; then what happened, day by day.
  */
 export function ReviewView() {
   const { t, intl, locale } = useI18n();
+  const { go } = useRoute();
   const [period, setPeriod] = useState<Period>("week");
   const [offset, setOffset] = useState(0);
   const today = todayIso();
   const days = rangeOf(period, offset);
   const last = days[days.length - 1];
-  const { data: list = [] } = useData(() => sessions.list(days[0], last), [days[0], last]);
+  const before = rangeOf(period, offset - 1);
+  const { data: loaded } = useData(() => sessions.list(days[0], last), [days[0], last]);
+  const { data: earlier = [] } = useData(() => sessions.list(before[0], before[before.length - 1]), [before[0]]);
   const { data: spaces = [] } = useData(notes.spaces, []);
+  const loading = loaded === undefined;
 
-  // What has happened: nothing still to come counts yet.
-  const past = list.filter((s) => s.day <= today && s.state !== "planned");
-  const worked = past.reduce((sum, s) => sum + workedSecs(s), 0);
+  const switchTo = (p: Period) => {
+    setPeriod(p);
+    setOffset(0);
+  };
+  useShortcuts({
+    calPrev: () => setOffset((o) => o - 1),
+    calNext: () => setOffset((o) => Math.min(0, o + 1)),
+    calToday: () => setOffset(0),
+    calWeek: () => switchTo("week"),
+    calMonth: () => switchTo("month"),
+  });
+
+  const past = happened(loaded ?? [], today);
+  const worked = workedIn(past);
+  const workedBefore = workedIn(happened(earlier, today));
   const planned = past.filter((s) => s.state !== "skipped").reduce((sum, s) => sum + plannedMin(s) * 60, 0);
   const counted = past.filter((s) => s.state !== "skipped");
   const done = past.filter((s) => s.state === "done").length;
@@ -231,7 +360,7 @@ export function ReviewView() {
     projects.set(key, p);
   }
   const byProject = [...projects.values()].sort((a, b) => b.secs - a.secs);
-  const byDay = days.map((d) => past.filter((s) => s.day === d).reduce((sum, s) => sum + workedSecs(s), 0));
+  const byDay = days.map((d) => workedIn(past.filter((s) => s.day === d)));
   const series = new Map<number, Series>();
   for (const s of past) {
     if (s.series_id === null || !s.repeat) continue;
@@ -251,16 +380,45 @@ export function ReviewView() {
   const bySeries = [...series.values()].sort((a, b) => b.list.length - a.list.length || a.title.localeCompare(b.title));
   const history = [...past].sort((a, b) => b.day.localeCompare(a.day) || (b.start ?? "").localeCompare(a.start ?? ""));
 
-  const title =
+  const range =
     period === "week"
       ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).formatRange(fromIsoDay(days[0]), fromIsoDay(days[6]))
       : new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(fromIsoDay(days[0]));
 
   return (
-    <div className="mx-auto flex w-full max-w-[920px] flex-col gap-8 px-10 py-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <PageHeader title={t("nav.review")}>{t("review.intro")}</PageHeader>
-        <div className="flex items-center gap-2">
+    <div className="mx-auto flex w-full max-w-[960px] flex-col gap-6 px-10 py-10">
+      <header className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="font-head text-[28px] font-semibold tracking-[-0.02em]">{t("nav.review")}</h1>
+          <p data-review-range className="text-[13px] text-muted first-letter:uppercase">
+            {range}
+          </p>
+        </div>
+        <div className="ml-auto flex items-center gap-3">
+          <div className="flex items-center gap-1">
+            {offset !== 0 && (
+              <Button className="animate-pop" title={withKeys(t(period === "week" ? "review.thisWeek" : "review.thisMonth"), "calToday")} aria-keyshortcuts={ariaKeys("calToday")} onClick={() => setOffset(0)}>
+                {t(period === "week" ? "review.thisWeek" : "review.thisMonth")}
+              </Button>
+            )}
+            <IconButton
+              label={t("calendar.prev")}
+              title={withKeys(t("calendar.prev"), "calPrev")}
+              aria-keyshortcuts={ariaKeys("calPrev")}
+              onClick={() => setOffset((o) => o - 1)}
+            >
+              <ChevronLeft />
+            </IconButton>
+            <IconButton
+              label={t("calendar.next")}
+              title={withKeys(t("calendar.next"), "calNext")}
+              aria-keyshortcuts={ariaKeys("calNext")}
+              disabled={offset >= 0}
+              onClick={() => setOffset((o) => o + 1)}
+            >
+              <ChevronRight />
+            </IconButton>
+          </div>
           <div role="radiogroup" aria-label={t("review.period")} className="flex gap-0.5 rounded-lg bg-soft p-0.5">
             {(["week", "month"] as const).map((p) => (
               <button
@@ -269,10 +427,9 @@ export function ReviewView() {
                 role="radio"
                 aria-checked={period === p}
                 data-review-period={p}
-                onClick={() => {
-                  setPeriod(p);
-                  setOffset(0);
-                }}
+                title={withKeys(t(p === "week" ? "calendar.viewWeek" : "calendar.viewMonth"), p === "week" ? "calWeek" : "calMonth")}
+                aria-keyshortcuts={ariaKeys(p === "week" ? "calWeek" : "calMonth")}
+                onClick={() => switchTo(p)}
                 className={`rounded-md px-2.5 py-1 text-[13px] transition-colors ${
                   period === p ? "bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-ink"
                 }`}
@@ -281,76 +438,60 @@ export function ReviewView() {
               </button>
             ))}
           </div>
-          <IconButton label={t("calendar.prev")} onClick={() => setOffset((o) => o - 1)}>
-            <ChevronLeft />
-          </IconButton>
-          <IconButton label={t("calendar.next")} disabled={offset >= 0} onClick={() => setOffset((o) => o + 1)}>
-            <ChevronRight />
-          </IconButton>
         </div>
-      </div>
+      </header>
 
-      <h2 className="-mb-4 font-head text-[18px] font-semibold first-letter:uppercase">{title}</h2>
-
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Tile label={t("review.worked")} value={formatDuration(t, worked)} />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Tile loading={loading} label={t("review.worked")} value={formatDuration(t, worked)} sub={<Change now={worked} before={workedBefore} period={period} />} />
         <Tile
+          loading={loading}
           label={t("review.planned")}
           value={formatDuration(t, planned)}
           sub={planned > 0 ? t("review.ofPlanned", { n: Math.round((worked / planned) * 100) }) : undefined}
         />
-        <Tile label={t("review.done")} value={`${done}/${counted.length}`} />
-        <Tile label={t("review.skipped")} value={skipped} />
+        <Tile
+          loading={loading}
+          label={t("review.done")}
+          value={`${done}/${counted.length}`}
+          sub={counted.length > 0 ? t("review.doneRate", { n: Math.round((done / counted.length) * 100) }) : undefined}
+        />
+        <Tile loading={loading} label={t("review.skipped")} value={skipped} />
       </div>
 
-      <section className="flex flex-col gap-3">
-        <h3 className="text-[13px] font-medium text-muted">{t("review.byProject")}</h3>
-        {byProject.length ? <ByProject projects={byProject} total={worked} /> : <p className="text-[13px] text-faint">{t("review.empty")}</p>}
-      </section>
+      {!loading && past.length === 0 ? (
+        <div data-review-empty className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line px-6 py-16 text-center">
+          <ChartNoAxesColumn aria-hidden className="size-6 text-faint" strokeWidth={1.75} />
+          <p className="font-medium">{t(period === "week" ? "review.emptyWeek" : "review.emptyMonth")}</p>
+          <p className="max-w-[380px] text-[13px] text-muted">{t("review.emptyHint")}</p>
+          <Button className="mt-2" onClick={() => go({ view: "calendar" })}>
+            <CalendarDays aria-hidden className="size-[14px]" />
+            {t("today.openCalendar")}
+          </Button>
+        </div>
+      ) : (
+        !loading && (
+          <>
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+              <Card title={t("review.byDay")} aside={formatDuration(t, worked)}>
+                <ByDay days={days} secs={byDay} today={today} />
+              </Card>
+              <Card title={t("review.byProject")} aside={byProject.length > 0 ? String(byProject.length) : undefined}>
+                {byProject.length ? <ByProject projects={byProject} total={worked} /> : <p className="text-[13px] text-faint">{t("review.empty")}</p>}
+              </Card>
+            </div>
 
-      <section className="flex flex-col gap-3">
-        <h3 className="text-[13px] font-medium text-muted">{t("review.byDay")}</h3>
-        <ByDay days={days} secs={byDay} today={today} />
-      </section>
+            {bySeries.length > 0 && (
+              <Card title={t("review.series")} aside={String(bySeries.length)}>
+                <BySeries series={bySeries} />
+              </Card>
+            )}
 
-      {bySeries.length > 0 && (
-        <section className="flex flex-col gap-1">
-          <h3 className="text-[13px] font-medium text-muted">{t("review.series")}</h3>
-          <BySeries series={bySeries} />
-        </section>
+            <Card title={t("review.history")} aside={String(history.length)}>
+              <History list={history} spaces={spaces} />
+            </Card>
+          </>
+        )
       )}
-
-      <section className="flex flex-col gap-2">
-        <h3 className="text-[13px] font-medium text-muted">{t("review.history")}</h3>
-        {history.length === 0 && <p className="text-[13px] text-faint">{t("review.empty")}</p>}
-        <ul className="flex flex-col">
-          {history.map((s) => {
-            const space = spaces.find((x) => x.id === s.space_id);
-            const color = (s.color ?? space?.color ?? "gray") as Color | "gray";
-            const secs = workedSecs(s);
-            return (
-              <li key={s.id} data-review-session={s.id} className="flex items-center gap-3 border-b border-line py-2 text-[13px] last:border-0">
-                <span className="w-[104px] shrink-0 whitespace-nowrap text-muted tabular-nums">
-                  {formatDay(s.day, intl)}
-                  {s.start && <span className="ml-1.5 text-faint">{s.start}</span>}
-                </span>
-                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: TINT[color].ink }} />
-                <span className="min-w-0 flex-1 truncate font-medium">{s.title}</span>
-                {s.pages.length > 0 && (
-                  <span className="hidden max-w-[180px] items-center gap-1 truncate text-[12px] text-muted md:flex">
-                    <FileText aria-hidden className="size-3 shrink-0" />
-                    <span className="truncate">{s.pages.map((p) => p.title || t("common.untitled")).join(", ")}</span>
-                  </span>
-                )}
-                <span className="w-16 shrink-0 text-right text-muted tabular-nums">{secs >= 60 ? formatDuration(t, secs) : ""}</span>
-                <span className={`w-20 shrink-0 rounded-full px-2 py-0.5 text-center text-[11px] font-medium ${STATE_TONE[s.state] ?? "bg-soft text-muted"}`}>
-                  {t(`session.state.${s.state}`)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
     </div>
   );
 }

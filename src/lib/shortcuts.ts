@@ -36,7 +36,7 @@ export const GROUPS: { id: Group; label: MessageKey }[] = [
   { id: "anywhere", label: "shortcuts.anywhere" },
   { id: "goTo", label: "palette.go" },
   { id: "page", label: "shortcuts.page" },
-  { id: "calendar", label: "nav.calendar" },
+  { id: "calendar", label: "shortcuts.periods" },
 ];
 
 const parts = (keys: string) => {
@@ -54,10 +54,13 @@ export function matches(e: KeyboardEvent, keys: string) {
   return key.length === 1 ? e.key.toLowerCase() === key.toLowerCase() : e.key === key;
 }
 
-/** Where a single key types instead: a field, a menu or list, or anything under a modal. */
+/**
+ * Where a single key does something else: typing in a field, a menu or list, a
+ * box that uses its own keys (`data-own-keys`), or anything under a modal.
+ */
 function typing(e: KeyboardEvent) {
   const el = e.target as HTMLElement | null;
-  if (el?.closest("input, textarea, select, [contenteditable=true], [role=menu], [role=listbox], [role=dialog]")) return true;
+  if (el?.closest("input, textarea, select, [contenteditable=true], [role=menu], [role=listbox], [role=dialog], [data-own-keys]")) return true;
   return !!document.querySelector("[aria-modal=true]");
 }
 

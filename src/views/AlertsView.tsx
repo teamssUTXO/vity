@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import { Bell, Check, ChevronDown, ChevronRight, Clock, FileText, Maximize2, Repeat, Trash2 } from "lucide-react";
+import { Bell, Check, ChevronDown, ChevronRight, Clock, Maximize2, Repeat, Trash2 } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
+import { NoteLink } from "../components/NoteLink";
 import { TimePicker } from "../components/TimePicker";
 import { Button, IconButton, Menu } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -11,7 +12,6 @@ import { useCountdown, useMinuteTick } from "../lib/countdown";
 import { useBump, useData } from "../lib/data";
 import { fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
 import { useStoredFlag } from "../lib/prefs";
-import { useRoute } from "../lib/route";
 import { PageHeader } from "./PageHeader";
 
 const REPEAT_LABEL: Record<Recurrence | "none", MessageKey> = {
@@ -221,53 +221,46 @@ function Tag({ icon, children, className = "text-muted" }: { icon: ReactNode; ch
 function Row({ alert, next, onEdit }: { alert: Alert; next: boolean; onEdit: () => void }) {
   const { t } = useI18n();
   const bump = useBump();
-  const { go } = useRoute();
   const countdown = useCountdown();
   const when = nextTime(alert);
   return (
-    <div className="group relative flex items-center">
-      <button
-        type="button"
-        onClick={onEdit}
-        className="flex min-w-0 flex-1 items-center gap-4 py-3 pr-12 pl-4 text-left transition-colors hover:bg-soft/60 focus-visible:bg-soft/60"
-      >
-        <span className="w-12 shrink-0 font-head text-[15px] font-semibold tabular-nums">{when.slice(11, 16)}</span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[14px] font-medium">{alert.message}</span>
-          {(alert.recurrence || alert.snoozed_until || alert.important || alert.page_title) && (
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
-              {alert.snoozed_until && (
-                <Tag icon={<Clock aria-hidden />} className="text-warn">
-                  {t("alerts.snoozedUntil", { time: alert.snoozed_until.slice(11, 16) })}
-                </Tag>
-              )}
-              {alert.recurrence && <Tag icon={<Repeat aria-hidden />}>{t(REPEAT_LABEL[alert.recurrence])}</Tag>}
-              {alert.important && <Tag icon={<Maximize2 aria-hidden />}>{t("alerts.important")}</Tag>}
-              {alert.page_title && (
-                <span
-                  role="link"
-                  tabIndex={0}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    go({ view: "page", id: alert.page_id!, place: "inbox" });
-                  }}
-                  className="inline-flex min-w-0 items-center gap-1 text-muted underline-offset-2 hover:text-ink hover:underline"
-                >
-                  <FileText aria-hidden className="size-3 shrink-0" />
-                  <span className="truncate">{alert.page_title}</span>
-                </span>
-              )}
-            </span>
-          )}
-        </span>
-        <span className={`shrink-0 text-[13px] tabular-nums ${next ? "font-medium text-ink" : "text-faint"}`}>
-          {next && <span className="sr-only">{t("alerts.next")}: </span>}
-          {countdown(when)}
-        </span>
-      </button>
+    // The message's button stretches over the row: a click anywhere opens it; the
+    // note and the bin are buttons of their own, above it.
+    <div className="group relative flex items-center gap-4 py-3 pr-12 pl-4 transition-colors hover:bg-soft/60 has-[[data-alert-open]:focus-visible]:bg-soft/60">
+      <span className="w-12 shrink-0 font-head text-[15px] font-semibold tabular-nums">{when.slice(11, 16)}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <button
+          type="button"
+          data-alert-open
+          onClick={onEdit}
+          className="truncate text-left text-[14px] font-medium outline-none after:absolute after:inset-0 after:content-['']"
+        >
+          {alert.message}
+        </button>
+        {(alert.recurrence || alert.snoozed_until || alert.important || alert.page_title) && (
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+            {alert.snoozed_until && (
+              <Tag icon={<Clock aria-hidden />} className="text-warn">
+                {t("alerts.snoozedUntil", { time: alert.snoozed_until.slice(11, 16) })}
+              </Tag>
+            )}
+            {alert.recurrence && <Tag icon={<Repeat aria-hidden />}>{t(REPEAT_LABEL[alert.recurrence])}</Tag>}
+            {alert.important && <Tag icon={<Maximize2 aria-hidden />}>{t("alerts.important")}</Tag>}
+            {alert.page_id && alert.page_title !== null && (
+              <span className="relative z-10 min-w-0 text-muted">
+                <NoteLink note={{ id: alert.page_id, title: alert.page_title, space_id: null }} />
+              </span>
+            )}
+          </span>
+        )}
+      </span>
+      <span className={`shrink-0 text-[13px] tabular-nums ${next ? "font-medium text-ink" : "text-faint"}`}>
+        {next && <span className="sr-only">{t("alerts.next")}: </span>}
+        {countdown(when)}
+      </span>
       <IconButton
         label={t("alerts.delete")}
-        className="absolute right-3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        className="absolute right-3 z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
         onClick={async () => {
           await api.remove(alert.id);
           bump();

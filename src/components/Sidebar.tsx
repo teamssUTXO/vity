@@ -19,6 +19,7 @@ import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, type Space } from "../lib/notes";
 import { useRoute, type Route } from "../lib/route";
+import { ariaKeys, withKeys, type ShortcutId } from "../lib/shortcuts";
 import { SpaceIcon } from "./SpaceLook";
 import { ConfirmDialog, Menu } from "./ui";
 
@@ -31,6 +32,7 @@ function NavButton({
   nav,
   dropPlace,
   hint,
+  keys,
 }: {
   icon: ReactNode;
   label: string;
@@ -43,6 +45,8 @@ function NavButton({
   dropPlace?: string;
   /** Shown on hover. */
   hint?: string;
+  /** Its shortcut, told on hover and to assistive tech. */
+  keys?: ShortcutId;
 }) {
   return (
     <button
@@ -50,7 +54,8 @@ function NavButton({
       onClick={onClick}
       data-nav={nav}
       data-drop-place={dropPlace}
-      title={hint}
+      title={keys ? withKeys(label, keys) : hint}
+      aria-keyshortcuts={keys && ariaKeys(keys)}
       aria-current={active ? "page" : undefined}
       className={`group flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-colors ${
         active ? "bg-soft-2 text-ink" : "text-muted hover:bg-soft hover:text-ink"
@@ -204,7 +209,7 @@ export function Sidebar({
       <button
         type="button"
         onClick={onSearch}
-        aria-keyshortcuts="Control+K"
+        aria-keyshortcuts={ariaKeys("search")}
         className="mb-2 flex items-center gap-2.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-left text-[13px] text-faint transition-colors hover:border-faint hover:text-muted"
       >
         <Search aria-hidden className="size-[14px]" />
@@ -213,16 +218,17 @@ export function Sidebar({
       </button>
 
       <nav aria-label={t("nav.main")} className="flex flex-col gap-0.5">
-        <NavButton nav="today" icon={<Sun />} label={t("nav.today")} active={is("today")} onClick={() => go({ view: "today" })} />
+        <NavButton nav="today" keys="goToday" icon={<Sun />} label={t("nav.today")} active={is("today")} onClick={() => go({ view: "today" })} />
         <NavButton
           nav="calendar"
+          keys="goCalendar"
           icon={<CalendarDays />}
           label={t("nav.calendar")}
           active={is("calendar")}
           onClick={() => go({ view: "calendar" })}
         />
-        <NavButton nav="alerts" icon={<Bell />} label={t("nav.alerts")} active={is("alerts")} onClick={() => go({ view: "alerts" })} />
-        <NavButton nav="review" icon={<ChartNoAxesColumn />} label={t("nav.review")} active={is("review")} onClick={() => go({ view: "review" })} />
+        <NavButton nav="alerts" keys="goAlerts" icon={<Bell />} label={t("nav.alerts")} active={is("alerts")} onClick={() => go({ view: "alerts" })} />
+        <NavButton nav="review" keys="goReview" icon={<ChartNoAxesColumn />} label={t("nav.review")} active={is("review")} onClick={() => go({ view: "review" })} />
       </nav>
 
       <div className="mt-5 mb-1 flex items-center justify-between pr-1 pl-2.5">
@@ -242,6 +248,7 @@ export function Sidebar({
         <NavButton
           icon={<Inbox />}
           label={t("nav.inbox")}
+          keys="goInbox"
           dropPlace="inbox"
           active={inInbox}
           onClick={() => go({ view: "place", place: "inbox" })}
@@ -271,6 +278,7 @@ export function Sidebar({
         <NavButton icon={<Plug />} label={t("nav.mcp")} active={is("mcp")} onClick={() => go({ view: "mcp" })} />
         <NavButton
           nav="settings"
+          keys="goSettings"
           icon={<SlidersHorizontal />}
           label={t("nav.settings")}
           active={is("settings")}

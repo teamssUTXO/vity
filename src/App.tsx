@@ -3,13 +3,15 @@ import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { NoteDnd } from "./components/NoteDnd";
 import { Palette } from "./components/Palette";
+import { ShortcutsDialog } from "./components/Shortcuts";
 import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { api, type AppStatus } from "./lib/api";
 import { DataProvider, useBump } from "./lib/data";
 import { notes } from "./lib/notes";
 import { SESSIONS_CHANGED } from "./lib/sessions";
-import { RouteProvider, useRoute } from "./lib/route";
+import { RouteProvider, useRoute, type Route } from "./lib/route";
+import { useShortcuts } from "./lib/shortcuts";
 import { CalendarView } from "./views/CalendarView";
 import { Mcp } from "./views/Mcp";
 import { PageView } from "./views/PageView";
@@ -56,10 +58,11 @@ function useSidebarOpen() {
 }
 
 function Shell() {
-  const { route, go, place } = useRoute();
+  const { route, go, back, place } = useRoute();
   const bump = useBump();
   const status = useAppStatus();
   const [palette, setPalette] = useState(false);
+  const [help, setHelp] = useState(false);
   const [creatingSpace, setCreatingSpace] = useState(false);
 
   const [sidebarOpen, setSidebarOpen] = useSidebarOpen();
@@ -75,25 +78,32 @@ function Shell() {
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) el.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
   }, [at]);
 
-  // App-wide shortcuts. Capture phase so they also work while typing in the editor.
-  useEffect(() => {
-    const onKey = async (e: KeyboardEvent) => {
-      if (!e.ctrlKey || e.altKey || e.metaKey) return;
-      const key = e.key.toLowerCase();
-      if (key === "k") {
-        e.preventDefault();
-        setPalette((p) => !p);
-      } else if (key === "n") {
-        e.preventDefault();
-        setPalette(false);
-        const page = await notes.createPage(place);
-        bump();
-        go({ view: "page", id: page.id, place });
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [place, go, bump]);
+  // App-wide shortcuts (see lib/shortcuts): search, a new note, going places, the help.
+  const to = (r: Route) => () => {
+    setPalette(false);
+    setHelp(false);
+    go(r);
+  };
+  useShortcuts({
+    search: () => {
+      setHelp(false);
+      setPalette((p) => !p);
+    },
+    newNote: async () => {
+      setPalette(false);
+      const page = await notes.createPage(place);
+      bump();
+      go({ view: "page", id: page.id, place });
+    },
+    back,
+    help: () => setHelp(true),
+    goToday: to({ view: "today" }),
+    goCalendar: to({ view: "calendar" }),
+    goAlerts: to({ view: "alerts" }),
+    goReview: to({ view: "review" }),
+    goInbox: to({ view: "place", place: "inbox" }),
+    goSettings: to({ view: "settings" }),
+  });
 
   // Alerts fired or answered, sessions moved along (by the user or the clock):
   // refresh what lists them.
@@ -153,7 +163,10 @@ function Shell() {
         </main>
       </div>
       </NoteDnd>
-      {palette && <Palette onClose={() => setPalette(false)} onNewSpace={() => setCreatingSpace(true)} />}
+      {palette && (
+        <Palette onClose={() => setPalette(false)} onNewSpace={() => setCreatingSpace(true)} onShortcuts={() => setHelp(true)} />
+      )}
+      {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
     </div>
   );
 }

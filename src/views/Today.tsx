@@ -13,6 +13,7 @@ import type { AppStatus } from "../lib/api";
 import { useBump, useData } from "../lib/data";
 import { formatDay, todayIso } from "../lib/dates";
 import { useRoute } from "../lib/route";
+import { useShortcuts } from "../lib/shortcuts";
 import { TINT, colorOf, formatDuration, fromMin, inputOf, isActive, sessions, toMin, workedSecs, type Session, type SessionInput } from "../lib/sessions";
 
 const DRAG_START = 5;
@@ -210,6 +211,8 @@ export function Today({ status }: { status: AppStatus | null }) {
     setEditor((e) => ({ ...o, n: (e?.n ?? 0) + 1 }));
   };
   const open = (s: Session) => edit({ session: s, input: inputOf(s), pages: s.pages });
+  // N: a new session today, to give a time or not.
+  useShortcuts({ add: () => edit({ input: newInput(today), pages: [] }) });
   const close = useCallback(() => {
     setEditor(null);
     setDraft(null);

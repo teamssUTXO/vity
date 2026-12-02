@@ -170,6 +170,12 @@ export const en = {
   "palette.recent": "Recent",
   "palette.actions": "Actions",
   "palette.go": "Go to",
+  "shortcuts.title": "Keyboard shortcuts",
+  "shortcuts.search": "Search",
+  "shortcuts.help": "Show keyboard shortcuts",
+  "shortcuts.add": "New session or reminder",
+  "shortcuts.anywhere": "Anywhere",
+  "shortcuts.page": "On Today, Calendar and Reminders",
   "palette.noResults": "No results for “{query}”",
   "palette.hint": "{enter} open · {arrows} move · {esc} close",
 

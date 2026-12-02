@@ -12,6 +12,7 @@ import { useCountdown, useMinuteTick } from "../lib/countdown";
 import { useBump, useData } from "../lib/data";
 import { fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
 import { useStoredFlag } from "../lib/prefs";
+import { useShortcuts } from "../lib/shortcuts";
 import { PageHeader } from "./PageHeader";
 
 const REPEAT_LABEL: Record<Recurrence | "none", MessageKey> = {
@@ -352,6 +353,8 @@ export function AlertsView() {
   const { t } = useI18n();
   const bump = useBump();
   useMinuteTick();
+  // N: straight to writing a new one.
+  useShortcuts({ add: () => document.querySelector<HTMLElement>("[data-alert-form=new] [data-alert-message]")?.focus() });
   // A page of the list at a time; one more than shown tells if there are more.
   const [limit, setLimit] = useState(PAGE);
   const { data: page } = useData(() => api.list(limit + 1), [limit]);

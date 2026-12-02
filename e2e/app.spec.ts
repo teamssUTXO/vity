@@ -546,6 +546,40 @@ test("a space takes an icon and a colour from its page; its notes show their nex
     .toMatchObject({ icon: "rocket", color: "rose" });
 });
 
+test("the keyboard goes everywhere: pages, the shortcuts help, the calendar, a new session or reminder", async ({ app }) => {
+  const current = app.locator("aside [aria-current=page]");
+  await app.locator("[data-nav=today]").click();
+  await app.keyboard.press("Control+2");
+  await expect(current).toHaveAttribute("data-nav", "calendar");
+  // "?" lists every shortcut; Escape closes it.
+  await app.keyboard.press("?");
+  await expect(app.locator("[data-shortcuts]")).toBeVisible();
+  await app.keyboard.press("Escape");
+  await expect(app.locator("[data-shortcuts]")).toHaveCount(0);
+  // The calendar's views by their letter.
+  const view = app.locator("[data-view][aria-checked=true]");
+  await app.keyboard.press("w");
+  await expect(view).toHaveAttribute("data-view", "week");
+  await app.keyboard.press("m");
+  await expect(view).toHaveAttribute("data-view", "dayGridMonth");
+  // N plans a session on the day picked.
+  await app.keyboard.press("n");
+  await expect(app.locator("[data-session-editor=new]")).toBeVisible();
+  await app.keyboard.press("Escape");
+  // On the reminders, N goes to writing one; there, letters are typed, not shortcuts.
+  await app.keyboard.press("Control+3");
+  await app.keyboard.press("n");
+  const message = app.locator("[data-alert-form=new] [data-alert-message]");
+  await expect(message).toBeFocused();
+  await app.keyboard.type("nm");
+  await expect(message).toHaveValue("nm");
+  await message.fill("");
+  await expect(current).toHaveAttribute("data-nav", "alerts");
+  // Alt + ← goes back.
+  await app.keyboard.press("Alt+ArrowLeft");
+  await expect(current).toHaveAttribute("data-nav", "calendar");
+});
+
 test("Escape while dragging on the day plans nothing", async ({ app }) => {
   await app.locator("[data-nav=today]").click();
   const scroller = app.locator("[data-agenda]");

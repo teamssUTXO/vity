@@ -3,9 +3,11 @@ import type { ReactNode } from "react";
 import {
   Bell,
   CalendarDays,
+  ChartNoAxesColumn,
   FilePlus2,
   FolderPlus,
   Inbox,
+  Keyboard,
   Plug,
   Search,
   SlidersHorizontal,
@@ -16,6 +18,7 @@ import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, type SearchHit } from "../lib/notes";
 import { useRoute, type Route } from "../lib/route";
+import { Keys } from "./Shortcuts";
 import { SpaceIcon } from "./SpaceLook";
 import { PageIcon, Snippet, useEscape } from "./ui";
 
@@ -24,6 +27,8 @@ type Item = {
   icon: ReactNode;
   label: string;
   detail?: ReactNode;
+  /** Its shortcut, at the row's end. */
+  keys?: ReactNode;
   run: () => void;
 };
 
@@ -54,7 +59,15 @@ const matches = (label: string, q: string) =>
     .toLowerCase()
     .includes(q.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim());
 
-export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpace: () => void }) {
+export function Palette({
+  onClose,
+  onNewSpace,
+  onShortcuts,
+}: {
+  onClose: () => void;
+  onNewSpace: () => void;
+  onShortcuts: () => void;
+}) {
   const { t, rich } = useI18n();
   const { go, place } = useRoute();
   const bump = useBump();
@@ -87,7 +100,7 @@ export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpa
 
   const actionItems: Item[] = useMemo(() => {
     const actions: Item[] = [
-      { id: "new-page", icon: <FilePlus2 />, label: t("list.newPage"), detail: <kbd>Ctrl N</kbd>, run: create },
+      { id: "new-page", icon: <FilePlus2 />, label: t("list.newPage"), keys: <Keys id="newNote" />, run: create },
       {
         id: "new-space",
         icon: <FolderPlus />,
@@ -97,10 +110,11 @@ export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpa
           onNewSpace();
         },
       },
-      { id: "go-today", icon: <Sun />, label: t("nav.today"), run: open({ view: "today" }) },
-      { id: "go-calendar", icon: <CalendarDays />, label: t("nav.calendar"), run: open({ view: "calendar" }) },
-      { id: "go-alerts", icon: <Bell />, label: t("nav.alerts"), run: open({ view: "alerts" }) },
-      { id: "go-inbox", icon: <Inbox />, label: t("nav.inbox"), run: open({ view: "place", place: "inbox" }) },
+      { id: "go-today", icon: <Sun />, label: t("nav.today"), keys: <Keys id="goToday" />, run: open({ view: "today" }) },
+      { id: "go-calendar", icon: <CalendarDays />, label: t("nav.calendar"), keys: <Keys id="goCalendar" />, run: open({ view: "calendar" }) },
+      { id: "go-alerts", icon: <Bell />, label: t("nav.alerts"), keys: <Keys id="goAlerts" />, run: open({ view: "alerts" }) },
+      { id: "go-review", icon: <ChartNoAxesColumn />, label: t("nav.review"), keys: <Keys id="goReview" />, run: open({ view: "review" }) },
+      { id: "go-inbox", icon: <Inbox />, label: t("nav.inbox"), keys: <Keys id="goInbox" />, run: open({ view: "place", place: "inbox" }) },
       ...spaces.map((s) => ({
         id: `space-${s.id}`,
         icon: <SpaceIcon space={s} />,
@@ -110,7 +124,17 @@ export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpa
       })),
       { id: "go-trash", icon: <Trash2 />, label: t("nav.trash"), run: open({ view: "trash" }) },
       { id: "go-mcp", icon: <Plug />, label: t("nav.mcp"), run: open({ view: "mcp" }) },
-      { id: "go-settings", icon: <SlidersHorizontal />, label: t("nav.settings"), run: open({ view: "settings" }) },
+      { id: "go-settings", icon: <SlidersHorizontal />, label: t("nav.settings"), keys: <Keys id="goSettings" />, run: open({ view: "settings" }) },
+      {
+        id: "shortcuts",
+        icon: <Keyboard />,
+        label: t("shortcuts.title"),
+        keys: <Keys id="help" />,
+        run: () => {
+          onClose();
+          onShortcuts();
+        },
+      },
     ];
     return query.trim() ? actions.filter((a) => matches(a.label, query)) : actions.slice(0, 2);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -197,6 +221,7 @@ export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpa
                       <span className="shrink-0 truncate">{it.label}</span>
                       {it.detail && <span className="min-w-0 truncate text-[13px] text-muted">{it.detail}</span>}
                     </span>
+                    {it.keys}
                   </div>
                 );
               })}

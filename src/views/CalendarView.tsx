@@ -14,6 +14,7 @@ import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { useBump, useData } from "../lib/data";
+import { ariaKeys, useShortcuts, withKeys, type ShortcutId } from "../lib/shortcuts";
 import { fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
 import { TINT, colorOf, endMin, formatDuration, fromMin, inputOf, sessions, workedSecs, type Session } from "../lib/sessions";
 
@@ -26,6 +27,7 @@ const VIEW_LABEL: Record<View, MessageKey> = {
   week: "calendar.viewWeek",
 };
 const VIEW_KEY = "vity.calendarView.v4";
+const VIEW_SHORTCUT: Record<View, ShortcutId> = { multiMonthYear: "calYear", dayGridMonth: "calMonth", week: "calWeek" };
 
 /** The seven days (Monday first) of the week holding `day`. */
 function weekOf(day: string) {
@@ -311,6 +313,20 @@ export function CalendarView() {
     fromIsoDay(week[0]),
     fromIsoDay(week[6]),
   );
+  const goToday = () => {
+    api()?.today();
+    setSelected(today);
+  };
+  useShortcuts({
+    calToday: goToday,
+    calPrev: () => move(-1),
+    calNext: () => move(1),
+    calYear: () => changeView("multiMonthYear"),
+    calMonth: () => changeView("dayGridMonth"),
+    calWeek: () => changeView("week"),
+    // A new session on the day picked.
+    add: () => edit({ input: newInput(selected), pages: [] }),
+  });
   const move = (dir: 1 | -1) =>
     animate(dir > 0 ? "next" : "prev", () => (view === "week" ? setSelected(shiftDays(selected, 7 * dir)) : dir > 0 ? api()?.next() : api()?.prev()));
   const save = (s: Session, start: string, end: string) => sessions.update(s.id, { ...inputOf(s), start, end }).finally(bump);
@@ -324,19 +340,23 @@ export function CalendarView() {
         <div className="ml-auto flex items-center gap-3">
           <div className="flex items-center gap-1">
             {/* Same view, another day: no animation. */}
-            <Button
-              data-cal-today
-              onClick={() => {
-                api()?.today();
-                setSelected(today);
-              }}
-            >
+            <Button data-cal-today title={withKeys(t("calendar.today"), "calToday")} aria-keyshortcuts={ariaKeys("calToday")} onClick={goToday}>
               {t("calendar.today")}
             </Button>
-            <IconButton label={t("calendar.prev")} onClick={() => move(-1)}>
+            <IconButton
+              label={t("calendar.prev")}
+              title={withKeys(t("calendar.prev"), "calPrev")}
+              aria-keyshortcuts={ariaKeys("calPrev")}
+              onClick={() => move(-1)}
+            >
               <ChevronLeft />
             </IconButton>
-            <IconButton label={t("calendar.next")} onClick={() => move(1)}>
+            <IconButton
+              label={t("calendar.next")}
+              title={withKeys(t("calendar.next"), "calNext")}
+              aria-keyshortcuts={ariaKeys("calNext")}
+              onClick={() => move(1)}
+            >
               <ChevronRight />
             </IconButton>
           </div>
@@ -353,6 +373,8 @@ export function CalendarView() {
                 role="radio"
                 aria-checked={view === v}
                 data-view={v}
+                title={withKeys(t(VIEW_LABEL[v]), VIEW_SHORTCUT[v])}
+                aria-keyshortcuts={ariaKeys(VIEW_SHORTCUT[v])}
                 onClick={() => changeView(v)}
                 className={`rounded-md px-2.5 py-1 text-[13px] transition-colors ${
                   view === v ? "bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-ink"

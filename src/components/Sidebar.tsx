@@ -204,6 +204,7 @@ export function Sidebar({
       <button
         type="button"
         onClick={onSearch}
+        aria-keyshortcuts="Control+K"
         className="mb-2 flex items-center gap-2.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-left text-[13px] text-faint transition-colors hover:border-faint hover:text-muted"
       >
         <Search aria-hidden className="size-[14px]" />
@@ -211,7 +212,7 @@ export function Sidebar({
         <kbd>Ctrl K</kbd>
       </button>
 
-      <nav className="flex flex-col gap-0.5">
+      <nav aria-label={t("nav.main")} className="flex flex-col gap-0.5">
         <NavButton nav="today" icon={<Sun />} label={t("nav.today")} active={is("today")} onClick={() => go({ view: "today" })} />
         <NavButton
           nav="calendar"
@@ -237,7 +238,7 @@ export function Sidebar({
         </button>
       </div>
 
-      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1">
+      <nav aria-label={t("nav.spaces")} className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1">
         <NavButton
           icon={<Inbox />}
           label={t("nav.inbox")}
@@ -263,9 +264,9 @@ export function Sidebar({
         {!creating && spaces.length === 0 && (
           <p className="px-2.5 pt-1 text-[13px] leading-snug text-faint">{t("nav.spacesEmpty")}</p>
         )}
-      </div>
+      </nav>
 
-      <nav className="mt-2 flex flex-col gap-0.5 border-t border-line pt-2">
+      <nav aria-label={t("nav.more")} className="mt-2 flex flex-col gap-0.5 border-t border-line pt-2">
         <NavButton icon={<Trash2 />} label={t("nav.trash")} active={is("trash")} onClick={() => go({ view: "trash" })} />
         <NavButton icon={<Plug />} label={t("nav.mcp")} active={is("mcp")} onClick={() => go({ view: "mcp" })} />
         <NavButton

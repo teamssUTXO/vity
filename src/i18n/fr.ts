@@ -14,6 +14,8 @@ export const fr: Messages = {
   "nav.mcp": "MCP",
   "nav.settings": "Paramètres",
   "nav.spaces": "Espaces",
+  "nav.main": "Navigation principale",
+  "nav.more": "Autres pages",
   "nav.spacesEmpty": "Tes espaces projets apparaîtront ici.",
 
   "today.title": "Aujourd'hui",

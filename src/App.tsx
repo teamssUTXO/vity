@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { NoteDnd } from "./components/NoteDnd";
@@ -65,6 +65,16 @@ function Shell() {
   const [sidebarOpen, setSidebarOpen] = useSidebarOpen();
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
+  // A new page starts at its top, and fades in.
+  const main = useRef<HTMLElement>(null);
+  const at = JSON.stringify(route);
+  useEffect(() => {
+    const el = main.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) el.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
+  }, [at]);
+
   // App-wide shortcuts. Capture phase so they also work while typing in the editor.
   useEffect(() => {
     const onKey = async (e: KeyboardEvent) => {
@@ -130,7 +140,7 @@ function Shell() {
             }}
           />
         </div>
-        <main className={`min-w-0 flex-1 overflow-y-auto ${route.view === "calendar" ? "no-scrollbar" : ""}`}>
+        <main ref={main} className={`min-w-0 flex-1 overflow-y-auto ${route.view === "calendar" ? "no-scrollbar" : ""}`}>
           {route.view === "today" && <Today status={status} />}
           {route.view === "calendar" && <CalendarView />}
           {route.view === "alerts" && <AlertsView />}

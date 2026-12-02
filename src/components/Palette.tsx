@@ -142,7 +142,7 @@ export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpa
 
   let n = -1;
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/10 px-6 pt-[12vh]" onMouseDown={onClose}>
+    <div className="animate-fade fixed inset-0 z-40 flex items-start justify-center bg-black/10 px-6 pt-[12vh]" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -154,6 +154,9 @@ export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpa
           <Search aria-hidden className="size-4 shrink-0 text-faint" />
           <input
             autoFocus
+            role="combobox"
+            aria-expanded
+            aria-autocomplete="list"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
@@ -170,8 +173,8 @@ export function Palette({ onClose, onNewSpace }: { onClose: () => void; onNewSpa
             <p className="px-3 py-6 text-center text-muted">{t("palette.noResults", { query: query.trim() })}</p>
           )}
           {sections.map((s) => (
-            <div key={s.title} className="pb-1">
-              <div className="px-2.5 pt-2 pb-1 text-xs font-medium text-faint">{s.title}</div>
+            <div key={s.title} role="group" aria-label={s.title} className="pb-1">
+              <div aria-hidden className="px-2.5 pt-2 pb-1 text-xs font-medium text-faint">{s.title}</div>
               {s.items.map((it) => {
                 n += 1;
                 const i = n;

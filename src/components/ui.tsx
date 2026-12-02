@@ -293,7 +293,7 @@ export function ConfirmDialog({
   useEscape(onClose);
   useEffect(() => cancelRef.current?.focus(), []);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/20 p-6" onMouseDown={onClose}>
+    <div className="animate-fade fixed inset-0 z-50 grid place-items-center bg-black/20 p-6" onMouseDown={onClose}>
       <div
         role="alertdialog"
         aria-modal="true"

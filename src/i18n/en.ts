@@ -15,6 +15,8 @@ export const en = {
   "nav.mcp": "MCP",
   "nav.settings": "Settings",
   "nav.spaces": "Spaces",
+  "nav.main": "Main",
+  "nav.more": "More",
   "nav.spacesEmpty": "Your project spaces will show up here.",
 
   // Today

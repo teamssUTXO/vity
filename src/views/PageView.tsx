@@ -5,11 +5,11 @@ import { Markdown } from "@tiptap/markdown";
 import { Placeholder } from "@tiptap/extensions";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
-import { ArrowLeft, ChevronDown, ChevronRight, CircleDashed, Ellipsis, FolderInput, Hash, Inbox, Trash2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, CircleDashed, Ellipsis, FileX2, FolderInput, Hash, Inbox, Trash2, X } from "lucide-react";
 import { MarkdownTips } from "../components/MarkdownTips";
 import { NoteSessions } from "../components/NoteSessions";
 import { SpaceIcon } from "../components/SpaceLook";
-import { IconButton, Menu, STATUS_LOOK, StatusMark } from "../components/ui";
+import { Button, IconButton, Menu, STATUS_LOOK, StatusMark } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, STATUSES, type Page, type PagePatch, type Place, type Status } from "../lib/notes";
@@ -259,7 +259,7 @@ function PageEditor({ page }: { page: Page }) {
 
   return (
     <div className="flex min-h-full flex-col">
-      <div className="chrome sticky top-0 z-10 flex h-12 items-center gap-1 border-b border-transparent bg-white/90 px-4 backdrop-blur">
+      <nav aria-label={t("page.path")} className="chrome sticky top-0 z-10 flex h-12 items-center gap-1 border-b border-transparent bg-white/90 px-4 backdrop-blur">
         <IconButton label={t("page.back")} onClick={back}>
           <ArrowLeft />
         </IconButton>
@@ -271,7 +271,7 @@ function PageEditor({ page }: { page: Page }) {
           {placeName}
         </button>
         <ChevronRight aria-hidden className="size-3.5 shrink-0 text-faint" />
-        <span className="min-w-0 flex-1 truncate px-1 text-[13px]">{title || t("common.untitled")}</span>
+        <span aria-current="page" className="min-w-0 flex-1 truncate px-1 text-[13px]">{title || t("common.untitled")}</span>
         <SaveIndicator state={state} />
         <Menu
           trigger={(p) => (
@@ -301,7 +301,7 @@ function PageEditor({ page }: { page: Page }) {
             },
           ]}
         />
-      </div>
+      </nav>
 
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-5 px-10 pt-6 pb-24">
         <textarea
@@ -309,7 +309,7 @@ function PageEditor({ page }: { page: Page }) {
           value={title}
           rows={1}
           placeholder={t("common.untitled")}
-          aria-label={t("common.untitled")}
+          aria-label={t("page.titleLabel")}
           onChange={(e) => {
             const v = e.target.value.replace(/\n/g, " ");
             setTitle(v);
@@ -341,8 +341,23 @@ function PageEditor({ page }: { page: Page }) {
   );
 }
 
-export function PageView({ id }: { id: number }) {
+/** A note opened after it was deleted (from a link, a reminder): say so, and offer a way back. */
+function PageGone() {
   const { t } = useI18n();
+  const { back } = useRoute();
+  return (
+    <div className="mx-auto flex max-w-[420px] flex-col items-center gap-3 px-10 py-24 text-center">
+      <FileX2 aria-hidden className="size-8 text-faint" strokeWidth={1.5} />
+      <p className="font-medium">{t("page.notFound")}</p>
+      <Button onClick={back}>
+        <ArrowLeft aria-hidden className="size-[14px]" />
+        {t("page.back")}
+      </Button>
+    </div>
+  );
+}
+
+export function PageView({ id }: { id: number }) {
   const [page, setPage] = useState<Page | null | undefined>(undefined);
 
   // Loaded once per id (not on every data bump) so typing is never reset by a refresh.
@@ -359,6 +374,6 @@ export function PageView({ id }: { id: number }) {
   }, [id]);
 
   if (page === undefined) return null;
-  if (page === null) return <p className="px-10 py-10 text-muted">{t("page.notFound")}</p>;
+  if (page === null) return <PageGone />;
   return <PageEditor key={page.id} page={page} />;
 }

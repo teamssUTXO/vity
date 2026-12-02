@@ -356,7 +356,18 @@ export function Settings({ status }: { status: AppStatus | null }) {
               id={`settings-tab-${tb.id}`}
               aria-selected={active}
               aria-controls={`settings-panel-${tb.id}`}
+              // One stop in the tab order; the arrows move between tabs.
+              tabIndex={active ? 0 : -1}
               onClick={() => setTab(tb.id)}
+              onKeyDown={(e) => {
+                const i = tabs.findIndex((x) => x.id === tb.id);
+                const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+                if (to === undefined) return;
+                e.preventDefault();
+                const next = tabs[(to + tabs.length) % tabs.length];
+                setTab(next.id);
+                document.getElementById(`settings-tab-${next.id}`)?.focus();
+              }}
               className={`-mb-px border-b-2 pb-2.5 text-sm transition-colors ${
                 active ? "border-ink font-medium text-ink" : "border-transparent text-muted hover:text-ink"
               }`}
@@ -367,7 +378,7 @@ export function Settings({ status }: { status: AppStatus | null }) {
         })}
       </div>
 
-      <div role="tabpanel" id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`} className="pt-2">
+      <div role="tabpanel" tabIndex={0} id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`} className="pt-2 focus-visible:outline-none">
         {tab === "general" ? <General status={status} /> : <McpTools />}
       </div>
     </div>

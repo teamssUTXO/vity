@@ -5,7 +5,7 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import multiMonthPlugin from "@fullcalendar/multimonth";
 import frLocale from "@fullcalendar/core/locales/fr";
-import type { DatesSetArg, DayCellContentArg } from "@fullcalendar/core";
+import type { DatesSetArg, DayCellContentArg, EventContentArg, EventInput } from "@fullcalendar/core";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { WeekAgenda } from "../components/DayAgenda";
 import { SessionEditor, newInput, type EditorOpen, type Slot } from "../components/SessionEditor";
@@ -15,7 +15,7 @@ import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { useBump, useData } from "../lib/data";
 import { fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
-import { formatDuration, inputOf, sessions, workedSecs, type Session } from "../lib/sessions";
+import { TINT, colorOf, endMin, formatDuration, fromMin, inputOf, sessions, workedSecs, type Session } from "../lib/sessions";
 
 /** From widest to closest: Ctrl + wheel up zooms in (to the right), down zooms out. */
 const VIEWS = ["multiMonthYear", "dayGridMonth", "week"] as const;
@@ -188,6 +188,21 @@ export function CalendarView() {
   }, [rangeSessions]);
   const open = (s: Session) => edit({ session: s, input: inputOf(s), pages: s.pages });
 
+  /** The month shows each day's sessions, those at no set time first, then by the hour. */
+  const events = useMemo<EventInput[]>(
+    () =>
+      (rangeSessions ?? [])
+        .filter((s) => s.state !== "skipped")
+        .map((s) => ({
+          id: String(s.id),
+          title: s.title,
+          start: s.start ? `${s.day}T${s.start}` : s.day,
+          allDay: !s.start,
+          extendedProps: { session: s },
+        })),
+    [rangeSessions],
+  );
+
   const changeView = (next: View, date = selected) => {
     if (next === view) return;
     const motion: Motion = VIEWS.indexOf(next) > VIEWS.indexOf(view) ? "in" : "out";
@@ -251,28 +266,37 @@ export function CalendarView() {
   };
 
   /**
-   * Day cell: its number, and on its corner how many sessions it has (those still
-   * to do, or all of them once done: then grey).
+   * Day cell: its number. In the year, on its corner, how many sessions it has
+   * (those still to do, or all of them once done: then grey); the month shows them.
    */
   const dayCell = (arg: DayCellContentArg) => {
+    if (arg.view.type !== "multiMonthYear") return <span className="vity-day-num">{arg.date.getDate()}</span>;
     const c = counts.get(toIsoDay(arg.date));
-    const mark = c && (
-      <i className={`vity-day-mark ${c.open ? "" : "is-done"}`} aria-hidden>
-        {c.open || c.total}
-      </i>
-    );
-    if (arg.view.type === "multiMonthYear") {
-      return (
-        <span className="vity-mini-day">
-          {arg.date.getDate()}
-          {mark}
-        </span>
-      );
-    }
     return (
-      <span className="vity-day">
-        <span className="vity-day-num">{arg.date.getDate()}</span>
-        {mark}
+      <span className="vity-mini-day">
+        {arg.date.getDate()}
+        {c && (
+          <i className={`vity-day-mark ${c.open ? "" : "is-done"}`} aria-hidden>
+            {c.open || c.total}
+          </i>
+        )}
+      </span>
+    );
+  };
+  /** A session in the month: its colour, its time, its title; faded once over. */
+  const chip = (arg: EventContentArg) => {
+    const s = arg.event.extendedProps.session as Session;
+    const over = s.state === "done" || s.state === "stopped" || s.state === "missed";
+    return (
+      <span
+        data-cal-chip={s.id}
+        title={s.title}
+        className={`vity-chip ${over ? "is-over" : ""} ${s.state === "done" ? "is-done" : ""}`}
+        style={{ "--chip": TINT[colorOf(s)].ink, "--chip-bg": TINT[colorOf(s)].bg } as React.CSSProperties}
+      >
+        {s.start && <span className="vity-chip-time">{s.start}</span>}
+        <span className="vity-chip-title">{s.title}</span>
+        {s.start && <span className="sr-only">{`, ${s.start} – ${fromMin(endMin(s)!)}`}</span>}
       </span>
     );
   };
@@ -363,8 +387,8 @@ export function CalendarView() {
           />
         </div>
       ) : (
-        <div className="flex min-w-0 items-start gap-8">
-          <div className="vity-cal-col shrink-0">
+        <div className="flex min-w-0 flex-wrap items-start gap-8">
+          <div className="vity-cal-col">
           <div
             ref={body}
             className="vity-cal-body"
@@ -391,6 +415,22 @@ export function CalendarView() {
                 },
               }}
               dateClick={(arg) => setSelected(toIsoDay(arg.date))}
+              events={view === "dayGridMonth" ? events : []}
+              eventContent={chip}
+              eventDidMount={(arg) => arg.el.setAttribute("role", "button")}
+              eventOrder="start,title"
+              dayMaxEvents={3}
+              // A session opens in the editor; "+ n more" picks its day, listed beside.
+              eventClick={(arg) => {
+                const s = arg.event.extendedProps.session as Session;
+                setSelected(s.day);
+                open(s);
+              }}
+              moreLinkClick={(arg) => {
+                setSelected(toIsoDay(arg.date));
+                return "none" as never;
+              }}
+              moreLinkContent={(arg) => t("calendar.more", { count: arg.num })}
               dayCellContent={dayCell}
               dayCellClassNames={(arg) => (toIsoDay(arg.date) === selected ? ["vity-selected"] : [])}
               // Every day (of the shown period) accepts day items dragged from the list.
@@ -403,14 +443,14 @@ export function CalendarView() {
 
           </div>
 
-          {/* The day's notes keep to the right edge, under the view switcher; the editor takes their place. */}
-          <section className="flex min-w-[220px] flex-1 justify-end">
+          {/* The day, beside the month (under it when narrow); the editor takes its place. */}
+          <section className="vity-cal-side">
             {editor ? (
-              <div className="h-[560px] w-full max-w-[380px]">
+              <div className="h-[560px] w-full">
                 <SessionEditor key={editor.n} docked open={editor} onClose={close} />
               </div>
             ) : (
-            <div className="flex w-full max-w-[520px] flex-col gap-2" data-cal-day>
+            <div className="flex w-full flex-col gap-2" data-cal-day>
               <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
                 {selectedLabel}
               </h2>
@@ -427,7 +467,6 @@ export function CalendarView() {
           </section>
         </div>
       )}
-      <p className="text-xs text-faint">{t("calendar.zoomHint")}</p>
       {editor && view === "week" && <SessionEditor key={editor.n} open={editor} slot={slot} onClose={close} />}
     </div>
   );

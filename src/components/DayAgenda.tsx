@@ -516,12 +516,13 @@ export function WeekAgenda({
                   type="button"
                   data-week-untimed={s.id}
                   onClick={(e) => onOpenUntimed(s, e.currentTarget.getBoundingClientRect())}
-                  style={{ background: TINT[colorOf(s)].bg, borderColor: TINT[colorOf(s)].ink }}
-                  className={`truncate rounded-md border-l-2 px-1.5 py-0.5 text-left text-[11.5px] font-medium ${
-                    s.state === "done" ? "text-faint line-through" : "text-ink"
+                  // The same chip as the month's.
+                  style={{ "--chip": TINT[colorOf(s)].ink, "--chip-bg": TINT[colorOf(s)].bg } as CSSProperties}
+                  className={`vity-chip text-left ${s.state === "done" || s.state === "stopped" || s.state === "missed" ? "is-over" : ""} ${
+                    s.state === "done" ? "is-done" : ""
                   }`}
                 >
-                  {s.title}
+                  <span className="vity-chip-title">{s.title}</span>
                 </button>
               ))}
           </div>

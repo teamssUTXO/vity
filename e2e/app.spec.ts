@@ -15,7 +15,7 @@ test("plan a session on a day by typing, drag it onto another day, open it", asy
   const other = day(2);
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
-  await app.locator(`td[data-date="${today}"]`).click();
+  await app.locator(`td[data-date="${today}"] .fc-daygrid-day-top`).click();
 
   const input = app.locator(`[data-day-input="${today}"]`);
   await input.fill("e2e typed session");
@@ -25,8 +25,8 @@ test("plan a session on a day by typing, drag it onto another day, open it", asy
   await expect(input).toHaveAttribute("placeholder", /./);
   const row = app.locator("main section [data-day-session]", { hasText: "e2e typed session" });
   await expect(row).toBeVisible();
-  // The day shows how much is planned on it.
-  await expect(app.locator(`td[data-date="${today}"] .vity-day-mark`)).toBeVisible();
+  // The day shows it, in the month.
+  await expect(app.locator(`td[data-date="${today}"] [data-cal-chip]`, { hasText: "e2e typed session" })).toBeVisible();
 
   // Drag the row onto another day with real mouse events, in small steps like a person would.
   const from = (await row.boundingBox())!;
@@ -41,11 +41,15 @@ test("plan a session on a day by typing, drag it onto another day, open it", asy
   await expect(row).toHaveCount(0);
 
   // On its new day, clicking the row opens it; Escape leaves it as it was.
-  await app.locator(`td[data-date="${other}"]`).click();
+  await app.locator(`td[data-date="${other}"] .fc-daygrid-day-top`).click();
   await row.click();
   await expect(app.locator("[data-session-title]")).toHaveValue("e2e typed session");
   await app.keyboard.press("Escape");
   await expect(app.locator("[data-session-editor]")).toHaveCount(0);
+  // Its chip in the month opens it too.
+  await app.locator(`td[data-date="${other}"] [data-cal-chip]`, { hasText: "e2e typed session" }).click();
+  await expect(app.locator("[data-session-title]")).toHaveValue("e2e typed session");
+  await app.keyboard.press("Escape");
 });
 
 test("the week shows each day's sessions by the hour, and those at no set time on top", async ({ app }) => {
@@ -77,7 +81,7 @@ test("a session repeats every day; changed from one on, then deleted with the ne
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
   const open = async (offset: number, title: string) => {
-    await app.locator(`td[data-date="${day(offset)}"]`).click();
+    await app.locator(`td[data-date="${day(offset)}"] .fc-daygrid-day-top`).click();
     await app.locator("main section [data-day-session]", { hasText: title }).click();
     await expect(app.locator("[data-session-title]")).toHaveValue(title);
   };

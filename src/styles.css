@@ -263,9 +263,15 @@ mark {
   outline-offset: 1px;
 }
 
-/* Calendar column: small next to the day's list. */
+/* Month and year take the room; the day stays beside them, under them when narrow. */
 .vity-cal-col {
-  width: clamp(300px, 42%, 460px);
+  flex: 1 1 560px;
+  min-width: 0;
+}
+.vity-cal-side {
+  display: flex;
+  flex: 0 1 360px;
+  min-width: 280px;
 }
 
 /* Calendar (FullCalendar), restyled to the vity tokens. */
@@ -313,13 +319,102 @@ mark {
 .vity-cal-body .fc-daygrid-day.vity-selected {
   background: var(--color-soft);
 }
-/* Small calendar: short days; what is planned shows as a mark next to the day number. */
+/* Month: each day lists its sessions, as chips under its number. */
 .vity-cal-body .fc-daygrid-day-frame {
-  min-height: 52px;
+  min-height: 104px;
 }
-.vity-cal-body .fc-daygrid-day-events,
-.vity-cal-body .fc-daygrid-day-bottom {
+.vity-cal-body .fc-multimonth .fc-daygrid-day-events,
+.vity-cal-body .fc-multimonth .fc-daygrid-day-bottom {
   display: none;
+}
+.vity-cal-body .fc-daygrid-day-events {
+  margin: 0 4px 4px;
+}
+.vity-cal-body .fc-daygrid-event-harness + .fc-daygrid-event-harness {
+  margin-top: 2px;
+}
+.vity-cal-body .fc-daygrid-event {
+  margin: 0 !important;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+}
+.vity-cal-body .fc-daygrid-event .fc-event-main {
+  padding: 0;
+}
+/* Days of the months around: their sessions stay in the back. */
+.vity-cal-body .fc-day-other .vity-chip {
+  opacity: 0.55;
+}
+.vity-cal-body .fc-daygrid-event:hover {
+  background: transparent;
+}
+.vity-cal-body .fc-daygrid-event:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 1px;
+}
+.vity-chip {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--chip-bg);
+  color: var(--color-ink);
+  font-size: 11.5px;
+  line-height: 1;
+  transition: filter 120ms;
+}
+.vity-chip::before {
+  content: "";
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--chip);
+}
+.vity-chip:hover {
+  filter: brightness(0.96);
+}
+.vity-chip-time {
+  flex-shrink: 0;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.vity-chip-title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vity-chip.is-over {
+  background: var(--color-soft);
+}
+.vity-chip.is-over::before {
+  background: var(--color-line-strong);
+}
+.vity-chip.is-over .vity-chip-title {
+  color: var(--color-faint);
+  font-weight: 400;
+}
+.vity-chip.is-done .vity-chip-title {
+  text-decoration: line-through;
+}
+.vity-cal-body .fc-daygrid-more-link {
+  margin: 2px 0 0;
+  padding: 1px 6px;
+  border-radius: 6px;
+  color: var(--color-muted);
+  font-size: 11.5px;
+}
+.vity-cal-body .fc-daygrid-more-link:hover {
+  background: var(--color-soft-2);
+  color: var(--color-ink);
 }
 .vity-cal-body .fc-daygrid-day-top {
   flex-direction: row;
@@ -333,10 +428,6 @@ mark {
 .vity-cal-body .fc-day-other .fc-daygrid-day-number {
   color: var(--color-faint);
 }
-.vity-day {
-  position: relative;
-  display: inline-flex;
-}
 .vity-day-num {
   display: grid;
   place-items: center;
@@ -349,28 +440,6 @@ mark {
   background: var(--color-ink);
   color: #fff;
   font-weight: 600;
-}
-/* On the number's corner: how many sessions. Grey once all are done. */
-.vity-day .vity-day-mark {
-  position: absolute;
-  top: -4px;
-  right: -9px;
-  display: grid;
-  place-items: center;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 3px;
-  border-radius: 999px;
-  background: var(--color-ink);
-  box-shadow: 0 0 0 2px #fff;
-  color: #fff;
-  font-size: 9.5px;
-  font-style: normal;
-  font-weight: 600;
-  line-height: 1;
-}
-.vity-day .vity-day-mark.is-done {
-  background: var(--color-line-strong);
 }
 /* A day item dragged from the list is over this day. */
 .vity-cal-body .vity-drop-target {

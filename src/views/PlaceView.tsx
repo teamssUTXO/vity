@@ -197,13 +197,13 @@ export function PlaceView({ place }: { place: Place }) {
       <div className="flex min-h-8 items-center gap-3">
         {pages && <span data-place-count className="text-[13px] font-medium text-muted">{pageCount(pages.length)}</span>}
         {used.length > 0 && (
-          <div role="tablist" className="ml-auto flex w-fit gap-0.5 rounded-lg bg-soft p-0.5">
+          <div role="radiogroup" aria-label={t("list.filter")} className="ml-auto flex w-fit gap-0.5 rounded-lg bg-soft p-0.5">
             {filters.map((f) => (
               <button
                 key={f.id}
                 type="button"
-                role="tab"
-                aria-selected={activeFilter === f.id}
+                role="radio"
+                aria-checked={activeFilter === f.id}
                 onClick={() => setFilter(f.id)}
                 className={`rounded-md px-3 py-1 text-[13px] transition-colors ${
                   activeFilter === f.id ? "bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-ink"
@@ -216,7 +216,19 @@ export function PlaceView({ place }: { place: Place }) {
         )}
       </div>
 
-      {pages && shown.length === 0 ? (
+      {!pages ? (
+        <ul aria-hidden className="flex flex-col gap-1">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="flex animate-pulse items-start gap-3 py-2.5">
+              <span className="size-[15px] rounded bg-soft-2" />
+              <span className="flex flex-1 flex-col gap-2">
+                <span className="h-3.5 w-1/3 rounded bg-soft-2" />
+                <span className="h-3 w-2/3 rounded bg-soft" />
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : shown.length === 0 ? (
         <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-line px-6 py-14 text-center">
           <span className="font-medium">{t("list.empty")}</span>
           <span className="text-[13px] text-muted">{rich("list.emptyHint", { key: <kbd>Ctrl N</kbd> })}</span>

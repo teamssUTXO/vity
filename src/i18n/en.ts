@@ -92,6 +92,7 @@ export const en = {
   "list.inboxHint": "Notes not filed in a space yet. AI captures land here.",
   "list.newPage": "New note",
   "list.filterAll": "All",
+  "list.filter": "Show",
   "list.empty": "Nothing here yet.",
   "list.emptyHint": "Create a note. {key} works from anywhere in the app.",
   "list.trashPage": "Move {title} to the trash",
@@ -140,6 +141,8 @@ export const en = {
   "page.saveFailed": "Not saved: {error}",
   "page.notFound": "This page no longer exists.",
   "page.back": "Back",
+  "page.path": "Where this note is",
+  "page.titleLabel": "Title",
   "page.more": "More actions",
 
   // Today: cover and modules

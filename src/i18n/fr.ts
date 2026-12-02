@@ -85,6 +85,7 @@ export const fr: Messages = {
 
   "list.inboxHint": "Notes pas encore rangées dans un espace. Les captures de l'IA arrivent ici.",
   "list.newPage": "Nouvelle note",
+  "list.filter": "Afficher",
   "list.filterAll": "Tout",
   "list.empty": "Rien ici pour l'instant.",
   "list.emptyHint": "Crée une note. {key} marche partout dans l'app.",
@@ -131,6 +132,8 @@ export const fr: Messages = {
   "page.saved": "Enregistré",
   "page.saveFailed": "Non enregistré : {error}",
   "page.notFound": "Cette page n'existe plus.",
+  "page.path": "Emplacement de la note",
+  "page.titleLabel": "Titre",
   "page.back": "Retour",
   "page.more": "Plus d'actions",
 

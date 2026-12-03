@@ -35,8 +35,8 @@ export type EditorOpen = {
   pages: NoteRef[];
 };
 
-/** A slot picked on a day while the editor is open: it takes its day and times. */
-export type Slot = { day: string; start: string; end: string; n: number };
+/** A slot picked on a day while the editor is open: it takes its day, and its times when it has some. */
+export type Slot = { day: string; start?: string; end?: string; n: number };
 
 export function newInput(day: string, start: string | null = null, end: string | null = null): SessionInput {
   return { title: "", day, start, end, color: null, page_ids: [], alert_start: start !== null, alert_end: false };
@@ -244,7 +244,7 @@ function Ring({
  * nothing changed (with changes, the save button nudges instead). Presses on
  * `[data-keeps-editor]` (the day it plans on) are not outside. A note opens from
  * its chip, what changed saved first. A slot picked on the day meanwhile
- * (`slot`) becomes its day and times; `onDraft` follows each change, so the day
+ * (`slot`) becomes its day and times (a day alone: its day); `onDraft` follows each change, so the day
  * can show where it would go. For a session of a series, a change the series
  * would copy asks whether it is for this one or for the next ones too.
  *
@@ -319,7 +319,9 @@ export function SessionEditor({
   // A slot picked on the day: its day and times; a session given a time rings.
   useEffect(() => {
     if (!slot || started) return;
-    setDraft((d) => ({ ...d, day: slot.day, start: slot.start, end: slot.end, alert_start: d.start === null ? true : d.alert_start }));
+    const { start, end } = slot;
+    if (start === undefined || end === undefined) return setDay(slot.day);
+    setDraft((d) => ({ ...d, day: slot.day, start, end, alert_start: d.start === null ? true : d.alert_start }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slot?.n]);
 

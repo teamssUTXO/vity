@@ -129,6 +129,20 @@ export const inputOf = (s: Session): SessionInput => ({
   alert_end: s.alert_end,
 });
 
+/** Whether it can move as it is: not started, or never done. */
+export const canMove = (s: Session) => s.state === "planned" || s.state === "missed" || s.state === "skipped";
+
+/**
+ * Puts a session on a day, at these times (none: any time). One that can move
+ * moves; one under way or over is planned again there. Given a time it had not,
+ * it rings when it starts, like a session planned with one.
+ */
+export function moveSession(s: Session, day: string, start: string | null, end: string | null) {
+  if (!canMove(s)) return sessions.reschedule(s.id, day, start, end);
+  const ring = start !== null && (s.start === null || s.alert_start);
+  return sessions.update(s.id, { ...inputOf(s), day, start, end, alert_start: ring, alert_end: start !== null && s.alert_end });
+}
+
 /** Its colour: picked, else its space's, else grey (no note). */
 export const colorOf = (s: Pick<Session, "color" | "space_color">): Color | "gray" => s.color ?? s.space_color ?? "gray";
 

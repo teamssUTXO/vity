@@ -322,6 +322,7 @@ export const en = {
   "today.fitEmpty": "Nothing waiting. Sessions with no set time land here; drag one onto the day to give it one.",
   "today.reminder": "Reminder at {time}",
   "calendar.addSession": "Add a session for this day",
+  "calendar.addOn": "New session on {day}",
   "page.plan": "Plan a session",
   "page.timeSpent": "{time} spent",
   "page.timeSpentHint": "Over {count} sessions",

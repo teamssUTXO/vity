@@ -70,6 +70,96 @@ test("the week shows each day's sessions by the hour, and those at no set time o
   await expect(app.locator("main section [data-day-session]", { hasText: "e2e week block" })).toBeVisible();
 });
 
+type Planned = Session & { day: string; start: string | null; end: string | null; alert_start: boolean };
+const plannedAs = async (app: Page, title: string) =>
+  (await invoke<Planned[]>(app, "sessions_list", { from: day(-1), to: day(10) })).find((s) => s.title === title);
+
+/** Drags with real mouse events, in small steps, from a point to another. */
+async function drag(app: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  await app.mouse.move(from.x, from.y);
+  await app.mouse.down();
+  await app.mouse.move(from.x + 8, from.y + 8, { steps: 3 });
+  await app.mouse.move(to.x, to.y, { steps: 15 });
+  await app.mouse.up();
+}
+
+test("the month plans on any day: the New session button, a day picked meanwhile, a day's +, a chip dragged", async ({ app }) => {
+  // Days to come, shown in this month's six weeks: a past one would carry over back to today.
+  const [first, second, third] = [day(2), day(3), day(4)];
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-view=dayGridMonth]").click();
+  await app.locator("[data-cal-today]").click();
+
+  // The button plans on the day picked; a day picked while it is open is where it goes.
+  await app.locator("[data-cal-new]").click();
+  await app.locator("[data-session-title]").fill("e2e month planned");
+  await app.locator(`td[data-date="${first}"] .fc-daygrid-day-top`).click();
+  await expect(app.locator("[data-session-editor=new]")).toBeVisible();
+  await expect(app.locator(`td[data-date="${first}"]`)).toHaveClass(/vity-selected/);
+  await app.locator("[data-session-save]").click();
+  await expect.poll(async () => (await plannedAs(app, "e2e month planned"))?.day).toBe(first);
+
+  // Its chip drags onto another day.
+  const chip = app.locator(`td[data-date="${first}"] [data-cal-chip]`, { hasText: "e2e month planned" });
+  const from = (await chip.boundingBox())!;
+  const to = (await app.locator(`td[data-date="${second}"]`).boundingBox())!;
+  await drag(app, { x: from.x + 10, y: from.y + from.height / 2 }, { x: to.x + to.width / 2, y: to.y + to.height - 16 });
+  await expect.poll(async () => (await plannedAs(app, "e2e month planned"))?.day).toBe(second);
+
+  // A day's "+" (on hover) plans a session there.
+  await app.locator(`td[data-date="${third}"]`).hover();
+  await app.locator(`[data-cal-add="${third}"]`).click();
+  await app.locator("[data-session-title]").fill("e2e month plus");
+  await app.locator("[data-session-save]").click();
+  await expect.poll(async () => (await plannedAs(app, "e2e month plus"))?.day).toBe(third);
+});
+
+test("the week plans on any day: its top row's free space, an hour given by a drag, a block dragged to another day", async ({ app }) => {
+  // Two days to come in one week (today counts if it is the only other one).
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-view=week]").click();
+  await app.locator("[data-cal-today]").click();
+  if (!(await app.locator(`[data-agenda-track="${day(1)}"]`).count())) await app.keyboard.press("ArrowRight");
+  const a = day(1);
+  const b = (await app.locator(`[data-agenda-track="${day(2)}"]`).count()) ? day(2) : day(0);
+  const week = app.locator("[data-week]");
+
+  // The free space of a day's top row plans a session at no set time.
+  await week.locator(`[data-drop-date="${a}"]`).hover();
+  await week.locator(`[data-week-add="${a}"]`).click();
+  await expect(app.locator("[data-session-start]")).toHaveCount(0);
+  await app.locator("[data-session-title]").fill("e2e week fit");
+  await app.locator("[data-session-save]").click();
+  const chip = week.locator("[data-week-untimed]", { hasText: "e2e week fit" });
+  await expect(chip).toBeVisible();
+
+  // Dragged onto 10:00 of a day, it gets that time, an hour long, and rings.
+  await week.evaluate((el) => (el.scrollTop = 16 + 9 * 48));
+  const track = (await week.locator(`[data-agenda-track="${b}"]`).boundingBox())!;
+  const ten = track.y + (10 * 60 * track.height) / (24 * 60) + 6;
+  const c = (await chip.boundingBox())!;
+  await drag(app, { x: c.x + 10, y: c.y + c.height / 2 }, { x: track.x + track.width / 2, y: ten });
+  await expect
+    .poll(async () => {
+      const s = await plannedAs(app, "e2e week fit");
+      return s && [s.day, s.start, s.end, s.alert_start];
+    })
+    .toEqual([b, "10:00", "11:00", true]);
+
+  // Its block drags onto another day, at the same time.
+  const block = week.locator(`[data-agenda-track="${b}"] [data-session-block]`, { hasText: "e2e week fit" });
+  const k = (await block.boundingBox())!;
+  const other = (await week.locator(`[data-agenda-track="${a}"]`).boundingBox())!;
+  await drag(app, { x: k.x + k.width / 2, y: k.y + 10 }, { x: other.x + other.width / 2, y: k.y + 10 });
+  await expect
+    .poll(async () => {
+      const s = await plannedAs(app, "e2e week fit");
+      return s && [s.day, s.start];
+    })
+    .toEqual([a, "10:00"]);
+  await expect(week.locator(`[data-agenda-track="${a}"] [data-session-block]`, { hasText: "e2e week fit" })).toBeVisible();
+});
+
 test("a session repeats every day; changed from one on, then deleted with the next ones", async ({ app }) => {
   const titles = async (from: number, to: number) =>
     (await invoke<Session[]>(app, "sessions_list", { from: day(from), to: day(to) }))

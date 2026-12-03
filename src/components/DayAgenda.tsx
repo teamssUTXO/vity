@@ -1,11 +1,12 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type React from "react";
 import type { CSSProperties, PointerEvent, ReactNode, Ref } from "react";
-import { Bell, Check } from "lucide-react";
+import { Bell, Check, Plus } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Alert } from "../lib/alerts";
 import { fromIsoDay } from "../lib/dates";
-import { TINT, colorOf, endMin, fromMin, nowMin, toMin, type Session } from "../lib/sessions";
+import { TINT, canMove, colorOf, endMin, fromMin, nowMin, toMin, type Session } from "../lib/sessions";
+import { useDraggableSession } from "./NoteDnd";
 import { RepeatMark } from "./RepeatPicker";
 
 /** Height of one hour, and the step times snap to. */
@@ -28,7 +29,6 @@ const snap = (min: number) => Math.round(min / SNAP) * SNAP;
 
 type Timed = Session & { start: string; end: string };
 const isTimed = (s: Session): s is Timed => s.start !== null && s.end !== null;
-const canMove = (s: Session) => s.state === "planned" || s.state === "missed" || s.state === "skipped";
 const same = (a: [number, number], b: [number, number]) => a[0] === b[0] && a[1] === b[1];
 
 /**
@@ -66,7 +66,8 @@ function columns(list: Timed[], at: (s: Timed) => [number, number]) {
 
 type Drag =
   | { kind: "create"; from: number; to: number }
-  | { kind: "move"; id: number; grab: number; start: number; len: number; moved: boolean }
+  /** `to`: the day it is over (a week's other column), `dx` how far that column is. */
+  | { kind: "move"; id: number; grab: number; start: number; len: number; moved: boolean; to: string; dx: number }
   | { kind: "resize"; id: number; start: number; end: number };
 
 export type AgendaHandle = {
@@ -95,8 +96,8 @@ type ColumnProps = {
   ghost?: { start: number; end: number; title: string; id?: number } | null;
   onCreate: (day: string, start: string, end: string, anchor: DOMRect) => void;
   onOpen: (s: Session, anchor: DOMRect) => void;
-  /** A block moved or resized; a promise that fails puts it back. */
-  onChange: (s: Session, start: string, end: string) => Promise<unknown> | void;
+  /** A block moved (maybe to another day of the week) or resized; a promise that fails puts it back. */
+  onChange: (s: Session, start: string, end: string, day: string) => Promise<unknown> | void;
 };
 
 /**
@@ -144,10 +145,23 @@ export function AgendaColumn({
   const place = (s: Timed): [number, number] => (landed?.id === s.id ? landed.at : given(s));
   const land = (s: Timed, start: string, end: string) => {
     setLanded({ id: s.id, from: given(s), at: [toMin(start), toMin(end) + s.extra_min] });
-    onChange(s, start, end)?.catch((e) => {
+    onChange(s, start, end, day)?.catch((e) => {
       console.warn("[vity] session", e);
       setLanded(null);
     });
+  };
+
+  /** A block dropped on another day: hidden here until the data takes it there. */
+  const [away, setAway] = useState<number | null>(null);
+  if (away !== null && !timed.some((s) => s.id === away)) setAway(null);
+  /** The column under `x` among the week's (this one alone on a day). */
+  const columnAt = (x: number) => {
+    const own = track.current!;
+    for (const el of own.parentElement!.querySelectorAll<HTMLElement>("[data-agenda-track]")) {
+      const box = el.getBoundingClientRect();
+      if (x >= box.left && x < box.right) return el;
+    }
+    return own;
   };
 
   const minuteAt = (y: number) => {
@@ -191,7 +205,7 @@ export function AgendaColumn({
       if (box.bottom - y <= EDGE && (canMove(s) || s.state === "running" || s.state === "paused")) {
         target = { kind: "resize", id: s.id, start, end };
       } else {
-        target = { kind: "move", id: s.id, grab: minuteAt(y) - start, start, len: end - start, moved: false };
+        target = { kind: "move", id: s.id, grab: minuteAt(y) - start, start, len: end - start, moved: false, to: day, dx: 0 };
       }
     } else {
       const at = Math.floor(minuteAt(y) / SNAP) * SNAP;
@@ -217,7 +231,9 @@ export function AgendaColumn({
       // Its end stays within the day (23:59 at most): a block keeps its length.
       const last = Math.floor((DAY_END - 1 - d.len) / SNAP) * SNAP;
       const start = Math.max(0, Math.min(last, snap(at - d.grab)));
-      setDrag({ ...d, start, moved: true });
+      const col = columnAt(e.clientX);
+      const dx = col.getBoundingClientRect().left - track.current!.getBoundingClientRect().left;
+      setDrag({ ...d, start, moved: true, to: col.dataset.agendaTrack!, dx });
     }
   };
 
@@ -239,6 +255,12 @@ export function AgendaColumn({
     if (!s) return;
     if (d.kind === "resize") {
       if (d.end !== place(s)[1]) land(s, fromMin(d.start), fromMin(d.end - s.extra_min));
+    } else if (d.moved && d.to !== day) {
+      setAway(s.id);
+      Promise.resolve(onChange(s, fromMin(d.start), fromMin(d.start + d.len), d.to)).catch((e) => {
+        console.warn("[vity] session", e);
+        setAway(null);
+      });
     } else if (d.moved && d.start !== place(s)[0]) {
       land(s, fromMin(d.start), fromMin(d.start + d.len));
     } else if (!d.moved) {
@@ -281,16 +303,19 @@ export function AgendaColumn({
           }}
         >
           {timed.map((s) => {
+            if (s.id === away) return null;
             const [a, b] = span(s);
             const { col, cols: n } = cols.get(s.id)!;
             const tint = TINT[colorOf(s)];
             const short = px(b - a) < 38;
             const faded = s.state === "missed" || s.state === "skipped";
+            // Over another day of the week, it takes that whole column.
+            const elsewhere = drag?.kind === "move" && drag.id === s.id && drag.to !== day ? drag.dx : null;
             const style: CSSProperties = {
               top: px(a) + 1,
               height: Math.max(px(b - a) - 2, 16),
-              left: `calc(${(col / n) * 100}% + 4px)`,
-              width: `calc(${100 / n}% - 6px)`,
+              left: elsewhere === null ? `calc(${(col / n) * 100}% + 4px)` : elsewhere + 4,
+              width: elsewhere === null ? `calc(${100 / n}% - 6px)` : `calc(100% - 6px)`,
               background: faded ? "transparent" : tint.bg,
               borderColor: tint.ink,
               ["--ink" as string]: tint.ink,
@@ -445,10 +470,32 @@ export function DayAgenda({
   );
 }
 
+/** A session at no set time on the week: opens on a click, drags to another day or onto an hour. */
+function UntimedChip({ session: s, onOpen }: { session: Session; onOpen: (s: Session, anchor: DOMRect) => void }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggableSession(s);
+  return (
+    <button
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      type="button"
+      data-week-untimed={s.id}
+      onClick={(e) => onOpen(s, e.currentTarget.getBoundingClientRect())}
+      // The same chip as the month's.
+      style={{ "--chip": TINT[colorOf(s)].ink, "--chip-bg": TINT[colorOf(s)].bg } as CSSProperties}
+      className={`vity-chip relative z-10 cursor-grab text-left ${s.state === "done" || s.state === "stopped" || s.state === "missed" ? "is-over" : ""} ${
+        s.state === "done" ? "is-done" : ""
+      } ${isDragging ? "opacity-40" : ""}`}
+    >
+      <span className="vity-chip-title">{s.title}</span>
+    </button>
+  );
+}
+
 /**
  * A week, day by day and hour by hour: the same columns as Today side by side,
  * under a row for each day's sessions at no set time. A click on a day's name
- * opens that day.
+ * opens that day; one on the free space of its row plans a session at no set time.
  */
 export function WeekAgenda({
   days,
@@ -457,9 +504,13 @@ export function WeekAgenda({
   intl,
   onPickDay,
   onOpenUntimed,
+  onAddUntimed,
+  ghost,
   ready = true,
   ...rest
 }: Omit<ColumnProps, "day" | "isToday" | "list" | "ref" | "ghost" | "reminders"> & {
+  /** As a day's `ghost`, on its day: the session held in the editor is drawn there, not on its own day. */
+  ghost?: (NonNullable<ColumnProps["ghost"]> & { day: string }) | null;
   ready?: boolean;
   days: string[];
   today: string;
@@ -467,7 +518,9 @@ export function WeekAgenda({
   intl: string;
   onPickDay: (day: string) => void;
   onOpenUntimed: (s: Session, anchor: DOMRect) => void;
+  onAddUntimed: (day: string) => void;
 }) {
+  const { t } = useI18n();
   const scroller = useRef<HTMLDivElement>(null);
   useOpenAt(scroller, days[0], list, false, ready);
   const cols = { gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))` };
@@ -507,23 +560,20 @@ export function WeekAgenda({
       <div className="grid border-b border-line" style={cols}>
         <span />
         {days.map((d) => (
-          <div key={d} data-drop-date={d} className="flex min-h-8 min-w-0 flex-col gap-1 border-l border-line p-1">
+          <div key={d} data-drop-date={d} className="relative flex min-h-8 min-w-0 flex-col gap-1 border-l border-line p-1">
+            <button
+              type="button"
+              data-week-add={d}
+              aria-label={t("calendar.addOn", { day: new Intl.DateTimeFormat(intl, { weekday: "long", day: "numeric", month: "long" }).format(fromIsoDay(d)) })}
+              onClick={() => onAddUntimed(d)}
+              className="absolute inset-0 flex items-center justify-end pr-2 text-faint opacity-0 transition-opacity hover:bg-soft/60 hover:opacity-100 focus-visible:opacity-100"
+            >
+              <Plus aria-hidden className="size-3.5" />
+            </button>
             {list
               .filter((s) => s.day === d && s.start === null && s.state !== "skipped")
               .map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  data-week-untimed={s.id}
-                  onClick={(e) => onOpenUntimed(s, e.currentTarget.getBoundingClientRect())}
-                  // The same chip as the month's.
-                  style={{ "--chip": TINT[colorOf(s)].ink, "--chip-bg": TINT[colorOf(s)].bg } as CSSProperties}
-                  className={`vity-chip text-left ${s.state === "done" || s.state === "stopped" || s.state === "missed" ? "is-over" : ""} ${
-                    s.state === "done" ? "is-done" : ""
-                  }`}
-                >
-                  <span className="vity-chip-title">{s.title}</span>
-                </button>
+                <UntimedChip key={s.id} session={s} onOpen={onOpenUntimed} />
               ))}
           </div>
         ))}
@@ -538,7 +588,8 @@ export function WeekAgenda({
               compact
               day={d}
               isToday={d === today}
-              list={list.filter((s) => s.day === d)}
+              list={list.filter((s) => s.day === d && !(ghost?.id === s.id && ghost.day !== d))}
+              ghost={ghost?.day === d ? ghost : null}
             />
           ))}
         </div>

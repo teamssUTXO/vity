@@ -6,7 +6,9 @@ import { NoteLink } from "../components/NoteLink";
 import { NowCard } from "../components/NowCard";
 import { IconButton } from "../components/ui";
 import { PlayMenu } from "../components/PlayMenu";
-import { SessionEditor, newInput, type EditorOpen, type Slot } from "../components/SessionEditor";
+import { SessionCard, type CardOpen } from "../components/SessionCard";
+import { SessionEditor } from "../components/SessionEditor";
+import { newInput, type EditorOpen } from "../components/sessionDraft";
 import { useI18n } from "../i18n";
 import { alerts, nextTime } from "../lib/alerts";
 import type { AppStatus } from "../lib/api";
@@ -14,7 +16,8 @@ import { useBump, useData } from "../lib/data";
 import { formatDay, todayIso } from "../lib/dates";
 import { useRoute } from "../lib/route";
 import { useShortcuts } from "../lib/shortcuts";
-import { TINT, colorOf, formatDuration, fromMin, inputOf, isActive, sessions, toMin, workedSecs, type Session, type SessionInput } from "../lib/sessions";
+import { TINT, canMove, colorOf, formatDuration, fromMin, inputOf, isActive, sessions, toMin, workedSecs, type Session, type SessionInput } from "../lib/sessions";
+import { useMoveSession } from "../lib/useMoveSession";
 
 const DRAG_START = 5;
 const SNAP = 15;
@@ -31,7 +34,7 @@ function FitList({
 }: {
   list: Session[];
   day: Session[];
-  onOpen: (s: Session, anchor: DOMRect) => void;
+  onOpen: (s: Session) => void;
   onDrag: (d: Dragging | null) => void;
   onDrop: (d: Dragging) => void;
 }) {
@@ -70,12 +73,12 @@ function FitList({
     last.current = { session: p.s, x: e.clientX, y: e.clientY, start: null };
     onDrag(last.current);
   };
-  const up = (e: ReactPointerEvent<HTMLElement>) => {
+  const up = () => {
     const p = press.current;
     press.current = null;
     if (!p) return;
     if (p.dragging && last.current) onDrop(last.current);
-    else onOpen(p.s, e.currentTarget.getBoundingClientRect());
+    else onOpen(p.s);
     last.current = null;
     onDrag(null);
   };
@@ -151,7 +154,7 @@ function FitList({
               {/* Pointer presses open it on release (see `up`); this is for the keyboard. */}
               <button
                 type="button"
-                onClick={(e) => e.detail === 0 && onOpen(s, e.currentTarget.getBoundingClientRect())}
+                onClick={(e) => e.detail === 0 && onOpen(s)}
                 className="cursor-[inherit] truncate text-left text-[13.5px] font-medium"
               >
                 {s.title}
@@ -187,11 +190,11 @@ export function Today({ status }: { status: AppStatus | null }) {
   const bump = useBump();
   const today = todayIso();
   const agenda = useRef<AgendaHandle>(null);
-  const [editor, setEditor] = useState<(EditorOpen & { n: number }) | null>(null);
-  /** Where the session being edited would go, shown on the day. */
+  /** The card open on a session or an hour, and the full editor it can hand over to. */
+  const [card, setCard] = useState<(CardOpen & { n: number }) | null>(null);
+  const [full, setFull] = useState<(EditorOpen & { n: number }) | null>(null);
+  /** Where the session being planned or changed would go, shown on the day. */
   const [draft, setDraft] = useState<SessionInput | null>(null);
-  /** A slot picked on the day while the editor is open. */
-  const [slot, setSlot] = useState<Slot | null>(null);
   const [dragging, setDragging] = useState<Dragging | null>(null);
   const { data: loaded } = useData(() => sessions.list(today, today), [today]);
   const list = loaded ?? [];
@@ -205,31 +208,37 @@ export function Today({ status }: { status: AppStatus | null }) {
   const counted = list.filter((s) => s.state !== "skipped").length;
   const worked = list.reduce((sum, s) => sum + workedSecs(s), 0);
 
-  const edit = (o: EditorOpen) => {
-    setDraft(null);
-    setSlot(null);
-    setEditor((e) => ({ ...o, n: (e?.n ?? 0) + 1 }));
+  const openCard = (o: CardOpen) => {
+    setFull(null);
+    setDraft(o.input);
+    setCard((c) => ({ ...o, n: (c?.n ?? 0) + 1 }));
   };
-  const open = (s: Session) => edit({ session: s, input: inputOf(s), pages: s.pages });
+  /** A session's card, by what was pressed: its block, or its row to fit in. */
+  const open = (s: Session, anchor: string) => openCard({ session: s, input: inputOf(s), pages: s.pages, anchor });
   // N: a new session today, to give a time or not.
-  useShortcuts({ add: () => edit({ input: newInput(today), pages: [] }) });
+  useShortcuts({ add: () => openCard({ input: newInput(today), pages: [], anchor: "[data-fit-add]" }) });
   const close = useCallback(() => {
-    setEditor(null);
+    setCard(null);
+    setFull(null);
     setDraft(null);
   }, []);
-  // A slot picked on the day plans a session there, or moves the one being edited.
-  const pick = (day: string, start: string, end: string) =>
-    editor ? setSlot((s) => ({ day, start, end, n: (s?.n ?? 0) + 1 })) : edit({ input: newInput(day, start, end), pages: [] });
-  /** The session whose times the editor takes; a started one keeps its own, changed on the day. */
-  const held = editor?.session && !isActive(editor.session) ? editor.session.id : undefined;
+  const more = (o: EditorOpen) => {
+    setCard(null);
+    setFull((f) => ({ ...o, n: (f?.n ?? 0) + 1 }));
+  };
+  const moveTo = useMoveSession();
+  /** The session open in the card or editor is drawn at the times typed there; a started one keeps its own. */
+  const holder = (card ?? full)?.session;
+  const held = holder && !isActive(holder) ? holder.id : undefined;
   const ghost =
     dragging?.start != null
       ? { start: dragging.start, end: dragging.start + 60, title: dragging.session.title }
       : draft && draft.day === today && draft.start && draft.end
         ? { start: toMin(draft.start), end: toMin(draft.end), title: draft.title, id: held }
         : null;
-  const save = (s: Session, start: string, end: string, ring = s.alert_start) =>
-    sessions.update(s.id, { ...inputOf(s), start, end, alert_start: ring }).finally(bump);
+  // Moved on the day, with a way back; a running one only changes its end.
+  const save = (s: Session, start: string, end: string) =>
+    canMove(s) ? moveTo(s, today, start, end) : sessions.update(s.id, { ...inputOf(s), start, end }).finally(bump);
 
   // Dragged from "to fit in": where it would land, an hour long, on the quarter.
   const track = (d: Dragging | null) => {
@@ -242,7 +251,7 @@ export function Today({ status }: { status: AppStatus | null }) {
     if (at == null) return;
     const start = Math.floor(at / SNAP) * SNAP;
     // Given a time, it rings when it starts, like a session planned with one.
-    save(d.session, fromMin(start), fromMin(Math.min(start + 60, 24 * 60 - 1)), true).catch((e) => console.warn("[vity] session", e));
+    save(d.session, fromMin(start), fromMin(Math.min(start + 60, 24 * 60 - 1))).catch((e) => console.warn("[vity] session", e));
   };
 
   return (
@@ -268,7 +277,7 @@ export function Today({ status }: { status: AppStatus | null }) {
 
       <NowCard day={day} />
 
-      {/* The side column keeps its width, editor or list: the day never resizes. */}
+      {/* The day and, beside it, what is still to fit in. */}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 @[760px]:grid-cols-[minmax(0,1fr)_320px]">
         <section aria-label={t("today.agenda")} className="flex min-h-[420px] min-w-0 flex-col">
           <DayAgenda
@@ -279,12 +288,10 @@ export function Today({ status }: { status: AppStatus | null }) {
             list={list}
             reminders={reminders}
             ghost={ghost}
-            onCreate={pick}
-            onOpen={open}
-            // The session open in the editor takes its new times there, saved with the rest.
-            onChange={(s, start, end) =>
-              s.id === held ? setSlot((x) => ({ day: today, start, end, n: (x?.n ?? 0) + 1 })) : save(s, start, end)
-            }
+            // A slot picked on the hours: a card there.
+            onCreate={(day, start, end) => openCard({ input: newInput(day, start, end), pages: [], anchor: "[data-agenda-preview]" })}
+            onOpen={(s) => open(s, `[data-agenda] [data-session-block="${s.id}"]`)}
+            onChange={save}
             action={
               <button
                 type="button"
@@ -297,20 +304,10 @@ export function Today({ status }: { status: AppStatus | null }) {
             }
           />
         </section>
-        {/* The editor takes the place of the list while it is open, beside the day. */}
-        {editor ? (
-          <SessionEditor
-            key={editor.n}
-            docked
-            open={editor}
-            slot={slot}
-            onDraft={setDraft}
-            onClose={close}
-          />
-        ) : (
-          <FitList list={fit} day={day} onOpen={open} onDrag={track} onDrop={drop} />
-        )}
+        <FitList list={fit} day={day} onOpen={(s) => open(s, `[data-fit="${s.id}"]`)} onDrag={track} onDrop={drop} />
       </div>
+      {card && <SessionCard key={card.n} open={card} onClose={close} onMore={more} onDraft={setDraft} day={day} />}
+      {full && <SessionEditor key={full.n} open={full} onClose={close} onDraft={setDraft} />}
 
 
       {dragging && (

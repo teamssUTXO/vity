@@ -14,7 +14,7 @@ import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, STATUSES, type Page, type PagePatch, type Place, type Status } from "../lib/notes";
 import { useRoute } from "../lib/route";
-import type { NoteRef } from "../components/SessionEditor";
+import type { NoteRef } from "../components/sessionDraft";
 
 const SAVE_DELAY = 500;
 

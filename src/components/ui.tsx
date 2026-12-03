@@ -101,8 +101,10 @@ const EDGE = 8;
  * Places an open floating panel by its anchor, in fixed position, so a box that
  * scrolls (a side panel, a list) never cuts it: under the anchor (or over it, for
  * `side` "top"), flipped to the other side when that one has more room, aligned
- * on the anchor's `align` edge and kept inside the window. It follows the anchor
- * as things scroll, and its own size as it changes. `match`: as wide as the anchor.
+ * on the anchor's `align` edge and kept inside the window; `side` "beside" puts
+ * it at the anchor's right, or its left when there is no room. It follows the
+ * anchor as things scroll, and its own size as it changes. `match`: as wide as
+ * the anchor.
  *
  * The panel must be `fixed`, with no margin. A parent with a transform or a
  * filter (a blurred sticky header) holds fixed boxes: a probe beside the panel
@@ -112,7 +114,12 @@ export function useFloating(
   anchor: RefObject<HTMLElement | null>,
   panel: RefObject<HTMLElement | null>,
   open: boolean,
-  { align = "left", side = "bottom", gap = 4, match = false }: { align?: "left" | "right"; side?: "top" | "bottom"; gap?: number; match?: boolean } = {},
+  {
+    align = "left",
+    side = "bottom",
+    gap = 4,
+    match = false,
+  }: { align?: "left" | "right"; side?: "top" | "bottom" | "beside"; gap?: number; match?: boolean } = {},
 ) {
   useLayoutEffect(() => {
     const p = panel.current;
@@ -127,6 +134,16 @@ export function useFloating(
       const origin = probe.getBoundingClientRect();
       probe.remove();
       const { offsetWidth: w, offsetHeight: h } = p;
+      if (side === "beside") {
+        // On its right if it fits there, else on its left; its top at the anchor's, kept on screen.
+        const right = a.right + gap + w <= innerWidth - EDGE;
+        const left = right ? a.right + gap : a.left - gap - w >= EDGE ? a.left - gap - w : innerWidth - EDGE - w;
+        const top = Math.max(EDGE, Math.min(a.top, innerHeight - EDGE - h));
+        p.style.top = `${top - origin.top}px`;
+        p.style.left = `${Math.max(EDGE, left) - origin.left}px`;
+        p.style.transformOrigin = right ? "left top" : "right top";
+        return;
+      }
       const below = innerHeight - a.bottom - gap - EDGE;
       const above = a.top - gap - EDGE;
       const up = side === "top" ? above >= h || above > below : below < h && above > below;

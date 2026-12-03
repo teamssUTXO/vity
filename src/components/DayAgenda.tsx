@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type React from "react";
 import type { CSSProperties, PointerEvent, ReactNode, Ref } from "react";
-import { Bell, Check, Plus } from "lucide-react";
+import { Bell, Check } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Alert } from "../lib/alerts";
 import { fromIsoDay } from "../lib/dates";
@@ -94,8 +94,8 @@ type ColumnProps = {
   reminders?: Alert[];
   /** With an `id`, the times typed in that session's editor: the block shows them, in its column. */
   ghost?: { start: number; end: number; title: string; id?: number } | null;
-  onCreate: (day: string, start: string, end: string, anchor: DOMRect) => void;
-  onOpen: (s: Session, anchor: DOMRect) => void;
+  onCreate: (day: string, start: string, end: string) => void;
+  onOpen: (s: Session) => void;
   /** A block moved (maybe to another day of the week) or resized; a promise that fails puts it back. */
   onChange: (s: Session, start: string, end: string, day: string) => Promise<unknown> | void;
 };
@@ -188,10 +188,6 @@ export function AgendaColumn({
     },
   }));
 
-  const rectOf = (id: number) =>
-    track.current?.querySelector<HTMLElement>(`[data-session-block="${id}"]`)?.getBoundingClientRect() ??
-    track.current!.getBoundingClientRect();
-
   const onTrackDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     const block = (e.target as Element).closest<HTMLElement>("[data-session-block]");
@@ -246,9 +242,7 @@ export function AgendaColumn({
     if (d.kind === "create") {
       const [a, b] = drag ? [Math.min(d.from, d.to), Math.max(d.from, d.to)] : [d.from, d.from + 60];
       const end = b - a < SNAP ? a + 60 : b;
-      const box = track.current!.getBoundingClientRect();
-      const anchor = new DOMRect(box.left, box.top + px(a), box.width, px(end - a));
-      onCreate(day, fromMin(a), fromMin(Math.min(end, DAY_END - 1)), anchor);
+      onCreate(day, fromMin(a), fromMin(Math.min(end, DAY_END - 1)));
       return;
     }
     const s = timed.find((x) => x.id === d.id);
@@ -264,7 +258,7 @@ export function AgendaColumn({
     } else if (d.moved && d.start !== place(s)[0]) {
       land(s, fromMin(d.start), fromMin(d.start + d.len));
     } else if (!d.moved) {
-      onOpen(s, rectOf(s.id));
+      onOpen(s);
     }
   };
 
@@ -331,7 +325,7 @@ export function AgendaColumn({
                 aria-label={`${s.title}, ${fromMin(a)} – ${fromMin(b)}`}
                 onClick={(e) => {
                   // Pointer clicks open from pointer up; this is for the keyboard.
-                  if (e.detail === 0) onOpen(s, e.currentTarget.getBoundingClientRect());
+                  if (e.detail === 0) onOpen(s);
                 }}
                 style={style}
                 className={`group absolute flex overflow-hidden rounded-lg border-l-[3px] text-left transition-[top,height,left,width,box-shadow,opacity] duration-150 ${
@@ -454,8 +448,6 @@ export function DayAgenda({
     <div
       ref={scroller}
       data-agenda={props.day}
-      // Its presses plan on it: they move or open what the editor holds, not leave it.
-      data-keeps-editor
       className="no-scrollbar relative h-full min-h-[360px] overflow-y-auto rounded-2xl border border-line bg-white"
     >
       <div data-agenda-head className="sticky top-0 z-20 flex h-10 items-center border-b border-line bg-white/95 px-4 backdrop-blur">
@@ -471,7 +463,7 @@ export function DayAgenda({
 }
 
 /** A session at no set time on the week: opens on a click, drags to another day or onto an hour. */
-function UntimedChip({ session: s, onOpen }: { session: Session; onOpen: (s: Session, anchor: DOMRect) => void }) {
+function UntimedChip({ session: s, onOpen }: { session: Session; onOpen: (s: Session) => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggableSession(s);
   return (
     <button
@@ -480,7 +472,7 @@ function UntimedChip({ session: s, onOpen }: { session: Session; onOpen: (s: Ses
       {...listeners}
       type="button"
       data-week-untimed={s.id}
-      onClick={(e) => onOpen(s, e.currentTarget.getBoundingClientRect())}
+      onClick={() => onOpen(s)}
       // The same chip as the month's.
       style={{ "--chip": TINT[colorOf(s)].ink, "--chip-bg": TINT[colorOf(s)].bg } as CSSProperties}
       className={`vity-chip relative z-10 cursor-grab text-left ${s.state === "done" || s.state === "stopped" || s.state === "missed" ? "is-over" : ""} ${
@@ -517,7 +509,7 @@ export function WeekAgenda({
   list: Session[];
   intl: string;
   onPickDay: (day: string) => void;
-  onOpenUntimed: (s: Session, anchor: DOMRect) => void;
+  onOpenUntimed: (s: Session) => void;
   onAddUntimed: (day: string) => void;
 }) {
   const { t } = useI18n();
@@ -531,8 +523,6 @@ export function WeekAgenda({
     <div
       ref={scroller}
       data-week={days[0]}
-      // Its presses plan on it: they move or open what the editor holds, not leave it.
-      data-keeps-editor
       className="no-scrollbar h-[clamp(420px,72vh,820px)] overflow-y-auto rounded-2xl border border-line"
     >
       <div className="sticky top-0 z-20 bg-white">
@@ -561,15 +551,14 @@ export function WeekAgenda({
         <span />
         {days.map((d) => (
           <div key={d} data-drop-date={d} className="relative flex min-h-8 min-w-0 flex-col gap-1 border-l border-line p-1">
+            {/* Its free space plans a session at no set time; its chips sit above. */}
             <button
               type="button"
               data-week-add={d}
               aria-label={t("calendar.addOn", { day: new Intl.DateTimeFormat(intl, { weekday: "long", day: "numeric", month: "long" }).format(fromIsoDay(d)) })}
               onClick={() => onAddUntimed(d)}
-              className="absolute inset-0 flex items-center justify-end pr-2 text-faint opacity-0 transition-opacity hover:bg-soft/60 hover:opacity-100 focus-visible:opacity-100"
-            >
-              <Plus aria-hidden className="size-3.5" />
-            </button>
+              className="absolute inset-0 transition-colors hover:bg-soft/70"
+            />
             {list
               .filter((s) => s.day === d && s.start === null && s.state !== "skipped")
               .map((s) => (

@@ -9,7 +9,7 @@ test.afterEach(async ({ app }) => {
   await cleanup(app);
 });
 
-test("plan a session on a day by typing, drag it onto another day, open it", async ({ app }) => {
+test("a day's card plans a session there; dragged onto another day, it opens in its card", async ({ app }) => {
   const today = day(0);
   // A day to come (shown in this month's six weeks): a past one would carry over back to today.
   const other = day(2);
@@ -17,12 +17,14 @@ test("plan a session on a day by typing, drag it onto another day, open it", asy
   await app.locator("[data-view=dayGridMonth]").click();
   await app.locator(`td[data-date="${today}"] .fc-daygrid-day-top`).click();
 
-  const input = app.locator(`[data-day-input="${today}"]`);
-  await input.fill("e2e typed session");
-  await input.press("Enter");
-  // The row keeps its look and stays ready for the next one.
-  await expect(input).toHaveValue("");
-  await expect(input).toHaveAttribute("placeholder", /./);
+  // A press on the day opens a card beside it, ready to type in; Enter plans.
+  const card = app.locator("[data-session-card]");
+  await expect(card).toHaveAttribute("data-session-card", "new");
+  await expect(app.locator("[data-session-title]")).toBeFocused();
+  await app.keyboard.type("e2e typed session");
+  await app.keyboard.press("Enter");
+  await expect(card).toHaveCount(0);
+  await expect(app.locator("[data-toast]")).toContainText("e2e typed session");
   const row = app.locator("main section [data-day-session]", { hasText: "e2e typed session" });
   await expect(row).toBeVisible();
   // The day shows it, in the month.
@@ -40,14 +42,13 @@ test("plan a session on a day by typing, drag it onto another day, open it", asy
     .toBe(true);
   await expect(row).toHaveCount(0);
 
-  // On its new day, clicking the row opens it; Escape leaves it as it was.
-  await app.locator(`td[data-date="${other}"] .fc-daygrid-day-top`).click();
-  await row.click();
+  // Its chip in the month opens its card; Escape leaves it as it was. So does its row, on its day.
+  await app.locator(`td[data-date="${other}"] [data-cal-chip]`, { hasText: "e2e typed session" }).click();
+  await expect(card).not.toHaveAttribute("data-session-card", "new");
   await expect(app.locator("[data-session-title]")).toHaveValue("e2e typed session");
   await app.keyboard.press("Escape");
-  await expect(app.locator("[data-session-editor]")).toHaveCount(0);
-  // Its chip in the month opens it too.
-  await app.locator(`td[data-date="${other}"] [data-cal-chip]`, { hasText: "e2e typed session" }).click();
+  await expect(card).toHaveCount(0);
+  await row.click();
   await expect(app.locator("[data-session-title]")).toHaveValue("e2e typed session");
   await app.keyboard.press("Escape");
 });
@@ -83,35 +84,55 @@ async function drag(app: Page, from: { x: number; y: number }, to: { x: number; 
   await app.mouse.up();
 }
 
-test("the month plans on any day: the New session button, a day picked meanwhile, a day's +, a chip dragged", async ({ app }) => {
+test("the month: a day's list and the New session button plan by a card; a chip dragged goes back with Undo; a changed card stays", async ({ app }) => {
   // Days to come, shown in this month's six weeks: a past one would carry over back to today.
-  const [first, second, third] = [day(2), day(3), day(4)];
+  const [first, second] = [day(2), day(3)];
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
   await app.locator("[data-cal-today]").click();
+  const card = app.locator("[data-session-card]");
+  const title = app.locator("[data-session-title]");
 
-  // The button plans on the day picked; a day picked while it is open is where it goes.
-  await app.locator("[data-cal-new]").click();
-  await app.locator("[data-session-title]").fill("e2e month planned");
+  // A day picked (its card left with Escape), its list plans one more, at set times.
   await app.locator(`td[data-date="${first}"] .fc-daygrid-day-top`).click();
-  await expect(app.locator("[data-session-editor=new]")).toBeVisible();
-  await expect(app.locator(`td[data-date="${first}"]`)).toHaveClass(/vity-selected/);
-  await app.locator("[data-session-save]").click();
-  await expect.poll(async () => (await plannedAs(app, "e2e month planned"))?.day).toBe(first);
+  await app.keyboard.press("Escape");
+  await app.locator("[data-day-add]").click();
+  await title.fill("e2e month planned");
+  await card.locator("[data-session-timed=true]").click();
+  await app.keyboard.press("Enter");
+  await expect
+    .poll(async () => {
+      const s = await plannedAs(app, "e2e month planned");
+      return s && [s.day, s.start, s.end];
+    })
+    .toEqual([first, "09:00", "10:00"]);
 
-  // Its chip drags onto another day.
-  const chip = app.locator(`td[data-date="${first}"] [data-cal-chip]`, { hasText: "e2e month planned" });
+  // Its chip drags onto another day; Undo puts it back.
+  const chip = app.locator("[data-cal-chip]", { hasText: "e2e month planned" });
   const from = (await chip.boundingBox())!;
   const to = (await app.locator(`td[data-date="${second}"]`).boundingBox())!;
   await drag(app, { x: from.x + 10, y: from.y + from.height / 2 }, { x: to.x + to.width / 2, y: to.y + to.height - 16 });
   await expect.poll(async () => (await plannedAs(app, "e2e month planned"))?.day).toBe(second);
+  await app.locator("[data-toast-undo]").click();
+  await expect.poll(async () => (await plannedAs(app, "e2e month planned"))?.day).toBe(first);
 
-  // A day's "+" (on hover) plans a session there.
-  await app.locator(`td[data-date="${third}"]`).hover();
-  await app.locator(`[data-cal-add="${third}"]`).click();
-  await app.locator("[data-session-title]").fill("e2e month plus");
-  await app.locator("[data-session-save]").click();
-  await expect.poll(async () => (await plannedAs(app, "e2e month plus"))?.day).toBe(third);
+  // The button plans on the day picked (where the chip was dropped), its card under it.
+  await app.locator("[data-cal-new]").click();
+  await expect(card).toHaveAttribute("data-session-card", "new");
+  await title.fill("e2e month button");
+  await card.locator("[data-session-save]").click();
+  await expect.poll(async () => (await plannedAs(app, "e2e month button"))?.day).toBe(second);
+
+  // A card opens to read; changed, a press elsewhere keeps it; Escape leaves it as it was.
+  await chip.click();
+  await expect(card.locator("[data-session-save]")).toHaveCount(0);
+  await title.fill("e2e month renamed");
+  await app.locator(`td[data-date="${second}"] .fc-daygrid-day-top`).click();
+  await expect(card).not.toHaveAttribute("data-session-card", "new");
+  await expect(title).toHaveValue("e2e month renamed");
+  await app.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  expect((await plannedAs(app, "e2e month planned"))?.day).toBe(first);
 });
 
 test("the week plans on any day: its top row's free space, an hour given by a drag, a block dragged to another day", async ({ app }) => {
@@ -170,14 +191,17 @@ test("a session repeats every day; changed from one on, then deleted with the ne
   });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
+  // Its day picked (the card it opens left with Escape), then the session's row: its card.
   const open = async (offset: number, title: string) => {
     await app.locator(`td[data-date="${day(offset)}"] .fc-daygrid-day-top`).click();
+    await app.keyboard.press("Escape");
     await app.locator("main section [data-day-session]", { hasText: title }).click();
     await expect(app.locator("[data-session-title]")).toHaveValue(title);
   };
 
-  // Every day, from the editor.
+  // Every day, from the full editor ("more options").
   await open(1, "e2e daily");
+  await app.locator("[data-session-more]").click();
   await app.locator("[data-repeat-preset=daily]").click();
   // Repeating, "until" shows right away, for good by default.
   await expect(app.locator("[data-repeat-until]")).toBeVisible();
@@ -252,7 +276,7 @@ test("a note planned in a session shows on its day, on Today and in the note", a
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-cal-today]").click();
   await app.locator("main section [data-day-session]", { hasText: "e2e planned note" }).locator(`[data-note-link="${page.id}"]`).click();
-  await expect(app.locator("[data-session-editor]")).toHaveCount(0);
+  await expect(app.locator("[data-session-card]")).toHaveCount(0);
   await expect(app.locator("[data-note-next-session]")).toBeVisible();
 });
 
@@ -334,10 +358,11 @@ test("Today: a session opened among others stays in its column", async ({ app })
   expect(boxA.x + boxA.width).toBeLessThanOrEqual(boxB.x);
 });
 
-test("Today: a dropped block shows where it lands at once, keeps its length, and moves in its editor when open", async ({ app }) => {
+test("Today: a dropped block shows where it lands at once, keeps its length; dragged from its open card, Undo puts it back", async ({ app }) => {
   // Clear of now: a session reached by the clock starts.
   const now = new Date();
-  test.skip(now.getHours() * 60 + now.getMinutes() >= 21 * 60 + 50, "Too late in the day to drag a session at 22:00.");
+  // Its last move, to 21:45, is saved too: the clock must not reach it.
+  test.skip(now.getHours() * 60 + now.getMinutes() >= 21 * 60 + 30, "Too late in the day to drag a session to 21:45.");
   const s = await invoke<Session & { start: string; end: string }>(app, "session_create", {
     input: { title: "e2e dragged", day: day(0), start: "22:00", end: "23:00", color: "teal", page_ids: [], alert_start: false, alert_end: false },
   });
@@ -378,16 +403,17 @@ test("Today: a dropped block shows where it lands at once, keeps its length, and
   expect(await drag(2)).toEqual(["e2e dragged, 22:45 – 23:45"]);
   await expect.poll(times).toBe("22:45–23:45");
 
-  // Open in the editor, the move goes there, to be saved with the rest.
+  // Its card open (nothing changed), a drag leaves the card and moves it; Undo puts it back.
   await block.click({ position: { x: 30, y: 12 } });
   await expect(app.locator("[data-session-title]")).toHaveValue("e2e dragged");
   expect(await drag(-1)).toEqual(["e2e dragged, 21:45 – 22:45"]);
-  await expect(app.locator("[data-session-start]")).toHaveValue("21:45");
-  await expect(app.locator("[data-session-save]")).toBeVisible();
-  expect(await times()).toBe("22:45–23:45");
+  await expect(app.locator("[data-session-card]")).toHaveCount(0);
+  await expect.poll(times).toBe("21:45–22:45");
+  await app.locator("[data-toast-undo]").click();
+  await expect.poll(times).toBe("22:45–23:45");
 });
 
-test("Today: a session opens to read, beside a day that keeps its width; Save shows once changed", async ({ app }) => {
+test("Today: a session opens to read in its card, the day keeping its width; Save shows once changed", async ({ app }) => {
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e quick note" });
   const s = await invoke<Session>(app, "session_create", {
     input: { title: "e2e quick look", day: day(0), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
@@ -395,7 +421,7 @@ test("Today: a session opens to read, beside a day that keeps its width; Save sh
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-nav=today]").click();
   const agenda = app.locator("[data-agenda]");
-  const editor = app.locator("[data-session-editor]");
+  const editor = app.locator("[data-session-card]");
   const save = app.locator("[data-session-save]");
   const title = app.locator("[data-session-title]");
   const width = async () => (await agenda.boundingBox())!.width;
@@ -654,7 +680,7 @@ test("the keyboard goes everywhere: pages, the shortcuts help, the calendar, a n
   await expect(view).toHaveAttribute("data-view", "dayGridMonth");
   // N plans a session on the day picked.
   await app.keyboard.press("n");
-  await expect(app.locator("[data-session-editor=new]")).toBeVisible();
+  await expect(app.locator("[data-session-card=new]")).toBeVisible();
   await app.keyboard.press("Escape");
   // On the reminders, N goes to writing one; there, letters are typed, not shortcuts.
   await app.keyboard.press("Control+3");

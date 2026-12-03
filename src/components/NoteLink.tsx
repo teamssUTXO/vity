@@ -1,13 +1,14 @@
 import { FileText } from "lucide-react";
 import { useI18n } from "../i18n";
 import { useRoute } from "../lib/route";
-import type { NoteRef } from "./SessionEditor";
+import type { NoteRef } from "./sessionDraft";
 
 /**
- * A note of a session, opening the note. It sits inside rows that open or drag
- * the session on a press: its own presses stop here.
+ * A note of a session, opening the note (or doing `onOpen`, which opens it its
+ * own way). It sits inside rows that open or drag the session on a press: its
+ * own presses stop here.
  */
-export function NoteLink({ note, className = "max-w-[240px]" }: { note: NoteRef; className?: string }) {
+export function NoteLink({ note, onOpen, className = "max-w-[240px]" }: { note: NoteRef; onOpen?: () => void; className?: string }) {
   const { t } = useI18n();
   const { go } = useRoute();
   const title = note.title || t("common.untitled");
@@ -21,7 +22,8 @@ export function NoteLink({ note, className = "max-w-[240px]" }: { note: NoteRef;
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
-        go({ view: "page", id: note.id, place: note.space_id ?? "inbox" });
+        if (onOpen) onOpen();
+        else go({ view: "page", id: note.id, place: note.space_id ?? "inbox" });
       }}
       className={`flex min-w-0 items-center gap-1 rounded-sm underline-offset-2 transition-colors hover:text-ink hover:underline ${className}`}
     >

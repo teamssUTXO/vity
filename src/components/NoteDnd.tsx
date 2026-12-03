@@ -14,7 +14,8 @@ import {
 import { useI18n } from "../i18n";
 import { useBump } from "../lib/data";
 import { notes, type PageSummary } from "../lib/notes";
-import { TINT, colorOf, fromMin, moveSession, sessions, toMin, type Session } from "../lib/sessions";
+import { TINT, colorOf, fromMin, sessions, toMin, type Session } from "../lib/sessions";
+import { useMoveSession } from "../lib/useMoveSession";
 import { PageIcon } from "./ui";
 
 /**
@@ -90,6 +91,7 @@ function Ghost({ item, at }: { item: Dragged; at: number | null }) {
 
 export function NoteDnd({ children }: { children: ReactNode }) {
   const bump = useBump();
+  const moveTo = useMoveSession();
   const [dragged, setDragged] = useState<Dragged | null>(null);
   const [at, setAt] = useState<number | null>(null);
   const hovered = useRef<HTMLElement | null>(null);
@@ -125,8 +127,8 @@ export function NoteDnd({ children }: { children: ReactNode }) {
     const times = target.start === undefined ? null : timesAt("session" in item ? item.session : null, target.start);
     if ("session" in item) {
       const s = item.session;
-      if (times) work = moveSession(s, target.date!, ...times);
-      else if (target.date && target.date !== s.day) work = moveSession(s, target.date, s.start, s.end);
+      if (times) work = moveTo(s, target.date!, ...times);
+      else if (target.date && target.date !== s.day) work = moveTo(s, target.date, s.start, s.end);
     } else if (target.date) {
       // Planned that day: at that time, or at none (it waits in "to fit in").
       work = sessions.create({

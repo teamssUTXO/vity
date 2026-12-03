@@ -441,30 +441,6 @@ mark {
   color: #fff;
   font-weight: 600;
 }
-/* Month: a "+" at the day's top right, shown on hover, plans a session that day. */
-.vity-cal-body .fc-dayGridMonth-view .fc-daygrid-day-number {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: space-between;
-}
-.vity-day-add {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  color: var(--color-muted);
-  opacity: 0;
-  transition: opacity 120ms, background-color 120ms;
-}
-.fc-daygrid-day:hover .vity-day-add {
-  opacity: 1;
-}
-.vity-day-add:hover {
-  background: var(--color-soft-2);
-  color: var(--color-ink);
-}
 /* A day item dragged from the list is over this day. */
 .vity-cal-body .vity-drop-target {
   background: var(--color-info-bg) !important;

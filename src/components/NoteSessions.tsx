@@ -4,7 +4,8 @@ import { useI18n } from "../i18n";
 import { useData } from "../lib/data";
 import { formatDay, todayIso } from "../lib/dates";
 import { formatDuration, inputOf, sessions, workedSecs } from "../lib/sessions";
-import { SessionEditor, newInput, type EditorOpen, type NoteRef } from "./SessionEditor";
+import { SessionEditor } from "./SessionEditor";
+import { newInput, type EditorOpen, type NoteRef } from "./sessionDraft";
 
 const ghost =
   "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-faint transition-colors hover:bg-soft hover:text-muted [&>svg]:size-[14px]";

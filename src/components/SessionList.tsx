@@ -1,16 +1,13 @@
-import { useRef, useState } from "react";
 import { Check, CornerDownRight, Plus } from "lucide-react";
 import { useI18n } from "../i18n";
-import { useBump } from "../lib/data";
 import { formatDay } from "../lib/dates";
-import { TINT, colorOf, endMin, formatDuration, fromMin, sessions, workedSecs, type Session } from "../lib/sessions";
+import { TINT, colorOf, endMin, formatDuration, fromMin, workedSecs, type Session } from "../lib/sessions";
 import { useDraggableSession } from "./NoteDnd";
 import { NoteLink } from "./NoteLink";
 import { RepeatMark } from "./RepeatPicker";
-import { newInput } from "./SessionEditor";
 
 /** One session of the day: its time, colour, title, notes, and how it went. */
-function Row({ session, onOpen }: { session: Session; onOpen: (s: Session, anchor: DOMRect) => void }) {
+function Row({ session, onOpen }: { session: Session; onOpen: (s: Session) => void }) {
   const { t, intl } = useI18n();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggableSession(session);
   const s = session;
@@ -23,8 +20,8 @@ function Row({ session, onOpen }: { session: Session; onOpen: (s: Session, ancho
       {...attributes}
       {...listeners}
       data-day-session={s.id}
-      onClick={(e) => onOpen(s, e.currentTarget.getBoundingClientRect())}
-      onKeyDown={(e) => e.key === "Enter" && onOpen(s, e.currentTarget.getBoundingClientRect())}
+      onClick={() => onOpen(s)}
+      onKeyDown={(e) => e.key === "Enter" && onOpen(s)}
       className={`group flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-soft active:cursor-grabbing ${
         isDragging ? "opacity-40" : ""
       }`}
@@ -64,45 +61,17 @@ function Row({ session, onOpen }: { session: Session; onOpen: (s: Session, ancho
   );
 }
 
-/** Quiet "+ Add a session for this day": looks like text until you type. */
-function AddRow({ day }: { day: string }) {
+/** The sessions of one day (any time first, then by time), and a line to plan one more. Rows drag onto other days. */
+export function SessionList({
+  list,
+  onOpen,
+  onAdd,
+}: {
+  list: Session[];
+  onOpen: (s: Session) => void;
+  onAdd: () => void;
+}) {
   const { t } = useI18n();
-  const bump = useBump();
-  const [draft, setDraft] = useState("");
-  const ref = useRef<HTMLInputElement>(null);
-  const add = async () => {
-    const title = draft.trim();
-    if (!title) return;
-    setDraft("");
-    await sessions.create({ ...newInput(day), title });
-    bump();
-    ref.current?.focus();
-  };
-  return (
-    <label className="flex h-10 cursor-text items-center gap-3 rounded-xl px-3 text-faint transition-colors hover:text-muted">
-      <Plus aria-hidden className="size-[15px] shrink-0" strokeWidth={1.8} />
-      <input
-        ref={ref}
-        value={draft}
-        data-day-input={day}
-        placeholder={t("calendar.addSession")}
-        aria-label={t("calendar.addSession")}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") void add();
-          if (e.key === "Escape" && draft) {
-            e.preventDefault();
-            setDraft("");
-          }
-        }}
-        className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-[13px] placeholder:text-faint focus-visible:outline-none"
-      />
-    </label>
-  );
-}
-
-/** The sessions of one day (any time first, then by time), and a line to add one. Rows drag onto other days. */
-export function SessionList({ day, list, onOpen }: { day: string; list: Session[]; onOpen: (s: Session, anchor: DOMRect) => void }) {
   return (
     <div className="flex flex-col">
       <ul className="flex flex-col">
@@ -110,7 +79,15 @@ export function SessionList({ day, list, onOpen }: { day: string; list: Session[
           <Row key={s.id} session={s} onOpen={onOpen} />
         ))}
       </ul>
-      <AddRow day={day} />
+      <button
+        type="button"
+        data-day-add
+        onClick={onAdd}
+        className="flex h-10 items-center gap-3 rounded-xl px-3 text-left text-[13px] text-muted transition-colors hover:bg-soft hover:text-ink"
+      >
+        <Plus aria-hidden className="size-[15px] shrink-0" strokeWidth={1.8} />
+        {t("calendar.addSession")}
+      </button>
     </div>
   );
 }

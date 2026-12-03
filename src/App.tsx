@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { NoteDnd } from "./components/NoteDnd";
+import { Toaster } from "./components/Toaster";
 import { Palette } from "./components/Palette";
 import { ShortcutsDialog } from "./components/Shortcuts";
 import { Sidebar } from "./components/Sidebar";
@@ -167,6 +168,7 @@ function Shell() {
         <Palette onClose={() => setPalette(false)} onNewSpace={() => setCreatingSpace(true)} onShortcuts={() => setHelp(true)} />
       )}
       {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
+      <Toaster />
     </div>
   );
 }

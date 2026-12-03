@@ -8,13 +8,16 @@ import frLocale from "@fullcalendar/core/locales/fr";
 import type { DatesSetArg, DayCellContentArg, EventContentArg, EventInput } from "@fullcalendar/core";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { WeekAgenda } from "../components/DayAgenda";
-import { SessionEditor, newInput, type EditorOpen, type Slot } from "../components/SessionEditor";
+import { SessionCard, type CardOpen } from "../components/SessionCard";
+import { SessionEditor } from "../components/SessionEditor";
+import { newInput, type EditorOpen } from "../components/sessionDraft";
 import { SessionList } from "../components/SessionList";
 import { Button, IconButton } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { useBump, useData } from "../lib/data";
 import { ariaKeys, useShortcuts, withKeys, type ShortcutId } from "../lib/shortcuts";
+import { useMoveSession } from "../lib/useMoveSession";
 import { fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
 import {
   TINT,
@@ -25,7 +28,6 @@ import {
   fromMin,
   inputOf,
   isActive,
-  moveSession,
   sessions,
   toMin,
   workedSecs,
@@ -171,27 +173,31 @@ export function CalendarView() {
 
   const api = () => cal.current?.getApi();
 
-  const [editor, setEditor] = useState<(EditorOpen & { n: number }) | null>(null);
-  /** A slot picked on the week while the editor is open. */
-  const [slot, setSlot] = useState<Slot | null>(null);
-  const edit = (o: EditorOpen) => {
-    setSlot(null);
-    setEditor((e) => ({ ...o, n: (e?.n ?? 0) + 1 }));
-  };
-  /** What the editor holds, as typed: the week draws it where it would go. */
+  /** The card open on a session or a day, and the full editor it can hand over to. */
+  const [card, setCard] = useState<(CardOpen & { n: number }) | null>(null);
+  const [full, setFull] = useState<(EditorOpen & { n: number }) | null>(null);
+  /** What the card or editor holds, as typed: the week draws it where it would go. */
   const [draft, setDraft] = useState<SessionInput | null>(null);
+  const openCard = (o: CardOpen) => {
+    setFull(null);
+    setDraft(o.input);
+    setCard((c) => ({ ...o, n: (c?.n ?? 0) + 1 }));
+  };
   const close = useCallback(() => {
-    setEditor(null);
+    setCard(null);
+    setFull(null);
     setDraft(null);
   }, []);
-  /**
-   * Plans on a day (at these times): a new session, or, with the editor open, the
-   * one it holds moves there. A day alone keeps the times it has.
-   */
-  const plan = (day: string, start?: string, end?: string) =>
-    editor
-      ? setSlot((x) => ({ day, start, end, n: (x?.n ?? 0) + 1 }))
-      : edit({ input: newInput(day, start ?? null, end ?? null), pages: [] });
+  const more = (o: EditorOpen) => {
+    setCard(null);
+    setFull((f) => ({ ...o, n: (f?.n ?? 0) + 1 }));
+  };
+  /** A card to plan a session on a day (at these times), by what was pressed. */
+  const plan = (anchor: string, day: string, start: string | null = null, end: string | null = null, below = false) => {
+    setSelected(day);
+    openCard({ input: newInput(day, start, end), pages: [], anchor, below });
+  };
+  const moveTo = useMoveSession();
 
   const { data: rangeSessions } = useData(
     () => (range ? sessions.list(range.from, range.to) : Promise.resolve([])),
@@ -216,7 +222,11 @@ export function CalendarView() {
     }
     return m;
   }, [rangeSessions]);
-  const open = (s: Session) => edit({ session: s, input: inputOf(s), pages: s.pages });
+  /** A session's card, by what was pressed: its chip, its row, its block. */
+  const open = (s: Session, anchor: string) => {
+    setSelected(s.day);
+    openCard({ session: s, input: inputOf(s), pages: s.pages, anchor });
+  };
 
   /** The month shows each day's sessions, those at no set time first, then by the hour. */
   const events = useMemo<EventInput[]>(
@@ -244,15 +254,14 @@ export function CalendarView() {
       setView(next);
     });
   };
-  const planRef = useRef(plan);
-  planRef.current = plan;
+
   const viewRef = useRef(view);
   viewRef.current = view;
   const changeRef = useRef(changeView);
   changeRef.current = changeView;
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
-  /** The day being planned in the editor is the day shown, in the month on screen. */
+  /** The day being planned is the day shown, in the month on screen. */
   const follow = (d: SessionInput) => {
     setDraft(d);
     if (d.day === selectedRef.current) return;
@@ -260,19 +269,6 @@ export function CalendarView() {
     if (range && (d.day < range.from || d.day > range.to)) api()?.gotoDate(d.day);
   };
 
-  // Month: a double click on a day plans a session there.
-  useEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    const onDouble = (e: MouseEvent) => {
-      const at = e.target as Element;
-      if (at.closest(".fc-event, .fc-more-link, .fc-multimonth")) return;
-      const date = at.closest<HTMLElement>(".fc-daygrid-day[data-date]:not(.fc-day-disabled)")?.dataset.date;
-      if (date) planRef.current(date);
-    };
-    el.addEventListener("dblclick", onDouble);
-    return () => el.removeEventListener("dblclick", onDouble);
-  }, []);
 
   // Ctrl + wheel zooms between views instead of zooming the whole window.
   useEffect(() => {
@@ -325,26 +321,7 @@ export function CalendarView() {
    * (those still to do, or all of them once done: then grey); the month shows them.
    */
   const dayCell = (arg: DayCellContentArg) => {
-    if (arg.view.type !== "multiMonthYear") {
-      const day = toIsoDay(arg.date);
-      return (
-        <>
-          <span className="vity-day-num">{arg.date.getDate()}</span>
-          {/* Keyboards plan with N, on the day picked: no stop in every cell. */}
-          <button
-            type="button"
-            tabIndex={-1}
-            data-cal-add={day}
-            aria-label={t("calendar.addOn", { day: dayLabel(day) })}
-            title={t("calendar.addOn", { day: dayLabel(day) })}
-            onClick={() => edit({ input: newInput(day), pages: [] })}
-            className="vity-day-add"
-          >
-            <Plus aria-hidden className="size-3.5" />
-          </button>
-        </>
-      );
-    }
+    if (arg.view.type !== "multiMonthYear") return <span className="vity-day-num">{arg.date.getDate()}</span>;
     const c = counts.get(toIsoDay(arg.date));
     return (
       <span className="vity-mini-day">
@@ -375,10 +352,9 @@ export function CalendarView() {
     );
   };
 
-  function dayLabel(day: string) {
-    return new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(fromIsoDay(day));
-  }
-  const selectedLabel = dayLabel(selected);
+  const selectedLabel = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(
+    fromIsoDay(selected),
+  );
   const dayList = daySessions ?? [];
   const dayCount = dayList.filter((s) => s.state !== "skipped").length;
   const dayWorked = dayList.reduce((sum, s) => sum + workedSecs(s), 0);
@@ -398,17 +374,18 @@ export function CalendarView() {
     calMonth: () => changeView("dayGridMonth"),
     calWeek: () => changeView("week"),
     // A new session on the day picked.
-    add: () => edit({ input: newInput(selected), pages: [] }),
+    add: () => plan("[data-cal-new]", selected, null, null, true),
   });
   const move = (dir: 1 | -1) =>
     animate(dir > 0 ? "next" : "prev", () => (view === "week" ? setSelected(shiftDays(selected, 7 * dir)) : dir > 0 ? api()?.next() : api()?.prev()));
-  /** The session whose times the editor takes; a started one keeps its own, changed on the week. */
-  const held = editor?.session && !isActive(editor.session) ? editor.session.id : undefined;
+  /** The session open in the card or editor is drawn at the times typed there; a started one keeps its own. */
+  const holder = (card ?? full)?.session;
+  const held = holder && !isActive(holder) ? holder.id : undefined;
   const ghost =
     draft?.start && draft.end ? { day: draft.day, start: toMin(draft.start), end: toMin(draft.end), title: draft.title, id: held } : null;
-  // Moved or resized on the week; only a session that can move changes day.
+  // Moved on the week, maybe to another day, with a way back; a running one only changes its end.
   const save = (s: Session, start: string, end: string, day: string) =>
-    sessions.update(s.id, { ...inputOf(s), day, start, end }).finally(bump);
+    canMove(s) ? moveTo(s, day, start, end) : sessions.update(s.id, { ...inputOf(s), start, end }).finally(bump);
 
   return (
     <div ref={root} className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-10 py-10">
@@ -422,7 +399,7 @@ export function CalendarView() {
             data-cal-new
             title={withKeys(t("session.new"), "add")}
             aria-keyshortcuts={ariaKeys("add")}
-            onClick={() => edit({ input: newInput(selected), pages: [] })}
+            onClick={() => plan("[data-cal-new]", selected, null, null, true)}
           >
             <Plus aria-hidden className="size-[14px]" />
             {t("session.new")}
@@ -490,21 +467,19 @@ export function CalendarView() {
                   setSelected(d);
                   changeView("dayGridMonth", d);
                 }}
-                onOpenUntimed={open}
-                // With the editor open, a slot picked on the week moves what it edits.
-                onCreate={(day, start, end) => plan(day, start, end)}
-                onAddUntimed={(day) => plan(day)}
-                onOpen={open}
+                onOpenUntimed={(s) => open(s, `[data-week-untimed="${s.id}"]`)}
+                // A slot picked on the hours, or the free space of a day's top row: a card there.
+                onCreate={(day, start, end) => plan("[data-agenda-preview]", day, start, end)}
+                onAddUntimed={(day) => plan(`[data-week] [data-drop-date="${day}"]`, day)}
+                onOpen={(s) => open(s, `[data-session-block="${s.id}"]`)}
                 ghost={ghost}
-                // The session open in the editor takes its new day and times there, saved with the rest.
-                onChange={(s, start, end, day) => (s.id === held ? plan(day, start, end) : save(s, start, end, day))}
+                onChange={save}
               />
             </div>
           ) : (
             <div
               ref={body}
-              // A day picked with the editor open is where it plans.
-              data-keeps-editor
+
               className="vity-cal-body"
               data-cal-view={view}
               style={{ "--vity-year-row": `${yearFit.row}px` } as React.CSSProperties}
@@ -528,10 +503,11 @@ export function CalendarView() {
                     dayHeaderFormat: { weekday: "narrow" },
                   },
                 }}
+                // A day of the month: a card to plan there. In the year, it is only picked.
                 dateClick={(arg) => {
                   const day = toIsoDay(arg.date);
-                  setSelected(day);
-                  if (editor && arg.view.type === "dayGridMonth") plan(day);
+                  if (arg.view.type === "dayGridMonth") plan(`.vity-cal-body td[data-date="${day}"]`, day);
+                  else setSelected(day);
                 }}
                 events={view === "dayGridMonth" ? events : []}
                 eventContent={chip}
@@ -542,19 +518,16 @@ export function CalendarView() {
                   const s = arg.event.extendedProps.session as Session;
                   const day = toIsoDay(arg.event.start!);
                   setSelected(day);
-                  moveSession(s, day, s.start, s.end)
-                    .catch((e) => {
-                      console.warn("[vity] session", e);
-                      arg.revert();
-                    })
-                    .finally(bump);
+                  moveTo(s, day, s.start, s.end).catch((e) => {
+                    console.warn("[vity] session", e);
+                    arg.revert();
+                  });
                 }}
                 dayMaxEvents={3}
-                // A session opens in the editor; "+ n more" picks its day, listed beside.
+                // A session opens its card; "+ n more" picks its day, listed beside.
                 eventClick={(arg) => {
                   const s = arg.event.extendedProps.session as Session;
-                  setSelected(s.day);
-                  open(s);
+                  open(s, `[data-cal-chip="${s.id}"]`);
                 }}
                 moreLinkClick={(arg) => {
                   setSelected(toIsoDay(arg.date));
@@ -573,31 +546,40 @@ export function CalendarView() {
           )}
         </div>
 
-        {/* The day, beside the month (under it when narrow); the editor takes its place, beside the week too. */}
-        {(editor || view !== "week") && (
+        {/* The day, beside the month (under it when narrow). */}
+        {view !== "week" && (
           <section className="vity-cal-side">
-            {editor ? (
-              <div className={`w-full ${view === "week" ? "h-[clamp(420px,72vh,820px)]" : "h-[560px]"}`}>
-                <SessionEditor key={editor.n} docked open={editor} slot={slot} onDraft={follow} onClose={close} />
-              </div>
-            ) : (
-              <div className="flex w-full flex-col gap-2" data-cal-day>
-                <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
-                  {selectedLabel}
-                </h2>
-                {dayCount > 0 && (
-                  <p data-cal-recap className="px-3 text-[13px] text-muted">
-                    {dayWorked >= 60
-                      ? t("calendar.recapWorked", { count: dayCount, time: formatDuration(t, dayWorked) })
-                      : t(dayCount === 1 ? "calendar.recapOne" : "calendar.recap", { count: dayCount })}
-                  </p>
-                )}
-                <SessionList day={selected} list={dayList} onOpen={open} />
-              </div>
-            )}
+            <div className="flex w-full flex-col gap-2" data-cal-day>
+              <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
+                {selectedLabel}
+              </h2>
+              {dayCount > 0 && (
+                <p data-cal-recap className="px-3 text-[13px] text-muted">
+                  {dayWorked >= 60
+                    ? t("calendar.recapWorked", { count: dayCount, time: formatDuration(t, dayWorked) })
+                    : t(dayCount === 1 ? "calendar.recapOne" : "calendar.recap", { count: dayCount })}
+                </p>
+              )}
+              <SessionList
+                list={dayList}
+                onOpen={(s) => open(s, `[data-day-session="${s.id}"]`)}
+                onAdd={() => plan("[data-day-add]", selected)}
+              />
+            </div>
           </section>
         )}
       </div>
+      {card && (
+        <SessionCard
+          key={card.n}
+          open={card}
+          onClose={close}
+          onMore={more}
+          onDraft={follow}
+          day={card.session?.day === selected ? dayList : undefined}
+        />
+      )}
+      {full && <SessionEditor key={full.n} open={full} onClose={close} onDraft={follow} />}
     </div>
   );
 }

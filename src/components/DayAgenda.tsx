@@ -342,12 +342,13 @@ export function AgendaColumn({
                   {s.state === "running" && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[#22c55e]" />}
                   {s.state === "paused" && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warn" />}
                   {s.state === "done" && <Check aria-hidden className="size-3 shrink-0" style={{ color: tint.ink }} strokeWidth={3} />}
-                  <span className={`truncate text-[12.5px] font-semibold text-ink ${s.state === "done" ? "line-through decoration-1" : ""}`}>
+                  <span className={`truncate text-[12.5px] leading-4 font-semibold text-ink ${s.state === "done" ? "line-through decoration-1" : ""}`}>
                     {(open && ghost?.title) || s.title}
                   </span>
                   {s.repeat && <RepeatMark repeat={s.repeat} className="text-muted" />}
                 </span>
-                <span className="truncate text-[11px] text-muted tabular-nums">
+                {/* Lines this tall keep both inside an hour, its dashed border (missed, skipped) included. */}
+                <span className="truncate text-[11px] leading-[14px] text-muted tabular-nums">
                   {fromMin(a)} – {fromMin(b)}
                   {!short && s.state !== "planned" && ` · ${t(`session.state.${s.state}`)}`}
                 </span>

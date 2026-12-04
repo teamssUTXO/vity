@@ -289,6 +289,7 @@ export function Today({ status }: { status: AppStatus | null }) {
             list={list}
             reminders={reminders}
             ghost={ghost}
+            openId={holder?.id}
             // A slot picked on the hours: a card there.
             onCreate={(day, start, end) => openCard({ input: newInput(day, start, end), pages: [], anchor: "[data-agenda-preview]" })}
             onOpen={(s) => open(s, `[data-agenda] [data-session-block="${s.id}"]`)}

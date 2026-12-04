@@ -94,6 +94,8 @@ type ColumnProps = {
   reminders?: Alert[];
   /** With an `id`, the times typed in that session's editor: the block shows them, in its column. */
   ghost?: { start: number; end: number; title: string; id?: number } | null;
+  /** The session open in a card or the editor: outlined, started or not. */
+  openId?: number;
   onCreate: (day: string, start: string, end: string) => void;
   onOpen: (s: Session) => void;
   /** A block moved (maybe to another day of the week) or resized; a promise that fails puts it back. */
@@ -113,6 +115,7 @@ export function AgendaColumn({
   list,
   reminders = [],
   ghost,
+  openId,
   onCreate,
   onOpen,
   onChange,
@@ -315,7 +318,7 @@ export function AgendaColumn({
               ["--ink" as string]: tint.ink,
             };
             const moving = drag && "id" in drag && drag.id === s.id;
-            const open = s === editing;
+            const open = s === editing || s.id === openId;
             return (
               <button
                 key={s.id}
@@ -414,17 +417,33 @@ function HourGutter() {
  * for a session planned earlier. Today also keeps the current time in view.
  */
 function useOpenAt(el: React.RefObject<HTMLDivElement | null>, key: string, list: Session[], isToday: boolean, ready: boolean) {
+  const latest = useRef(list);
+  latest.current = list;
   useLayoutEffect(() => {
     const box = el.current;
     if (!box || !ready) return;
-    const starts = list.filter(isTimed).map((s) => toMin(s.start));
-    let at = PAD + px(Math.max(0, Math.min(OPEN_AT, ...starts) - PEEK));
-    if (isToday) {
-      // The hours box under its sticky header: the time line stays an hour off its bottom.
-      const view = box.clientHeight - (box.querySelector<HTMLElement>("[data-agenda-head]")?.offsetHeight ?? 0);
-      at = Math.max(at, PAD + px(nowMin() + 60) - view);
-    }
-    box.scrollTop = at;
+    const place = () => {
+      const starts = latest.current.filter(isTimed).map((s) => toMin(s.start));
+      let at = PAD + px(Math.max(0, Math.min(OPEN_AT, ...starts) - PEEK));
+      if (isToday) {
+        // The hours box under its sticky header: the time line stays an hour off its bottom.
+        const view = box.clientHeight - (box.querySelector<HTMLElement>("[data-agenda-head]")?.offsetHeight ?? 0);
+        at = Math.max(at, PAD + px(nowMin() + 60) - view);
+      }
+      box.scrollTop = at;
+    };
+    place();
+    // Until the user scrolls it, the box placed again as its size changes: a window
+    // shown from the tray, the card of a session in progress coming in above it.
+    const sized = new ResizeObserver(place);
+    sized.observe(box);
+    const mine = () => sized.disconnect();
+    const events = ["wheel", "pointerdown", "keydown", "touchstart"] as const;
+    for (const e of events) box.addEventListener(e, mine, { passive: true, once: true });
+    return () => {
+      sized.disconnect();
+      for (const e of events) box.removeEventListener(e, mine);
+    };
     // Once its sessions are in, then when the day or week changes: later updates keep the user's scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, ready]);

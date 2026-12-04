@@ -474,6 +474,7 @@ export function CalendarView() {
                 onAddUntimed={(day) => plan(`[data-week] [data-drop-date="${day}"]`, day)}
                 onOpen={(s) => open(s, `[data-session-block="${s.id}"]`)}
                 ghost={ghost}
+                openId={holder?.id}
                 onChange={save}
               />
             </div>

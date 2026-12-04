@@ -5,7 +5,7 @@ import { Markdown } from "@tiptap/markdown";
 import { Placeholder } from "@tiptap/extensions";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
-import { ArrowLeft, ChevronDown, ChevronRight, CircleDashed, Ellipsis, FileX2, FolderInput, Hash, Inbox, Trash2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, CircleDashed, Ellipsis, FileX2, FolderInput, Hash, Inbox, Pin, Trash2, X } from "lucide-react";
 import { MarkdownTips } from "../components/MarkdownTips";
 import { NoteSessions } from "../components/NoteSessions";
 import { SpaceIcon } from "../components/SpaceLook";
@@ -197,6 +197,9 @@ function PageEditor({ page }: { page: Page }) {
   const bump = useBump();
   const { save, flush, state } = useAutosave(page.id);
   const { data: spaces = [] } = useData(notes.spaces, []);
+  // From the sidebar's list, so unpinning it there shows here too.
+  const { data: pinnedList } = useData(() => notes.pages("pinned"), []);
+  const pinned = pinnedList ? pinnedList.some((p) => p.id === page.id) : page.pinned;
 
   const [title, setTitle] = useState(page.title);
   const [props, setProps] = useState<Props>({
@@ -273,6 +276,18 @@ function PageEditor({ page }: { page: Page }) {
         <ChevronRight aria-hidden className="size-3.5 shrink-0 text-faint" />
         <span aria-current="page" className="min-w-0 flex-1 truncate px-1 text-[13px]">{title || t("common.untitled")}</span>
         <SaveIndicator state={state} />
+        <IconButton
+          label={pinned ? t("page.unpin") : t("page.pin")}
+          aria-pressed={pinned}
+          data-pin
+          className={pinned ? "text-ink" : ""}
+          onClick={async () => {
+            await notes.pinPage(page.id, !pinned);
+            bump();
+          }}
+        >
+          <Pin className={pinned ? "fill-current" : ""} />
+        </IconButton>
         <Menu
           trigger={(p) => (
             <IconButton label={t("page.moveTo")} {...p}>

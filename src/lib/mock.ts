@@ -19,6 +19,8 @@ const spaces: Space[] = [
 
 type Row = Page & { deleted_at: string | null };
 const pages: Row[] = [];
+/** Ids of the pinned notes, in the order pinned (as `pin_position` in notes.rs). */
+const pinOrder: number[] = [];
 
 function seed(space_id: number | null, title: string, content: string, extra: Partial<Row> = {}) {
   pages.push({
@@ -28,6 +30,7 @@ function seed(space_id: number | null, title: string, content: string, extra: Pa
     content,
     status: null,
     tags: [],
+    pinned: false,
     source: "user",
     created_at: now(),
     updated_at: now(),
@@ -133,6 +136,7 @@ const summary = (p: Row): PageSummary => ({
       .sort()[0] ?? null,
   tags: p.tags,
   excerpt: excerpt(p.content, p.title),
+  pinned: p.pinned,
   updated_at: p.updated_at,
   deleted_at: p.deleted_at,
 });
@@ -218,6 +222,7 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
         return null;
       case "pages_list": {
         const scope = a.scope as Scope;
+        if (scope === "pinned") return pinOrder.map((pid) => live().find((p) => p.id === pid)).filter((p) => p !== undefined).map(summary);
         return live()
           .filter((p) =>
             scope === "all" ? true : scope === "inbox" ? p.space_id === null : p.space_id === scope.space,
@@ -243,6 +248,14 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       case "page_move":
         find(id).space_id = (a.spaceId as number | null) ?? null;
         return null;
+      case "page_pin": {
+        const p = find(id);
+        p.pinned = Boolean(a.pinned);
+        const at = pinOrder.indexOf(id);
+        if (!p.pinned && at >= 0) pinOrder.splice(at, 1);
+        if (p.pinned && at < 0) pinOrder.push(id);
+        return null;
+      }
       case "page_trash":
         find(id).deleted_at = now();
         return null;

@@ -354,6 +354,10 @@ const MIGRATIONS: &[&str] = &[
     WHERE extra_min > 0 AND end_time IS NOT NULL;
     ALTER TABLE sessions DROP COLUMN extra_min;
     "#,
+    // v15 — a note can be pinned to the sidebar, where pinned notes keep the order they were pinned in.
+    r#"
+    ALTER TABLE pages ADD COLUMN pin_position INTEGER;
+    "#,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarClock, FilePlus2, Inbox, Trash2 } from "lucide-react";
+import { CalendarClock, FilePlus2, Inbox, Pin, Trash2 } from "lucide-react";
 import { useDraggableNote } from "../components/NoteDnd";
 import { SpaceIcon, SpaceLookPanel } from "../components/SpaceLook";
 import { Button, IconButton, PageIcon, Popover, StatusMark } from "../components/ui";
@@ -52,7 +52,7 @@ function PageRow({ page }: { page: PageSummary }) {
           )}
         </span>
       </button>
-      {/* Its next session stays in view; the bin shows beside it on hover. */}
+      {/* Its next session and its pin (once pinned) stay in view; the rest shows on hover. */}
       <span className="flex shrink-0 items-center gap-1 py-1.5 pr-1.5">
         {page.next_session && (
           <span
@@ -64,6 +64,18 @@ function PageRow({ page }: { page: PageSummary }) {
             {formatDay(page.next_session, intl)}
           </span>
         )}
+        <IconButton
+          label={page.pinned ? t("list.unpinPage", { title }) : t("list.pinPage", { title })}
+          aria-pressed={page.pinned}
+          data-pin
+          className={page.pinned ? "text-ink" : "invisible group-hover:visible focus-visible:visible"}
+          onClick={async () => {
+            await notes.pinPage(page.id, !page.pinned);
+            bump();
+          }}
+        >
+          <Pin className={page.pinned ? "fill-current" : ""} />
+        </IconButton>
         <IconButton
           label={t("list.trashPage", { title })}
           className="invisible group-hover:visible focus-visible:visible"

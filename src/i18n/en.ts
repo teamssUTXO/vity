@@ -15,6 +15,7 @@ export const en = {
   "nav.mcp": "MCP",
   "nav.settings": "Settings",
   "nav.spaces": "Spaces",
+  "nav.pinned": "Pinned",
   "nav.main": "Main",
   "nav.more": "More",
   "nav.spacesEmpty": "Your project spaces will show up here.",
@@ -96,6 +97,8 @@ export const en = {
   "list.empty": "Nothing here yet.",
   "list.emptyHint": "Create a note. {key} works from anywhere in the app.",
   "list.trashPage": "Move {title} to the trash",
+  "list.pinPage": "Pin {title} to the sidebar",
+  "list.unpinPage": "Unpin {title}",
   "list.nextSession": "Next session: {day}",
 
   // Page statuses
@@ -135,6 +138,8 @@ export const en = {
   "tips.strike": "Strikethrough",
   "tips.code": "Code",
   "page.moveTo": "Move to",
+  "page.pin": "Pin to the sidebar",
+  "page.unpin": "Unpin from the sidebar",
   "page.trash": "Move to trash",
   "page.saving": "Saving…",
   "page.saved": "Saved",

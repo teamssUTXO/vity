@@ -644,6 +644,35 @@ test("drag a note from a list onto a space in the sidebar", async ({ app }) => {
   await expect(row).toHaveCount(0);
 });
 
+test("a note pinned from its list shows in the sidebar, opens from there and is unpinned there", async ({ app }) => {
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e pinned note" });
+  await app.reload();
+  await app.locator(`[data-drop-place="inbox"]`).click();
+  const row = app.locator(`[data-page-row="${page.id}"]`);
+  await row.hover();
+  await row.locator("[data-pin]").click();
+  const pinned = app.locator(`[data-pinned="${page.id}"]`);
+  await expect(pinned).toBeVisible();
+  await expect(row.locator("[data-pin]")).toHaveAttribute("aria-pressed", "true");
+
+  // Opened from the sidebar: its row there is the current one, not the inbox's, and its pin is on.
+  await pinned.locator("button").first().click();
+  await expect(pinned.locator("button").first()).toHaveAttribute("aria-current", "page");
+  await expect(app.locator(`[data-drop-place="inbox"]`)).not.toHaveAttribute("aria-current", "page");
+  const pin = app.locator("nav [data-pin]");
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+
+  // Unpinned from the sidebar, the note's own pin follows.
+  await pinned.hover();
+  await pinned.locator("button").last().click();
+  await expect(pinned).toHaveCount(0);
+  await expect(pin).toHaveAttribute("aria-pressed", "false");
+  await expect(app.locator(`[data-drop-place="inbox"]`)).toHaveAttribute("aria-current", "page");
+  // And pinned again from the note.
+  await pin.click();
+  await expect(pinned).toBeVisible();
+});
+
 test("a space takes an icon and a colour from its page; its notes show their next session", async ({ app }) => {
   const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e space look" });
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: space.id, title: "e2e planned later" });

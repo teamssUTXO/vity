@@ -71,6 +71,11 @@ pub fn page_move(db: State<Db>, id: i64, space_id: Option<i64>) -> Result<()> {
 }
 
 #[tauri::command]
+pub fn page_pin(db: State<Db>, id: i64, pinned: bool) -> Result<()> {
+    with(&db, |c| notes::pin_page(c, id, pinned))
+}
+
+#[tauri::command]
 pub fn page_trash(db: State<Db>, id: i64) -> Result<()> {
     with(&db, |c| notes::trash_page(c, id))
 }

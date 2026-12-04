@@ -8,6 +8,7 @@ import {
   Hash,
   Inbox,
   Pencil,
+  PinOff,
   Plug,
   Plus,
   Search,
@@ -17,11 +18,11 @@ import {
 } from "lucide-react";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
-import { notes, type Space } from "../lib/notes";
+import { notes, type PageSummary, type Place, type Space } from "../lib/notes";
 import { useRoute, type Route } from "../lib/route";
 import { ariaKeys, withKeys, type ShortcutId } from "../lib/shortcuts";
 import { SpaceIcon } from "./SpaceLook";
-import { ConfirmDialog, Menu } from "./ui";
+import { ConfirmDialog, IconButton, Menu, PageIcon } from "./ui";
 
 function NavButton({
   icon,
@@ -113,14 +114,42 @@ function NameInput({
   );
 }
 
-function SpaceItem({ space }: { space: Space }) {
+/** A note pinned to the sidebar: opens it; unpinned from its hover button. */
+function PinnedItem({ page, active }: { page: PageSummary; active: boolean }) {
   const { t } = useI18n();
-  const { route, go } = useRoute();
+  const { go } = useRoute();
+  const bump = useBump();
+  const title = page.title || t("common.untitled");
+  return (
+    <div data-pinned={page.id} className="group/pin relative">
+      <NavButton
+        icon={<PageIcon className="text-faint" />}
+        label={title}
+        active={active}
+        onClick={() => go({ view: "page", id: page.id, place: page.space_id ?? "inbox" })}
+        // Room for the unpin button, so the title ends before it.
+        trailing={<span aria-hidden className="hidden w-5 shrink-0 group-hover/pin:block group-focus-within/pin:block" />}
+      />
+      <IconButton
+        label={t("list.unpinPage", { title })}
+        onClick={async () => {
+          await notes.pinPage(page.id, false);
+          bump();
+        }}
+        className="invisible absolute top-1/2 right-1 size-6 -translate-y-1/2 group-hover/pin:visible focus-visible:visible [&>svg]:size-[14px]"
+      >
+        <PinOff />
+      </IconButton>
+    </div>
+  );
+}
+
+function SpaceItem({ space, active }: { space: Space; active: boolean }) {
+  const { t } = useI18n();
+  const { go } = useRoute();
   const bump = useBump();
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const active =
-    (route.view === "place" || route.view === "page") && route.place === space.id;
 
   if (renaming) {
     return (
@@ -200,9 +229,14 @@ export function Sidebar({
   const bump = useBump();
   const { data: spaces = [] } = useData(notes.spaces, []);
   const { data: inbox = [] } = useData(() => notes.pages("inbox"), []);
+  const { data: pinned = [] } = useData(() => notes.pages("pinned"), []);
 
   const is = (view: Route["view"]) => route.view === view;
-  const inInbox = (route.view === "place" || route.view === "page") && route.place === "inbox";
+  const openPage = route.view === "page" ? route.id : null;
+  // A pinned note open is shown by its own row, not by its place's.
+  const pinnedOpen = pinned.some((p) => p.id === openPage);
+  const inPlace = (place: Place) =>
+    (route.view === "place" || (route.view === "page" && !pinnedOpen)) && route.place === place;
 
   return (
     <aside className="chrome flex w-[232px] shrink-0 flex-col border-r border-line bg-side px-2.5 py-3">
@@ -231,47 +265,59 @@ export function Sidebar({
         <NavButton nav="review" keys="goReview" icon={<ChartNoAxesColumn />} label={t("nav.review")} active={is("review")} onClick={() => go({ view: "review" })} />
       </nav>
 
-      <div className="mt-5 mb-1 flex items-center justify-between pr-1 pl-2.5">
-        <span className="text-xs font-medium text-faint">{t("nav.spaces")}</span>
-        <button
-          type="button"
-          onClick={() => setCreating(true)}
-          aria-label={t("nav.newSpace")}
-          title={t("nav.newSpace")}
-          className="grid size-6 place-items-center rounded-md text-faint hover:bg-soft-2 hover:text-ink"
-        >
-          <Plus className="size-[14px]" />
-        </button>
-      </div>
+      <div className="-mx-1 mt-5 flex min-h-0 flex-1 flex-col overflow-y-auto px-1">
+        {pinned.length > 0 && (
+          <>
+            <span className="mb-1 flex h-6 items-center pl-2.5 text-xs font-medium text-faint">{t("nav.pinned")}</span>
+            <nav aria-label={t("nav.pinned")} className="mb-4 flex flex-col gap-0.5">
+              {pinned.map((p) => (
+                <PinnedItem key={p.id} page={p} active={p.id === openPage} />
+              ))}
+            </nav>
+          </>
+        )}
+        <div className="mb-1 flex items-center justify-between pr-1 pl-2.5">
+          <span className="text-xs font-medium text-faint">{t("nav.spaces")}</span>
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            aria-label={t("nav.newSpace")}
+            title={t("nav.newSpace")}
+            className="grid size-6 place-items-center rounded-md text-faint hover:bg-soft-2 hover:text-ink"
+          >
+            <Plus className="size-[14px]" />
+          </button>
+        </div>
 
-      <nav aria-label={t("nav.spaces")} className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1">
-        <NavButton
-          icon={<Inbox />}
-          label={t("nav.inbox")}
-          keys="goInbox"
-          dropPlace="inbox"
-          active={inInbox}
-          onClick={() => go({ view: "place", place: "inbox" })}
-          trailing={<Count n={inbox.length} />}
-        />
-        {spaces.map((s) => (
-          <SpaceItem key={s.id} space={s} />
-        ))}
-        {creating && (
-          <NameInput
-            onCancel={() => setCreating(false)}
-            onSubmit={async (name) => {
-              setCreating(false);
-              const s = await notes.createSpace(name);
-              bump();
-              go({ view: "place", place: s.id });
-            }}
+        <nav aria-label={t("nav.spaces")} className="flex flex-col gap-0.5">
+          <NavButton
+            icon={<Inbox />}
+            label={t("nav.inbox")}
+            keys="goInbox"
+            dropPlace="inbox"
+            active={inPlace("inbox")}
+            onClick={() => go({ view: "place", place: "inbox" })}
+            trailing={<Count n={inbox.length} />}
           />
-        )}
-        {!creating && spaces.length === 0 && (
-          <p className="px-2.5 pt-1 text-[13px] leading-snug text-faint">{t("nav.spacesEmpty")}</p>
-        )}
-      </nav>
+          {spaces.map((s) => (
+            <SpaceItem key={s.id} space={s} active={inPlace(s.id)} />
+          ))}
+          {creating && (
+            <NameInput
+              onCancel={() => setCreating(false)}
+              onSubmit={async (name) => {
+                setCreating(false);
+                const s = await notes.createSpace(name);
+                bump();
+                go({ view: "place", place: s.id });
+              }}
+            />
+          )}
+          {!creating && spaces.length === 0 && (
+            <p className="px-2.5 pt-1 text-[13px] leading-snug text-faint">{t("nav.spacesEmpty")}</p>
+          )}
+        </nav>
+      </div>
 
       <nav aria-label={t("nav.more")} className="mt-2 flex flex-col gap-0.5 border-t border-line pt-2">
         <NavButton icon={<Trash2 />} label={t("nav.trash")} active={is("trash")} onClick={() => go({ view: "trash" })} />

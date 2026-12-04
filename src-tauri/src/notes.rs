@@ -20,13 +20,14 @@ fn err(e: rusqlite::Error) -> String {
     e.to_string()
 }
 
-/// Which pages to list: the inbox (no space), one space, or everything.
+/// Which pages to list: the inbox (no space), one space, everything, or those pinned to the sidebar.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Scope {
     Inbox,
     All,
     Space(i64),
+    Pinned,
 }
 
 #[derive(Debug, Serialize)]
@@ -53,6 +54,8 @@ pub struct PageSummary {
     pub next_session: Option<String>,
     pub tags: Vec<String>,
     pub excerpt: String,
+    /// Shown in the sidebar.
+    pub pinned: bool,
     pub updated_at: String,
     pub deleted_at: Option<String>,
 }
@@ -65,6 +68,8 @@ pub struct Page {
     pub content: String,
     pub status: Option<String>,
     pub tags: Vec<String>,
+    /// Shown in the sidebar.
+    pub pinned: bool,
     pub source: String,
     pub created_at: String,
     pub updated_at: String,
@@ -215,7 +220,7 @@ fn tags_from_json(s: String) -> Vec<String> {
 const SUMMARY_COLS: &str = "id, space_id, title, status,
     (SELECT MIN(s.day) FROM session_pages sp JOIN sessions s ON s.id = sp.session_id
       WHERE sp.page_id = pages.id AND s.state IN ('planned', 'running', 'paused')),
-    tags, substr(content, 1, 600), updated_at, deleted_at";
+    tags, substr(content, 1, 600), updated_at, deleted_at, pin_position IS NOT NULL";
 
 fn summary_from_row(r: &Row) -> rusqlite::Result<PageSummary> {
     let content: String = r.get(6)?;
@@ -230,6 +235,7 @@ fn summary_from_row(r: &Row) -> rusqlite::Result<PageSummary> {
         tags: tags_from_json(r.get(5)?),
         updated_at: r.get(7)?,
         deleted_at: r.get(8)?,
+        pinned: r.get(9)?,
     })
 }
 
@@ -238,11 +244,14 @@ pub fn list_pages(conn: &Connection, scope: Scope) -> Result<Vec<PageSummary>> {
         Scope::Inbox => ("space_id IS NULL", None),
         Scope::All => ("1 = 1", None),
         Scope::Space(id) => ("space_id = ?1", Some(id)),
+        Scope::Pinned => ("pin_position IS NOT NULL", None),
     };
+    // Pinned notes stay where they were pinned; lists put the latest edited first.
+    let order = if matches!(scope, Scope::Pinned) { "pin_position" } else { "updated_at DESC" };
     let sql = format!(
         "SELECT {SUMMARY_COLS} FROM pages
          WHERE deleted_at IS NULL AND {filter}
-         ORDER BY updated_at DESC"
+         ORDER BY {order}"
     );
     let mut stmt = conn.prepare(&sql).map_err(err)?;
     let rows = match id {
@@ -266,7 +275,7 @@ pub fn list_trash(conn: &Connection) -> Result<Vec<PageSummary>> {
 
 pub fn get_page(conn: &Connection, id: i64) -> Result<Page> {
     conn.query_row(
-        "SELECT id, space_id, title, content, status, tags, source, created_at, updated_at
+        "SELECT id, space_id, title, content, status, tags, pin_position IS NOT NULL, source, created_at, updated_at
          FROM pages WHERE id = ?1 AND deleted_at IS NULL",
         params![id],
         |r| {
@@ -277,9 +286,10 @@ pub fn get_page(conn: &Connection, id: i64) -> Result<Page> {
                 content: r.get(3)?,
                 status: r.get(4)?,
                 tags: tags_from_json(r.get(5)?),
-                source: r.get(6)?,
-                created_at: r.get(7)?,
-                updated_at: r.get(8)?,
+                pinned: r.get(6)?,
+                source: r.get(7)?,
+                created_at: r.get(8)?,
+                updated_at: r.get(9)?,
             })
         },
     )
@@ -379,6 +389,23 @@ pub fn move_page(conn: &Connection, id: i64, space_id: Option<i64>) -> Result<()
         params![space_id, id],
     )
     .map_err(err)?;
+    Ok(())
+}
+
+/// Pins a page to the sidebar (at the end of the pinned ones) or takes it off.
+/// Not an edit: the page keeps its place in the lists.
+pub fn pin_page(conn: &Connection, id: i64, pinned: bool) -> Result<()> {
+    let n = conn
+        .execute(
+            "UPDATE pages SET pin_position = CASE WHEN ?1
+                 THEN COALESCE(pin_position, (SELECT COALESCE(MAX(pin_position), -1) + 1 FROM pages)) END
+             WHERE id = ?2 AND deleted_at IS NULL",
+            params![pinned, id],
+        )
+        .map_err(err)?;
+    if n == 0 {
+        return Err(format!("Page {id} not found"));
+    }
     Ok(())
 }
 
@@ -719,6 +746,31 @@ mod tests {
         assert_eq!(list_trash(&c).unwrap().len(), 1);
         purge(&c, None).unwrap();
         assert!(list_trash(&c).unwrap().is_empty());
+    }
+
+    #[test]
+    fn pinned_notes_keep_their_order_and_leave_with_the_trash() {
+        let c = db();
+        let a = create_page(&c, None, "a", "", "user").unwrap();
+        let b = create_page(&c, None, "b", "", "user").unwrap();
+        let pinned = |c: &Connection| list_pages(c, Scope::Pinned).unwrap().into_iter().map(|p| p.id).collect::<Vec<_>>();
+        pin_page(&c, b.id, true).unwrap();
+        pin_page(&c, a.id, true).unwrap();
+        pin_page(&c, b.id, true).unwrap();
+        assert_eq!(pinned(&c), [b.id, a.id], "in the order pinned; pinned again, it stays put");
+        assert!(get_page(&c, a.id).unwrap().pinned);
+        assert_eq!(get_page(&c, a.id).unwrap().updated_at, a.updated_at, "pinning is not an edit");
+
+        trash_page(&c, b.id).unwrap();
+        assert_eq!(pinned(&c), [a.id]);
+        assert!(pin_page(&c, b.id, false).is_err(), "in the trash");
+        restore_page(&c, b.id).unwrap();
+        assert_eq!(pinned(&c), [b.id, a.id], "restored, it is back in its place");
+
+        pin_page(&c, b.id, false).unwrap();
+        assert_eq!(pinned(&c), [a.id]);
+        assert!(!list_pages(&c, Scope::Inbox).unwrap().iter().find(|p| p.id == b.id).unwrap().pinned);
+        assert!(serde_json::from_str::<Scope>(r#""pinned""#).is_ok());
     }
 
     #[test]

@@ -251,6 +251,7 @@ pub fn run() {
             notes_cmd::page_create,
             notes_cmd::page_update,
             notes_cmd::page_move,
+            notes_cmd::page_pin,
             notes_cmd::page_trash,
             notes_cmd::page_restore,
             notes_cmd::trash_list,

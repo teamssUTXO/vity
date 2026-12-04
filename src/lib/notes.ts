@@ -6,7 +6,8 @@ export const STATUSES: Status[] = ["idea", "active", "paused", "done"];
 
 /** Where a page lives: the inbox (no space) or a space id. */
 export type Place = "inbox" | number;
-export type Scope = "inbox" | "all" | { space: number };
+/** "pinned": the notes pinned to the sidebar, in the order pinned. */
+export type Scope = "inbox" | "all" | "pinned" | { space: number };
 
 export const placeToScope = (p: Place): Scope => (p === "inbox" ? "inbox" : { space: p });
 export const placeOf = (spaceId: number | null): Place => spaceId ?? "inbox";
@@ -32,6 +33,8 @@ export type PageSummary = {
   next_session: string | null;
   tags: string[];
   excerpt: string;
+  /** Shown in the sidebar. */
+  pinned: boolean;
   updated_at: string;
   deleted_at: string | null;
 };
@@ -43,6 +46,8 @@ export type Page = {
   content: string;
   status: Status | null;
   tags: string[];
+  /** Shown in the sidebar. */
+  pinned: boolean;
   source: string;
   created_at: string;
   updated_at: string;
@@ -84,6 +89,7 @@ export const notes = {
   updatePage: (id: number, patch: PagePatch) => call<Page>("page_update", { id, patch }),
   movePage: (id: number, place: Place) =>
     call<void>("page_move", { id, spaceId: place === "inbox" ? null : place }),
+  pinPage: (id: number, pinned: boolean) => call<void>("page_pin", { id, pinned }),
   trashPage: (id: number) => call<void>("page_trash", { id }),
   restorePage: (id: number) => call<void>("page_restore", { id }),
 

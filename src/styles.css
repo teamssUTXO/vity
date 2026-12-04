@@ -53,8 +53,12 @@ body {
     outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }
-  /* A desktop app: scrolling stops at the edge, with no rubber band pulling the content away. */
-  * {
+  /* A desktop app: scrolling stops at the edge, with no rubber band pulling the content away.
+     On the root only: on every element it also stopped the wheel over anything clipped
+     (overflow: hidden, as a session block), which is a scroll container that cannot
+     scroll, so the box around it never scrolled while the pointer was there. */
+  html,
+  body {
     overscroll-behavior: none;
   }
 }

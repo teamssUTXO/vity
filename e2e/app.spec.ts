@@ -334,6 +334,23 @@ test("Today: dragging on the day plans a session there", async ({ app }) => {
   await expect(app.locator("[data-session-block]", { hasText: "e2e dragged session" })).toBeVisible();
 });
 
+test("Today: the wheel scrolls the day with the pointer on a session", async ({ app }) => {
+  // Early in the night, out of the way of the user's day.
+  await invoke(app, "session_create", {
+    input: { title: "e2e under the wheel", day: day(0), start: "02:00", end: "04:00", color: null, page_ids: [], alert_start: false, alert_end: false },
+  });
+  await app.reload();
+  await app.locator("[data-nav=today]").click();
+  const scroller = app.locator("[data-agenda]");
+  const block = app.locator("[data-session-block]", { hasText: "e2e under the wheel" });
+  await scroller.evaluate((el) => el.scrollTo(0, 0));
+  const box = (await block.boundingBox())!;
+  await app.mouse.move(box.x + box.width / 2, box.y + 20);
+  await app.mouse.wheel(0, 200);
+  // A clipped block is a box that cannot scroll: the wheel goes on to the day.
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+});
+
 test("Today: a session opened among others stays in its column", async ({ app }) => {
   // Clear of now: a session reached by the clock starts.
   test.skip(new Date().getHours() < 3, "Too early in the day for two sessions past at 01:00.");

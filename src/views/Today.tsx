@@ -233,7 +233,8 @@ export function Today({ status }: { status: AppStatus | null }) {
   const ghost =
     dragging?.start != null
       ? { start: dragging.start, end: dragging.start + 60, title: dragging.session.title }
-      : draft && draft.day === today && draft.start && draft.end
+      : // A started one is drawn where it is: no ghost, which would read as a second, new session.
+        !(holder && isActive(holder)) && draft && draft.day === today && draft.start && draft.end
         ? { start: toMin(draft.start), end: toMin(draft.end), title: draft.title, id: held }
         : null;
   // Moved on the day, with a way back; a running one only changes its end.

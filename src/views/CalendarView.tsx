@@ -381,8 +381,9 @@ export function CalendarView() {
   /** The session open in the card or editor is drawn at the times typed there; a started one keeps its own. */
   const holder = (card ?? full)?.session;
   const held = holder && !isActive(holder) ? holder.id : undefined;
+  // A started one is drawn where it is: no ghost, which would read as a second, new session.
   const ghost =
-    draft?.start && draft.end ? { day: draft.day, start: toMin(draft.start), end: toMin(draft.end), title: draft.title, id: held } : null;
+    !(holder && isActive(holder)) && draft?.start && draft.end ? { day: draft.day, start: toMin(draft.start), end: toMin(draft.end), title: draft.title, id: held } : null;
   // Moved on the week, maybe to another day, with a way back; a running one only changes its end.
   const save = (s: Session, start: string, end: string, day: string) =>
     canMove(s) ? moveTo(s, day, start, end) : sessions.update(s.id, { ...inputOf(s), start, end }).finally(bump);

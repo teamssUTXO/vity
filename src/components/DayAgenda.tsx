@@ -5,7 +5,7 @@ import { Bell, Check } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Alert } from "../lib/alerts";
 import { fromIsoDay } from "../lib/dates";
-import { TINT, canMove, colorOf, endMin, fromMin, nowMin, toMin, type Session } from "../lib/sessions";
+import { TINT, canMove, colorOf, fromMin, nowMin, toMin, type Session } from "../lib/sessions";
 import { useDraggableSession } from "./NoteDnd";
 import { RepeatMark } from "./RepeatPicker";
 
@@ -131,7 +131,7 @@ export function AgendaColumn({
   const editing = ghost?.id !== undefined ? timed.find((s) => s.id === ghost.id) : undefined;
   /** Where its data puts a block: its times, or the ones in its editor. */
   const given = (s: Timed): [number, number] =>
-    ghost && s === editing ? [ghost.start, ghost.end + s.extra_min] : [toMin(s.start), endMin(s)!];
+    ghost && s === editing ? [ghost.start, ghost.end] : [toMin(s.start), toMin(s.end)];
 
   /**
    * A block just dropped stays where it landed while its data catches up (saved,
@@ -147,7 +147,7 @@ export function AgendaColumn({
   /** Where a block stands; drags start from there. */
   const place = (s: Timed): [number, number] => (landed?.id === s.id ? landed.at : given(s));
   const land = (s: Timed, start: string, end: string) => {
-    setLanded({ id: s.id, from: given(s), at: [toMin(start), toMin(end) + s.extra_min] });
+    setLanded({ id: s.id, from: given(s), at: [toMin(start), toMin(end)] });
     onChange(s, start, end, day)?.catch((e) => {
       console.warn("[vity] session", e);
       setLanded(null);
@@ -251,7 +251,7 @@ export function AgendaColumn({
     const s = timed.find((x) => x.id === d.id);
     if (!s) return;
     if (d.kind === "resize") {
-      if (d.end !== place(s)[1]) land(s, fromMin(d.start), fromMin(d.end - s.extra_min));
+      if (d.end !== place(s)[1]) land(s, fromMin(d.start), fromMin(d.end));
     } else if (d.moved && d.to !== day) {
       setAway(s.id);
       Promise.resolve(onChange(s, fromMin(d.start), fromMin(d.start + d.len), d.to)).catch((e) => {

@@ -19,7 +19,7 @@
 //! A session may belong to a series (see `series.rs`): it is then one of the days
 //! a repeating session comes back on, and otherwise a session like any other.
 
-use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 
@@ -37,7 +37,7 @@ pub const PAUSE_REMINDER_KEY: &str = "pause_reminder";
 pub const PAUSE_REMINDER_DEFAULT: i64 = 10;
 /// Past its end without an end alert, a session rings "time to stop" this much later.
 const GRACE_MIN: i64 = 15;
-/// After this long past its planned end, a session can no longer be extended.
+/// After this long past its end, a session can no longer be extended.
 const MAX_OVERRUN_MIN: i64 = 60;
 const MAX_TITLE: usize = 200;
 pub(crate) const DAY_FMT: &str = "%Y-%m-%d";
@@ -73,8 +73,8 @@ pub struct Session {
     pub alert_start: bool,
     pub alert_end: bool,
     pub state: String,
-    /// Minutes added past the planned end ("+15 min").
-    pub extra_min: i64,
+    /// Its end was pushed back ("+15 min"): it rings right at its end from then on.
+    pub extended: bool,
     /// When it rings next (local `YYYY-MM-DDTHH:MM:SS`); on screen once reached.
     pub call_at: Option<String>,
     /// First day it was planned on, when carry-over moved it since.
@@ -95,13 +95,8 @@ impl Session {
         matches!(self.state.as_str(), "running" | "paused")
     }
 
-    /// Planned end, then with the minutes added.
-    fn planned_end(&self) -> Option<NaiveDateTime> {
-        Some(at(&self.day, self.end.as_deref()?))
-    }
-
     fn ends_at(&self) -> Option<NaiveDateTime> {
-        Some(self.planned_end()? + Duration::minutes(self.extra_min))
+        Some(at(&self.day, self.end.as_deref()?))
     }
 }
 
@@ -154,7 +149,7 @@ pub(crate) fn today_of(now: &str) -> &str {
 // ---------------------------------------------------------------- reading
 
 const COLS: &str = "s.id, s.title, s.day, s.start_time, s.end_time, s.color, s.alert_start, s.alert_end,
-    s.state, s.extra_min, s.call_at, s.carried_from, s.source,
+    s.state, s.extended, s.call_at, s.carried_from, s.source,
     (SELECT COALESCE(CAST(round(SUM(julianday(r.ended_at) - julianday(r.started_at)) * 86400) AS INTEGER), 0)
        FROM session_runs r WHERE r.session_id = s.id AND r.ended_at IS NOT NULL),
     (SELECT r.started_at FROM session_runs r WHERE r.session_id = s.id AND r.ended_at IS NULL),
@@ -172,7 +167,7 @@ fn from_row(r: &Row) -> rusqlite::Result<Session> {
         alert_start: r.get(6)?,
         alert_end: r.get(7)?,
         state: r.get(8)?,
-        extra_min: r.get(9)?,
+        extended: r.get(9)?,
         call_at: r.get(10)?,
         carried_from: r.get(11)?,
         source: r.get(12)?,
@@ -365,7 +360,7 @@ pub(crate) fn plan_call(conn: &Connection, s: &Session) -> Result<()> {
         },
         "running" => s.ends_at().map(|end| {
             // Warned once already (end alert, or it was extended): ring at the end.
-            if s.alert_end || s.extra_min > 0 { end } else { end + Duration::minutes(GRACE_MIN) }
+            if s.alert_end || s.extended { end } else { end + Duration::minutes(GRACE_MIN) }
         }),
         "paused" => {
             let after = pause_reminder(conn);
@@ -498,7 +493,7 @@ pub fn start(conn: &Connection, id: i64, until: Option<&str>, now: &str) -> Resu
         }
         conn.execute(
             &format!(
-                "UPDATE sessions SET day = ?1, start_time = ?2, end_time = ?3, extra_min = 0, updated_at = {NOW}
+                "UPDATE sessions SET day = ?1, start_time = ?2, end_time = ?3, extended = 0, updated_at = {NOW}
                  WHERE id = ?4"
             ),
             params![today_of(now), from, until, id],
@@ -538,31 +533,32 @@ pub fn finish(conn: &Connection, id: i64, done: bool, now: &str) -> Result<Sessi
     close(conn, &s, done, now)
 }
 
-/// "+15 min": the session runs `minutes` longer, from its end or from now when it
-/// is already over. A session planned next that would start before the new end
-/// starts at the new end instead (shorter, same end). Not once it is an hour past
-/// its planned end.
+/// "+15 min": the session ends `minutes` later, counted from its end or from now
+/// when it is already over, within its day (23:59 at most). A session planned next
+/// that would start before the new end starts at the new end instead (shorter,
+/// same end). Not once it is an hour past its end.
 pub fn extend(conn: &Connection, id: i64, minutes: i64, now: &str) -> Result<Session> {
     if !(1..=60).contains(&minutes) {
         return Err(format!("Extending by {minutes} minutes is out of range"));
     }
     let s = get(conn, id)?;
     let n = parse_now(now)?;
-    let (Some(planned_end), Some(ends_at)) = (s.planned_end(), s.ends_at()) else {
+    let Some(end) = s.ends_at().filter(|_| s.is_active()) else {
         return Err("Only a running session can be extended".into());
     };
-    if !s.is_active() {
-        return Err("Only a running session can be extended".into());
-    }
-    if n >= planned_end + Duration::minutes(MAX_OVERRUN_MIN) {
+    if n >= end + Duration::minutes(MAX_OVERRUN_MIN) {
         return Err("It is an hour past its end: finish it or reschedule it".into());
     }
-    // Whole minutes, so the next session can start exactly at the new end.
-    let extra = (ends_at.max(n) + Duration::minutes(minutes) - planned_end).num_minutes();
-    let new_end = planned_end + Duration::minutes(extra);
+    let last = at(&s.day, "23:59");
+    if end >= last {
+        return Err("It already ends at midnight: plan the rest tomorrow".into());
+    }
+    // On the minute, so the next session can start exactly at the new end.
+    let pushed = (end.max(n) + Duration::minutes(minutes)).min(last);
+    let new_end = pushed.with_second(0).unwrap_or(pushed);
     conn.execute(
-        &format!("UPDATE sessions SET extra_min = ?1, updated_at = {NOW} WHERE id = ?2"),
-        params![extra, id],
+        &format!("UPDATE sessions SET end_time = ?1, extended = 1, updated_at = {NOW} WHERE id = ?2"),
+        params![new_end.format(TIME_FMT).to_string(), id],
     )
     .map_err(err)?;
     for next in next_ones(conn, &s, new_end)? {
@@ -897,16 +893,42 @@ mod tests {
         assert_eq!(ringing_ids, [a.id, b.id], "one screen: A ends, B starts");
 
         let a = extend(&c, a.id, 15, &now("14:00:30")).unwrap();
-        assert_eq!((a.extra_min, a.call_at.as_deref()), (15, Some("2026-11-27T14:15:00")));
+        assert_eq!((a.end.as_deref(), a.extended, a.call_at.as_deref()), (Some("14:15"), true, Some("2026-11-27T14:15:00")));
         let b = get(&c, b.id).unwrap();
         assert_eq!((b.start.as_deref(), b.end.as_deref(), b.call_at.as_deref()), (Some("14:15"), Some("15:30"), Some("2026-11-27T14:15:00")));
         assert_eq!(get(&c, far.id).unwrap().start.as_deref(), Some("16:00"));
 
-        // Late on it: extending counts from now.
-        let a = extend(&c, a.id, 15, &now("14:40:00")).unwrap();
-        assert_eq!(a.extra_min, 55);
-        assert!(extend(&c, a.id, 15, &now("15:00:00")).is_err(), "an hour past its planned end");
+        // Late on it: extending counts from now, to the minute.
+        let a = extend(&c, a.id, 15, &now("14:40:30")).unwrap();
+        assert_eq!(a.end.as_deref(), Some("14:55"));
+        // Its end is the one the user sees: changed, nothing is added on top.
+        let a = update(&c, a.id, &SessionInput { alert_end: true, ..slot("A", "13:00", "14:30") }).unwrap();
+        assert_eq!((a.end.as_deref(), a.call_at.as_deref()), (Some("14:30"), Some("2026-11-27T14:30:00")));
+        assert!(extend(&c, a.id, 15, &now("15:30:00")).is_err(), "an hour past its end");
         assert!(extend(&c, far.id, 15, &now("15:00:00")).is_err(), "not running");
+    }
+
+    #[test]
+    fn extending_stays_within_the_day() {
+        let c = db();
+        let s = create(&c, &slot("Late", "23:00", "23:50"), "user").unwrap();
+        start(&c, s.id, None, &now("23:00:00")).unwrap();
+        let s = extend(&c, s.id, 15, &now("23:45:00")).unwrap();
+        assert_eq!(s.end.as_deref(), Some("23:59"));
+        assert!(extend(&c, s.id, 15, &now("23:58:00")).is_err(), "already ends at midnight");
+    }
+
+    #[test]
+    fn a_new_slot_forgets_it_was_extended() {
+        let c = db();
+        let s = create(&c, &slot("A", "09:00", "10:00"), "user").unwrap();
+        start(&c, s.id, None, &now("09:00:00")).unwrap();
+        extend(&c, s.id, 15, &now("10:00:00")).unwrap();
+        finish(&c, s.id, false, &now("10:05:00")).unwrap();
+        // Rescheduled, then started on a slot of its own: a fresh slot.
+        let copy = reschedule(&c, s.id, "2026-11-27", None, None, &now("10:06:00")).unwrap();
+        let copy = start(&c, copy.id, Some("11:00"), &now("10:10:00")).unwrap();
+        assert_eq!((copy.end.as_deref(), copy.extended), (Some("11:00"), false));
     }
 
     #[test]

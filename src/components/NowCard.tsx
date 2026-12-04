@@ -9,7 +9,6 @@ import {
   TINT,
   clock,
   colorOf,
-  endMin,
   formatDuration,
   fromMin,
   isActive,
@@ -141,7 +140,7 @@ function NowSlide({ session, ref }: { session: Session; ref?: Ref<HTMLDivElement
   const { t } = useI18n();
   useTick();
   const paused = session.state === "paused";
-  const end = endMin(session);
+  const end = session.end ? toMin(session.end) : null;
   const over = end !== null && nowMin() >= end;
   const worked = workedSecs(session);
   const slot = session.start && end !== null ? end - toMin(session.start) : null;
@@ -267,7 +266,7 @@ export function NowCard({ day }: { day: Session[] }) {
   const now = nowMin();
   const current = day.find(isActive);
   const next = day
-    .filter((s) => s.state === "planned" && s.start && endMin(s)! > now)
+    .filter((s) => s.state === "planned" && s.end && toMin(s.end) > now)
     .sort((a, b) => toMin(a.start!) - toMin(b.start!))[0];
   const shown = current ?? next;
   const key = shown ? `${current ? "now" : "next"}-${shown.id}` : null;

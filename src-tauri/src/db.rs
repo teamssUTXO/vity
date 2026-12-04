@@ -340,6 +340,20 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE spaces ADD COLUMN description TEXT NOT NULL DEFAULT '';
     "#,
+    // v14 — a session's end is its real end: "+15 min" moves it (within its day)
+    // instead of adding minutes on the side, and only `extended` remembers it.
+    r#"
+    ALTER TABLE sessions ADD COLUMN extended INTEGER NOT NULL DEFAULT 0;
+    UPDATE sessions SET
+        extended = 1,
+        end_time = CASE
+            WHEN CAST(substr(end_time, 1, 2) AS INTEGER) * 60 + CAST(substr(end_time, 4, 2) AS INTEGER) + extra_min >= 1440
+            THEN '23:59'
+            ELSE strftime('%H:%M', '2000-01-01 ' || end_time, '+' || extra_min || ' minutes')
+        END
+    WHERE extra_min > 0 AND end_time IS NOT NULL;
+    ALTER TABLE sessions DROP COLUMN extra_min;
+    "#,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
@@ -407,6 +421,37 @@ mod tests {
         for (i, sql) in MIGRATIONS.iter().enumerate().take(to).skip(from) {
             conn.execute_batch(&format!("BEGIN; {sql}\nPRAGMA user_version = {}; COMMIT;", i + 1)).unwrap();
         }
+    }
+
+    #[test]
+    fn v14_folds_added_minutes_into_the_end() {
+        let conn = Connection::open_in_memory().unwrap();
+        upgrade(&conn, 0, 13);
+        conn.execute_batch(
+            "INSERT INTO sessions (id, title, day, start_time, end_time, extra_min) VALUES
+                (1, 'plain', '2026-11-27', '10:00', '11:00', 0),
+                (2, 'pushed', '2026-11-27', '10:00', '11:00', 30),
+                (3, 'past midnight', '2026-11-27', '23:00', '23:50', 25),
+                (4, 'any time', '2026-11-27', NULL, NULL, 0);",
+        )
+        .unwrap();
+        upgrade(&conn, 13, 14);
+        let rows: Vec<(i64, Option<String>, bool)> = conn
+            .prepare("SELECT id, end_time, extended FROM sessions ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                (1, Some("11:00".into()), false),
+                (2, Some("11:30".into()), true),
+                (3, Some("23:59".into()), true),
+                (4, None, false),
+            ]
+        );
     }
 
     #[test]

@@ -8,7 +8,7 @@ import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 import { alerts } from "../lib/alerts";
 import { BAR_HOVER, bar, type BarSide } from "../lib/bar";
-import { SESSIONS_CHANGED, clock, endMin, nowMin, sessions, workedSecs, type Session } from "../lib/sessions";
+import { SESSIONS_CHANGED, clock, nowMin, sessions, toMin, workedSecs, type Session } from "../lib/sessions";
 
 /** Pixels the pointer moves before a press becomes a drag rather than a click. */
 const DRAG_START = 4;
@@ -89,7 +89,7 @@ export function BarWindow() {
   if (!session) return null;
 
   const paused = session.state === "paused";
-  const end = endMin(session);
+  const end = session.end ? toMin(session.end) : null;
   const overSecs = end === null ? -1 : (nowMin() - end) * 60;
   const warm = paused || overSecs >= 0;
   const pausedFor = paused && session.last_run_end ? (Date.now() - new Date(session.last_run_end).getTime()) / 1000 : 0;

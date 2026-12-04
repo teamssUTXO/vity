@@ -88,7 +88,7 @@ export function sessionCall(cmd: string, a: Record<string, unknown>, ctx: Ctx): 
       const input = clean(a.input as SessionInput, ctx);
       const repeat = (a.repeat as Repeat | null) ?? null;
       const make = (day: string, series_id: number | null): Row => {
-        const r: Row = { id: ctx.nextId(), state: "planned", extra_min: 0, call_at: null, carried_from: null, source: "user", runs: [], ...input, day, series_id, repeat };
+        const r: Row = { id: ctx.nextId(), state: "planned", extended: false, call_at: null, carried_from: null, source: "user", runs: [], ...input, day, series_id, repeat };
         rows.push(r);
         return r;
       };
@@ -108,7 +108,7 @@ export function sessionCall(cmd: string, a: Record<string, unknown>, ctx: Ctx): 
       Object.assign(r, input, { series_id: repeat || r.series_id ? sid : null, repeat });
       if (repeat) {
         for (const day of seriesDays(r.day, repeat).filter((d) => d > r.day)) {
-          rows.push({ ...r, ...input, id: ctx.nextId(), day, state: "planned", runs: [], extra_min: 0, call_at: null });
+          rows.push({ ...r, ...input, id: ctx.nextId(), day, state: "planned", runs: [], extended: false, call_at: null });
         }
       }
       for (const x of rows.filter((x) => x.series_id === sid)) x.repeat = repeat;
@@ -131,7 +131,7 @@ export function sessionCall(cmd: string, a: Record<string, unknown>, ctx: Ctx): 
       const now = new Date();
       if (r.start === null || r.day !== toIsoDay(now)) {
         if (!a.until) throw new Error("Say until when this session runs");
-        Object.assign(r, { day: toIsoDay(now), start: fromMin(now.getHours() * 60 + now.getMinutes()), end: String(a.until), extra_min: 0 });
+        Object.assign(r, { day: toIsoDay(now), start: fromMin(now.getHours() * 60 + now.getMinutes()), end: String(a.until), extended: false });
       }
       const other = active();
       if (other && other !== r) close(other, other.end !== null && toMin(other.end) <= now.getHours() * 60 + now.getMinutes());
@@ -158,7 +158,10 @@ export function sessionCall(cmd: string, a: Record<string, unknown>, ctx: Ctx): 
     }
     case "session_extend": {
       const r = find(Number(a.id));
-      r.extra_min += Number(a.minutes);
+      // As the backend: from its end, or from now once over, within its day.
+      const now = new Date();
+      const end = Math.max(toMin(r.end!), now.getHours() * 60 + now.getMinutes());
+      Object.assign(r, { end: fromMin(Math.min(end + Number(a.minutes), 24 * 60 - 1)), extended: true });
       return out(r);
     }
     case "session_snooze":

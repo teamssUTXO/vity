@@ -13,7 +13,7 @@ import {
   SESSIONS_CHANGED,
   TINT,
   colorOf,
-  endMin,
+  LAST_MIN,
   formatDuration,
   fromMin,
   nowMin,
@@ -26,7 +26,7 @@ import {
 /** One short delay only, so putting things off stays the exception. */
 const LATER = 5;
 const EXTEND = 15;
-/** Past its planned end by this much, a session can no longer be extended. */
+/** Past its end by this much, a session can no longer be extended. */
 const MAX_OVER = 60;
 /** A session starting this soon after another one ends follows it. */
 const FOLLOWS = 10;
@@ -111,7 +111,9 @@ function Caption({ session, children }: { session?: Session; children: ReactNode
   );
 }
 
-const slot = (s: Session) => (s.start ? `${s.start} → ${fromMin(endMin(s)!)}` : "");
+const slot = (s: Session) => (s.start ? `${s.start} → ${s.end}` : "");
+/** "+15 min" is offered within an hour of its end, while its day has room (as the backend allows). */
+const extendable = (s: Session, now: number) => s.end !== null && now < toMin(s.end) + MAX_OVER && toMin(s.end) < LAST_MIN;
 
 /**
  * Full screen, on every screen, until answered: a session starting, ending or on a
@@ -168,8 +170,8 @@ export function AlertOverlay() {
   if (start && running) {
     // One session ends as the next one starts: both on one screen.
     key = `t${running.id}-${start.id}`;
-    const canExtend = running.end !== null && now < toMin(running.end) + MAX_OVER;
-    const pushedTo = running.end ? Math.max(endMin(running)!, Math.floor(now)) + EXTEND : 0;
+    const canExtend = extendable(running, now);
+    const pushedTo = running.end ? Math.min(Math.max(toMin(running.end), Math.floor(now)) + EXTEND, LAST_MIN) : 0;
     const begin = act(() => sessions.start(start.id));
     mainAction.current = begin;
     body = (
@@ -289,9 +291,8 @@ export function AlertOverlay() {
 
   if (ending) {
     key = `e${ending.id}`;
-    const planned = toMin(ending.end!);
-    const final = now >= planned + MAX_OVER;
-    const stop = !ending.alert_end && ending.extra_min === 0;
+    const final = now >= toMin(ending.end!) + MAX_OVER;
+    const stop = !ending.alert_end && !ending.extended;
     const next = day
       .filter((s) => s.state === "planned" && s.start && toMin(s.start) >= now && toMin(s.start) - now <= FOLLOWS)
       .sort((a, b) => toMin(a.start!) - toMin(b.start!))[0];
@@ -313,7 +314,7 @@ export function AlertOverlay() {
             <Check className="size-4" strokeWidth={2.4} />
             {t("call.finish")}
           </button>
-          {!final && (
+          {extendable(ending, now) && (
             <button type="button" data-call-extend disabled={busy} onClick={act(() => sessions.extend(ending.id, EXTEND))} className={QUIET_BTN}>
               <Plus className="size-4" />
               {t("call.extend", { n: EXTEND })}

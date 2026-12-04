@@ -23,11 +23,8 @@ import {
   TINT,
   canMove,
   colorOf,
-  endMin,
   formatDuration,
-  fromMin,
   inputOf,
-  isActive,
   sessions,
   toMin,
   workedSecs,
@@ -347,7 +344,7 @@ export function CalendarView() {
       >
         {s.start && <span className="vity-chip-time">{s.start}</span>}
         <span className="vity-chip-title">{s.title}</span>
-        {s.start && <span className="sr-only">{`, ${s.start} – ${fromMin(endMin(s)!)}`}</span>}
+        {s.start && <span className="sr-only">{`, ${s.start} – ${s.end}`}</span>}
       </span>
     );
   };
@@ -378,12 +375,10 @@ export function CalendarView() {
   });
   const move = (dir: 1 | -1) =>
     animate(dir > 0 ? "next" : "prev", () => (view === "week" ? setSelected(shiftDays(selected, 7 * dir)) : dir > 0 ? api()?.next() : api()?.prev()));
-  /** The session open in the card or editor is drawn at the times typed there; a started one keeps its own. */
+  /** The session open in the card or editor is drawn at the times typed there (a started one, its end). */
   const holder = (card ?? full)?.session;
-  const held = holder && !isActive(holder) ? holder.id : undefined;
-  // A started one is drawn where it is: no ghost, which would read as a second, new session.
   const ghost =
-    !(holder && isActive(holder)) && draft?.start && draft.end ? { day: draft.day, start: toMin(draft.start), end: toMin(draft.end), title: draft.title, id: held } : null;
+    draft?.start && draft.end ? { day: draft.day, start: toMin(draft.start), end: toMin(draft.end), title: draft.title, id: holder?.id } : null;
   // Moved on the week, maybe to another day, with a way back; a running one only changes its end.
   const save = (s: Session, start: string, end: string, day: string) =>
     canMove(s) ? moveTo(s, day, start, end) : sessions.update(s.id, { ...inputOf(s), start, end }).finally(bump);

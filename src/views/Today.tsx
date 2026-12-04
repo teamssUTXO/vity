@@ -16,7 +16,7 @@ import { useBump, useData } from "../lib/data";
 import { formatDay, todayIso } from "../lib/dates";
 import { useRoute } from "../lib/route";
 import { useShortcuts } from "../lib/shortcuts";
-import { TINT, canMove, colorOf, formatDuration, fromMin, inputOf, isActive, sessions, toMin, workedSecs, type Session, type SessionInput } from "../lib/sessions";
+import { TINT, canMove, colorOf, formatDuration, fromMin, inputOf, sessions, toMin, workedSecs, type Session, type SessionInput } from "../lib/sessions";
 import { useMoveSession } from "../lib/useMoveSession";
 
 const DRAG_START = 5;
@@ -227,15 +227,13 @@ export function Today({ status }: { status: AppStatus | null }) {
     setFull((f) => ({ ...o, n: (f?.n ?? 0) + 1 }));
   };
   const moveTo = useMoveSession();
-  /** The session open in the card or editor is drawn at the times typed there; a started one keeps its own. */
+  /** The session open in the card or editor is drawn at the times typed there (a started one, its end). */
   const holder = (card ?? full)?.session;
-  const held = holder && !isActive(holder) ? holder.id : undefined;
   const ghost =
     dragging?.start != null
       ? { start: dragging.start, end: dragging.start + 60, title: dragging.session.title }
-      : // A started one is drawn where it is: no ghost, which would read as a second, new session.
-        !(holder && isActive(holder)) && draft && draft.day === today && draft.start && draft.end
-        ? { start: toMin(draft.start), end: toMin(draft.end), title: draft.title, id: held }
+      : draft && draft.day === today && draft.start && draft.end
+        ? { start: toMin(draft.start), end: toMin(draft.end), title: draft.title, id: holder?.id }
         : null;
   // Moved on the day, with a way back; a running one only changes its end.
   const save = (s: Session, start: string, end: string) =>

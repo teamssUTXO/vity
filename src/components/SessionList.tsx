@@ -1,7 +1,7 @@
 import { Check, CornerDownRight, Plus } from "lucide-react";
 import { useI18n } from "../i18n";
 import { formatDay } from "../lib/dates";
-import { TINT, colorOf, endMin, formatDuration, fromMin, workedSecs, type Session } from "../lib/sessions";
+import { TINT, colorOf, formatDuration, workedSecs, type Session } from "../lib/sessions";
 import { useDraggableSession } from "./NoteDnd";
 import { NoteLink } from "./NoteLink";
 import { RepeatMark } from "./RepeatPicker";
@@ -27,7 +27,7 @@ function Row({ session, onOpen }: { session: Session; onOpen: (s: Session) => vo
       }`}
     >
       <span className="w-[92px] shrink-0 pt-px text-[13px] whitespace-nowrap text-muted tabular-nums">
-        {s.start ? `${s.start}–${fromMin(endMin(s)!)}` : t("session.anyTime")}
+        {s.start ? `${s.start}–${s.end}` : t("session.anyTime")}
       </span>
       <span aria-hidden className="mt-[7px] size-2 shrink-0 rounded-full" style={{ background: TINT[colorOf(s)].ink }} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">

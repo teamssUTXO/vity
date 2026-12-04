@@ -41,7 +41,8 @@ export type Session = {
   alert_end: boolean;
   state: SessionState;
   /** Minutes added past the planned end. */
-  extra_min: number;
+  /** Its end was pushed back ("+15 min"): it rings right at its end from then on. */
+  extended: boolean;
   /** When it rings next, local `YYYY-MM-DDTHH:MM:SS`. */
   call_at: string | null;
   carried_from: string | null;
@@ -163,8 +164,8 @@ export const nowMin = (d = new Date()) => d.getHours() * 60 + d.getMinutes() + d
 export const workedSecs = (s: Session, now = Date.now()) =>
   s.worked_secs + (s.run_started_at ? Math.max(0, Math.floor((now - new Date(s.run_started_at).getTime()) / 1000)) : 0);
 
-/** End with the minutes added, in minutes since midnight. */
-export const endMin = (s: Session) => (s.end ? toMin(s.end) + s.extra_min : null);
+/** The last minute a session can end at: its day's 23:59. */
+export const LAST_MIN = 24 * 60 - 1;
 
 type DurationKey = "duration.m" | "duration.h" | "duration.hm";
 /** "38 min", "2 h", "1 h 05". */

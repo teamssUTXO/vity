@@ -348,6 +348,7 @@ export const en = {
   "call.next": "Next",
   "call.extendOn": "{n} more minutes on {title}",
   "call.shortened": "{title} will start at {from} and still end at {to}.",
+  "call.unscheduled": "{title} will have no set time: still to do today.",
   "call.plannedEnd": "Planned end",
   "call.timeToStop": "Time to stop",
   "call.anHourOver": "An hour past its end",

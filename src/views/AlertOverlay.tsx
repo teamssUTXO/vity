@@ -216,11 +216,9 @@ export function AlertOverlay() {
               </button>
               <span className={`px-2 text-[13px] text-warn transition-opacity ${hint ? "opacity-100" : "opacity-0"}`} aria-live="polite">
                 {start.end &&
-                  t("call.shortened", {
-                    title: start.title,
-                    from: fromMin(Math.min(pushedTo, toMin(start.end))),
-                    to: start.end,
-                  })}
+                  (pushedTo < toMin(start.end)
+                    ? t("call.shortened", { title: start.title, from: fromMin(pushedTo), to: start.end })
+                    : t("call.unscheduled", { title: start.title }))}
               </span>
             </div>
           )}

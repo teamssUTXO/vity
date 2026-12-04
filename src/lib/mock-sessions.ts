@@ -161,7 +161,13 @@ export function sessionCall(cmd: string, a: Record<string, unknown>, ctx: Ctx): 
       // As the backend: from its end, or from now once over, within its day.
       const now = new Date();
       const end = Math.max(toMin(r.end!), now.getHours() * 60 + now.getMinutes());
-      Object.assign(r, { end: fromMin(Math.min(end + Number(a.minutes), 24 * 60 - 1)), extended: true });
+      const to = Math.min(end + Number(a.minutes), 24 * 60 - 1);
+      const from = toMin(r.start!);
+      Object.assign(r, { end: fromMin(to), extended: true });
+      // Those it runs over: pushed back, or covered whole, left to do at any time that day.
+      for (const x of rows.filter((x) => x !== r && x.day === r.day && x.state === "planned" && x.start && toMin(x.start) >= from && toMin(x.start) < to)) {
+        Object.assign(x, toMin(x.end!) > to ? { start: fromMin(to) } : { start: null, end: null });
+      }
       return out(r);
     }
     case "session_snooze":

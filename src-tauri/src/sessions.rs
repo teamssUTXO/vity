@@ -561,10 +561,16 @@ pub fn extend(conn: &Connection, id: i64, minutes: i64, now: &str) -> Result<Ses
         params![new_end.format(TIME_FMT).to_string(), id],
     )
     .map_err(err)?;
-    for next in next_ones(conn, &s, new_end)? {
+    let end = new_end.format(TIME_FMT).to_string();
+    for next in overlapped(conn, &s, &end)? {
+        // Pushed back if some of it is left; covered whole, it keeps its day, to do at any time.
+        let (start, until) = match next.end.as_deref() {
+            Some(e) if e > end.as_str() => (Some(end.as_str()), Some(e)),
+            _ => (None, None),
+        };
         conn.execute(
-            &format!("UPDATE sessions SET start_time = ?1, updated_at = {NOW} WHERE id = ?2"),
-            params![new_end.format(TIME_FMT).to_string(), next.id],
+            &format!("UPDATE sessions SET start_time = ?1, end_time = ?2, updated_at = {NOW} WHERE id = ?3"),
+            params![start, until, next.id],
         )
         .map_err(err)?;
         plan_call(conn, &get(conn, next.id)?)?;
@@ -574,18 +580,13 @@ pub fn extend(conn: &Connection, id: i64, minutes: i64, now: &str) -> Result<Ses
     get(conn, id)
 }
 
-/// Planned sessions that start after `s` but before `new_end`, and end after it:
-/// those an extension pushes back.
-pub fn next_ones(conn: &Connection, s: &Session, new_end: NaiveDateTime) -> Result<Vec<Session>> {
+/// Planned sessions of its day starting from `s`'s start until `end` (its new end):
+/// those an extension runs over.
+fn overlapped(conn: &Connection, s: &Session, end: &str) -> Result<Vec<Session>> {
     let Some(start) = &s.start else { return Ok(Vec::new()) };
-    if new_end.date().format(DAY_FMT).to_string() != s.day {
-        return Ok(Vec::new());
-    }
-    let end = new_end.format(TIME_FMT).to_string();
     load(
         conn,
-        "s.state = 'planned' AND s.day = ?1 AND s.id != ?2 AND s.start_time >= ?3
-           AND s.start_time < ?4 AND s.end_time > ?4",
+        "s.state = 'planned' AND s.day = ?1 AND s.id != ?2 AND s.start_time >= ?3 AND s.start_time < ?4",
         &[&s.day, &s.id, start, &end],
     )
 }
@@ -906,6 +907,22 @@ mod tests {
         assert_eq!((a.end.as_deref(), a.call_at.as_deref()), (Some("14:30"), Some("2026-11-27T14:30:00")));
         assert!(extend(&c, a.id, 15, &now("15:30:00")).is_err(), "an hour past its end");
         assert!(extend(&c, far.id, 15, &now("15:00:00")).is_err(), "not running");
+    }
+
+    #[test]
+    fn a_session_an_extension_covers_whole_is_left_to_do_at_any_time() {
+        let c = db();
+        let a = create(&c, &SessionInput { alert_end: true, ..slot("A", "12:00", "12:45") }, "user").unwrap();
+        let b = create(&c, &SessionInput { alert_start: true, ..slot("B", "12:45", "13:00") }, "user").unwrap();
+        let after = create(&c, &SessionInput { alert_start: true, ..slot("After", "13:00", "14:00") }, "user").unwrap();
+        start(&c, a.id, None, &now("12:00:00")).unwrap();
+        assert_eq!(ringing(&c, &now("12:45:00")).unwrap().len(), 2, "A ends, B starts");
+
+        extend(&c, a.id, 15, &now("12:45:10")).unwrap();
+        let b = get(&c, b.id).unwrap();
+        assert_eq!((b.day.as_str(), b.start, b.end, b.call_at, b.state.as_str()), ("2026-11-27", None, None, None, "planned"));
+        assert_eq!(get(&c, after.id).unwrap().start.as_deref(), Some("13:00"), "starts at the new end: untouched");
+        assert!(ringing(&c, &now("12:45:20")).unwrap().is_empty(), "the screen is answered");
     }
 
     #[test]

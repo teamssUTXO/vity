@@ -335,6 +335,7 @@ export const fr: Messages = {
   "call.next": "Ensuite",
   "call.extendOn": "Encore {n} minutes sur {title}",
   "call.shortened": "{title} commencera à {from} et finira toujours à {to}.",
+  "call.unscheduled": "{title} n'aura plus d'heure : toujours à faire aujourd'hui.",
   "call.plannedEnd": "Fin prévue",
   "call.timeToStop": "Il faut arrêter",
   "call.anHourOver": "Une heure après la fin",

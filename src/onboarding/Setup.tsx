@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Lightbulb, TriangleAlert } from "lucide-react";
-import { Keys, ShortcutField } from "../components/ShortcutField";
+import { ArrowLeft, ArrowRight, Bell, CalendarDays, Lightbulb, ShieldCheck } from "lucide-react";
+import { Keys } from "../components/ShortcutField";
 import { Logo } from "../components/TitleBar";
-import { Button, Row, Section, Segmented, Switch } from "../components/ui";
+import { Button, Row, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import type { HotkeyStatus } from "../lib/api";
 import { useBump, useData } from "../lib/data";
 import { onboarding, type Profile } from "../lib/onboarding";
 import { useAutostart, useBarEnabled, useCarryOver } from "../lib/settings";
+import { FLAGS } from "./Flags";
 import type { Guide } from "./Guide";
 import { Progress } from "./Guide";
+import { HotkeyPicker } from "./HotkeyPicker";
 import { HabitsScene, HotkeyScene, NameScene, ReadyScene, WelcomeScene, type HotkeyPhase } from "./Scenes";
 
 type Action = { label: string; run: () => void; disabled?: boolean };
@@ -18,6 +20,7 @@ type Action = { label: string; run: () => void; disabled?: boolean };
 /**
  * One whole-window step: what it is about on the left, a live picture of it on
  * the right (wide windows only). Enter goes on, outside fields and buttons.
+ * Its parts are named for the move from one step to the next (styles.css).
  */
 function Frame({
   guide,
@@ -29,6 +32,7 @@ function Frame({
   skip,
   focus = "title",
   note,
+  corner,
 }: {
   guide: Guide;
   title: string;
@@ -42,6 +46,8 @@ function Frame({
   focus?: "title" | "field";
   /** A word in the footer, where Back is on the other steps. */
   note?: string;
+  /** Beside "Skip the guide", top right. */
+  corner?: ReactNode;
 }) {
   const { t } = useI18n();
   const { index, step } = guide;
@@ -64,7 +70,7 @@ function Frame({
         e.preventDefault();
         primary.run();
       }}
-      className="@container fixed inset-x-0 top-9 bottom-0 z-[45] flex bg-white"
+      className="@container fixed inset-x-0 top-9 bottom-0 z-[45] flex bg-white [view-transition-name:guide-frame]"
     >
       <div className="flex min-w-0 flex-1 flex-col px-8 py-7 @[960px]:px-14">
         <header className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-8">
@@ -72,20 +78,23 @@ function Frame({
             <Logo size={20} />
             <span className="font-head text-[15px] font-semibold">vity</span>
           </span>
-          <Progress index={index} className="w-full max-w-[440px] justify-self-center pt-3.5" />
-          {/* Kept in place on the last step, so the bars stay where they were. */}
-          <Button
-            variant="ghost"
-            data-guide-quit
-            className={`-mr-3 whitespace-nowrap ${step?.id === "ready" ? "invisible" : ""}`}
-            onClick={() => void guide.finish(true)}
-          >
-            {t("guide.quit")}
-          </Button>
+          {step && <Progress step={step} className="w-full max-w-[360px] justify-self-center pt-3.5" />}
+          <span className="flex items-center gap-3">
+            {corner}
+            {/* Kept in place on the last step, so the bars stay where they were. */}
+            <Button
+              variant="ghost"
+              data-guide-quit
+              className={`-mr-3 whitespace-nowrap ${step?.id === "ready" ? "invisible" : ""}`}
+              onClick={() => void guide.finish(true)}
+            >
+              {t("guide.quit")}
+            </Button>
+          </span>
         </header>
 
         <div className="flex min-h-0 flex-1 overflow-y-auto">
-          <div ref={body} key={step?.id} className="vity-rise mx-auto my-auto flex w-full max-w-[520px] flex-col gap-5 py-6">
+          <div ref={body} className="mx-auto my-auto flex w-full max-w-[520px] flex-col gap-5 py-6 [view-transition-name:guide-body]">
             <div className="flex flex-col gap-2.5">
               <h1
                 id="guide-title"
@@ -125,9 +134,7 @@ function Frame({
 
       <aside aria-hidden className="relative isolate hidden w-[46%] max-w-[640px] shrink-0 items-center justify-center overflow-hidden border-l border-line bg-side @[960px]:flex">
         <div className="vity-alert-dots" />
-        <div key={step?.id} className="vity-rise relative [animation-delay:120ms]">
-          {scene}
-        </div>
+        <div className="relative [view-transition-name:guide-scene]">{scene}</div>
       </aside>
     </div>
   );
@@ -139,8 +146,39 @@ const PILLARS = [
   { icon: Bell, title: "guide.pillarAct", text: "guide.pillarActText" },
 ] as const;
 
-function Welcome({ guide, next }: { guide: Guide; next: () => void }) {
+/** The language, as flags in the corner: picked first, the welcome page is written in it. */
+function Languages() {
   const { t, locale, setLocale } = useI18n();
+  return (
+    <span role="radiogroup" aria-label={t("settings.language")} className="flex items-center gap-1.5">
+      {LOCALES.map(({ code, label }) => {
+        const Flag = FLAGS[code];
+        const on = code === locale;
+        return (
+          <button
+            key={code}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-label={label}
+            title={label}
+            lang={code}
+            data-guide-locale={code}
+            onClick={() => void setLocale(code)}
+            className={`size-[22px] overflow-hidden rounded-full ring-offset-2 transition-[opacity,box-shadow,filter] ${
+              on ? "ring-[1.5px] ring-ink" : "opacity-60 hover:opacity-100"
+            }`}
+          >
+            <Flag />
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+function Welcome({ guide, next }: { guide: Guide; next: () => void }) {
+  const { t } = useI18n();
   return (
     <Frame
       guide={guide}
@@ -149,16 +187,8 @@ function Welcome({ guide, next }: { guide: Guide; next: () => void }) {
       scene={<WelcomeScene />}
       primary={{ label: t("guide.start"), run: next }}
       note={t("guide.welcomeNote")}
+      corner={<Languages />}
     >
-      <Segmented
-        label={t("settings.language")}
-        value={locale}
-        size="sm"
-        className="w-fit"
-        options={LOCALES.map((l) => ({ value: l.code, label: <span lang={l.code}>{l.label}</span>, "data-guide-locale": l.code }))}
-        // The welcome page is written in the one picked here, at the end.
-        onChange={(l) => void setLocale(l)}
-      />
       <ul className="flex flex-col gap-3.5">
         {PILLARS.map(({ icon: Icon, title, text }) => (
           <li key={title} className="flex gap-3.5">
@@ -227,6 +257,15 @@ function Name({ guide, next }: { guide: Guide; next: () => void }) {
         {field("first_name", t("guide.firstName"))}
         {field("last_name", t("guide.lastName"), true)}
       </div>
+      <div data-guide-local className="flex gap-3.5 rounded-2xl border border-ok/25 bg-ok-bg/60 p-4">
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-ok text-white">
+          <ShieldCheck aria-hidden className="size-[18px]" strokeWidth={2} />
+        </span>
+        <span className="flex flex-col gap-0.5">
+          <span className="text-[14px] font-semibold">{t("guide.nameLocalTitle")}</span>
+          <span className="text-[13px] leading-relaxed text-muted">{t("guide.nameLocalText")}</span>
+        </span>
+      </div>
       {error && (
         <p role="alert" className="text-[13px] text-warn">
           {error}
@@ -256,42 +295,16 @@ function Hotkey({ guide, next, hotkey }: { guide: Guide; next: () => void; hotke
   const [picked, setPicked] = useState<HotkeyStatus | null>(null);
   const current = picked ?? hotkey;
   const label = current?.label ?? "Alt+Space";
-  const free = current?.registered !== false;
   return (
     <Frame
       guide={guide}
       title={t("guide.hotkeyTitle")}
       lead={rich("guide.hotkeyLead", { key: <kbd>{shortcut(label)}</kbd> })}
-      scene={<HotkeyScene accelerator={label} phase={phase} />}
+      scene={<HotkeyScene accelerator={label} done={phase === "done"} />}
       primary={{ label: t("guide.next"), run: next }}
       skip={phase === "done" ? undefined : { label: t("guide.tryLater"), run: next }}
     >
-      <p
-        aria-live="polite"
-        data-guide-hotkey={phase}
-        className={`flex items-center gap-2.5 rounded-xl px-4 py-3 text-[13.5px] ${
-          phase === "done" ? "bg-ok-bg text-ok" : free ? "bg-soft text-ink" : "bg-warn-bg text-warn"
-        }`}
-      >
-        {phase === "done" ? (
-          <Check aria-hidden className="size-4 shrink-0" strokeWidth={2.4} />
-        ) : free ? (
-          <span aria-hidden className="relative flex size-2 shrink-0">
-            <span className="absolute inset-0 animate-ping rounded-full bg-ink/40" />
-            <span className="relative size-2 rounded-full bg-ink" />
-          </span>
-        ) : (
-          <TriangleAlert aria-hidden className="size-4 shrink-0" />
-        )}
-        {phase === "done"
-          ? t("guide.hotkeyDone")
-          : !free
-            ? t("settings.shortcutConflict")
-            : rich("guide.hotkeyTry", { key: <kbd>{shortcut(label)}</kbd> })}
-      </p>
-      <Section title={t("guide.hotkeyChange")}>
-        <Row label={t("settings.shortcut")} hint={t("settings.shortcutHint")} control={({ labelId }) => <ShortcutField hotkey={current} labelId={labelId} onChange={setPicked} />} />
-      </Section>
+      <HotkeyPicker hotkey={current} phase={phase} onChange={setPicked} />
     </Frame>
   );
 }

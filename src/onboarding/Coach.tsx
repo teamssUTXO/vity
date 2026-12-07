@@ -20,9 +20,18 @@ const REGION = 400;
 
 type Box = { top: number; left: number; width: number; height: number };
 
+/** One box around all the boxes given. */
+function around(boxes: DOMRect[]): Box | undefined {
+  if (!boxes.length) return undefined;
+  const top = Math.min(...boxes.map((b) => b.top));
+  const left = Math.min(...boxes.map((b) => b.left));
+  return { top, left, width: Math.max(...boxes.map((b) => b.right)) - left, height: Math.max(...boxes.map((b) => b.bottom)) - top };
+}
+
 /**
- * Follows the part of the app a step points at, as it moves or resizes, and places
- * the coach beside it (or in the bottom corner for a region, or nothing to show).
+ * Follows the parts of the app a step points at, as they move, show or resize,
+ * and places the coach beside them (or in the bottom corner for a region, or
+ * nothing to show).
  */
 function usePlacement(target: string | undefined, card: React.RefObject<HTMLElement | null>) {
   const [spot, setSpot] = useState<Box | null>(null);
@@ -31,22 +40,22 @@ function usePlacement(target: string | undefined, card: React.RefObject<HTMLElem
     let frame = 0;
     let last = "";
     const place = () => {
-      const r = target ? document.querySelector(target)?.getBoundingClientRect() : undefined;
-      const seen = r && r.width > 0 && r.height > 0 ? r : undefined;
+      const seen = target
+        ? around([...document.querySelectorAll(target)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0))
+        : undefined;
       const h = card.current?.offsetHeight ?? 0;
       const w = Math.min(WIDTH, innerWidth - 2 * EDGE);
       let top = innerHeight - EDGE - h;
       let left = innerWidth - EDGE - w;
       if (seen && seen.width <= REGION) {
-        const right = seen.right + GAP + w <= innerWidth - EDGE;
-        left = right ? seen.right + GAP : Math.max(EDGE, seen.left - GAP - w);
+        const right = seen.left + seen.width + GAP + w <= innerWidth - EDGE;
+        left = right ? seen.left + seen.width + GAP : Math.max(EDGE, seen.left - GAP - w);
         top = Math.max(48, Math.min(seen.top - 12, innerHeight - EDGE - h));
       }
-      const box = seen && { top: seen.top, left: seen.left, width: seen.width, height: seen.height };
-      const key = JSON.stringify([box, top, left]);
+      const key = JSON.stringify([seen, top, left]);
       if (key !== last) {
         last = key;
-        setSpot(box ?? null);
+        setSpot(seen ?? null);
         setAt({ top, left });
       }
       frame = requestAnimationFrame(place);
@@ -56,6 +65,8 @@ function usePlacement(target: string | undefined, card: React.RefObject<HTMLElem
   }, [target, card]);
   return { spot, at };
 }
+
+const KEYS: Record<string, ReactNode> = { ctrlN: <kbd>Ctrl N</kbd>, ctrlK: <kbd>Ctrl K</kbd> };
 
 const PLACES: { icon: typeof Bell; label: MessageKey; text: MessageKey; route: Route }[] = [
   { icon: CalendarDays, label: "nav.calendar", text: "guide.placesCalendar", route: { view: "calendar" } },
@@ -101,19 +112,22 @@ function Extra({ step }: { step: CoachStep }) {
   return null;
 }
 
+/** How long a task done shows as done before the guide goes on by itself. */
+const DONE_BEAT = 900;
+
 /**
  * A guide step over the app itself: a card by what it talks about, which is
- * ringed, the rest dimmed a little and still in reach. A task to do there is
- * seen done when the app shows it; it can be passed.
+ * ringed, the rest dimmed a little and still in reach. A task to do there, once
+ * the app shows it done, takes the guide on by itself; it can be passed.
  */
-export function Coach({ guide, paletteOpen }: { guide: Guide; paletteOpen: boolean }) {
+export function Coach({ guide }: { guide: Guide }) {
   const step = guide.step as CoachStep;
   const { t, rich } = useI18n();
   const { route, go } = useRoute();
   const today = todayIso();
   const { data: spaces } = useData(notes.spaces, []);
   const { data: day } = useData(() => sessions.list(today, today), [today]);
-  const watch: Watch | null = spaces && day ? { route, spaces: spaces.length, sessionsToday: day.length, paletteOpen } : null;
+  const watch: Watch | null = spaces && day ? { route, spaces: spaces.length, sessionsToday: day.length } : null;
 
   // What the app was when the step began, and the tasks seen done (kept when coming back).
   const [base, setBase] = useState<{ id: StepId; watch: Watch } | null>(null);
@@ -123,40 +137,53 @@ export function Coach({ guide, paletteOpen }: { guide: Guide; paletteOpen: boole
   }, [watch, base, step.id]);
   const task = step.task;
   const seenDone = !!task && !!watch && base?.id === step.id && task.done(watch, base.watch);
-  useEffect(() => {
-    if (seenDone) setDone((d) => new Set(d).add(step.id));
-  }, [seenDone, step.id]);
   const finished = done.has(step.id) || seenDone;
 
-  // Its place in the app, then the coach takes the focus (not later: a task done
-  // while typing in a note keeps the typing there).
+  // Done now (not when coming back to it): a beat to see it, then on by itself.
+  const [justDone, setJustDone] = useState<StepId | null>(null);
+  useEffect(() => {
+    if (!seenDone || done.has(step.id)) return;
+    setDone((d) => new Set(d).add(step.id));
+    setJustDone(step.id);
+  }, [seenDone, done, step.id]);
+  const auto = useRef(false);
+  const { index, goTo } = guide;
+  useEffect(() => {
+    if (justDone === null) return;
+    // Left during the beat: it stays where the user went.
+    if (justDone !== step.id) return setJustDone(null);
+    const timer = setTimeout(() => {
+      auto.current = true;
+      setJustDone(null);
+      goTo(index + 1);
+    }, DONE_BEAT);
+    return () => clearTimeout(timer);
+  }, [justDone, step.id, index, goTo]);
+
+  // Its place in the app, then the coach takes the focus, unless the guide went
+  // on by itself: what the user was typing keeps it.
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (step.route) go(step.route);
-    card.current?.focus({ preventScroll: true });
+    const to = step.route?.(route, spaces?.at(-1)?.id);
+    if (to) go(to);
+    if (!auto.current) card.current?.focus({ preventScroll: true });
+    auto.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step.id]);
   const { spot, at } = usePlacement(step.target, card);
-  // Glides from one place to the next, but appears where it belongs.
-  const placed = useRef(false);
-  const glide = placed.current;
-  useEffect(() => {
-    if (at) placed.current = true;
-  }, [at]);
 
   const chapter = CHAPTERS.find((c) => c.id === step.chapter);
-  const mine = STEPS.filter((s) => s.chapter === step.chapter);
-  const keys: Record<string, ReactNode> = { ctrlN: <kbd>Ctrl N</kbd>, ctrlK: <kbd>Ctrl K</kbd> };
-  const next = () => guide.goTo(guide.index + 1);
-  const ring = spot && !finished;
+  const mine = STEPS.filter((s) => s.kind === "coach" && s.chapter === step.chapter);
+  const next = () => goTo(index + 1);
 
   return (
     <>
-      {ring && (
+      {spot && (
         <div
           aria-hidden
           data-coach-spot
-          className="pointer-events-none fixed z-30 rounded-[14px] transition-[top,left,width,height] duration-300 ease-[cubic-bezier(0.2,0.7,0.2,1)]"
+          // Glides by itself (its dimming would stretch in a view transition).
+          className="pointer-events-none fixed z-30 rounded-[14px] transition-[top,left,width,height] duration-[420ms] ease-[cubic-bezier(0.2,0.7,0.2,1)]"
           style={{
             top: spot.top - 6,
             left: spot.left - 6,
@@ -174,9 +201,7 @@ export function Coach({ guide, paletteOpen }: { guide: Guide; paletteOpen: boole
         aria-describedby="coach-body"
         tabIndex={-1}
         data-coach={step.id}
-        className={`fixed z-[55] flex flex-col rounded-2xl border border-line bg-white p-5 shadow-[0_24px_64px_-8px_rgba(0,0,0,0.18)] focus-visible:outline-none ${
-          glide ? "transition-[top,left] duration-300 ease-[cubic-bezier(0.2,0.7,0.2,1)]" : ""
-        }`}
+        className="fixed z-[55] flex flex-col rounded-2xl border border-line bg-white p-5 shadow-[0_24px_64px_-8px_rgba(0,0,0,0.18)] [view-transition-name:guide-card] focus-visible:outline-none"
         style={{ width: Math.min(WIDTH, innerWidth - 2 * EDGE), top: at?.top ?? -9999, left: at?.left ?? -9999 }}
       >
         <div className="flex items-center gap-1.5 text-[12px] text-muted">
@@ -187,34 +212,32 @@ export function Coach({ guide, paletteOpen }: { guide: Guide; paletteOpen: boole
             <X />
           </IconButton>
         </div>
-        <div key={step.id} className="vity-rise">
-          <h2 id="coach-title" className="font-head text-[18px] font-semibold tracking-[-0.01em]">
-            {t(step.title)}
-          </h2>
-          <p id="coach-body" className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
-            {rich(step.body, keys)}
+        <h2 id="coach-title" className="font-head text-[18px] font-semibold tracking-[-0.01em]">
+          {t(step.title)}
+        </h2>
+        <p id="coach-body" className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
+          {rich(step.body, KEYS)}
+        </p>
+        <Extra step={step} />
+        {task && (
+          <p
+            aria-live="polite"
+            data-coach-task={finished ? "done" : "todo"}
+            className={`mt-4 flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-[13px] transition-colors duration-300 ${finished ? "bg-ok-bg text-ok" : "bg-soft text-ink"}`}
+          >
+            {finished ? (
+              <Check aria-hidden className="animate-pop mt-0.5 size-4 shrink-0" strokeWidth={2.4} />
+            ) : (
+              <span aria-hidden className="relative mt-[7px] flex size-2 shrink-0">
+                <span className="absolute inset-0 animate-ping rounded-full bg-ink/40" />
+                <span className="relative size-2 rounded-full bg-ink" />
+              </span>
+            )}
+            <span>{finished ? t("guide.taskDone") : rich(task.label, KEYS)}</span>
           </p>
-          <Extra step={step} />
-          {task && (
-            <p
-              aria-live="polite"
-              data-coach-task={finished ? "done" : "todo"}
-              className={`mt-4 flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-[13px] transition-colors ${finished ? "bg-ok-bg text-ok" : "bg-soft text-ink"}`}
-            >
-              {finished ? (
-                <Check aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={2.4} />
-              ) : (
-                <span aria-hidden className="relative mt-[7px] flex size-2 shrink-0">
-                  <span className="absolute inset-0 animate-ping rounded-full bg-ink/40" />
-                  <span className="relative size-2 rounded-full bg-ink" />
-                </span>
-              )}
-              <span>{finished ? t(task.doneLabel) : rich(task.label, keys)}</span>
-            </p>
-          )}
-        </div>
+        )}
         <div className="mt-5 flex items-center gap-2">
-          <Button variant="ghost" data-guide-back className="-ml-3" onClick={() => guide.goTo(guide.index - 1)}>
+          <Button variant="ghost" data-guide-back className="-ml-3" onClick={() => goTo(index - 1)}>
             <ArrowLeft aria-hidden className="size-[14px]" />
             {t("guide.back")}
           </Button>

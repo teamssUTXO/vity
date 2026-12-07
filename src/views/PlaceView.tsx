@@ -196,7 +196,7 @@ export function PlaceView({ place }: { place: Place }) {
             <span className={`${tile} -ml-2`} />
           )}
           <h1 className="min-w-0 flex-1 truncate font-head text-[28px] leading-tight font-semibold tracking-[-0.02em]">{title}</h1>
-          <Button variant="primary" className="shrink-0" onClick={create}>
+          <Button variant="primary" className="shrink-0" data-new-page onClick={create}>
             <FilePlus2 aria-hidden className="size-[14px]" />
             {t("list.newPage")}
           </Button>

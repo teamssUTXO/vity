@@ -77,7 +77,7 @@ function Shell() {
   const coaching = guide.step?.kind === "coach";
   useEffect(() => {
     if (coaching) setSidebarOpen(true);
-    // A step moved on closes the search it may have opened.
+    // The search left open would hide what the next step points at.
     setPalette(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guide.step?.id]);
@@ -181,7 +181,7 @@ function Shell() {
         <Palette onClose={() => setPalette(false)} onNewSpace={() => setCreatingSpace(true)} onShortcuts={() => setHelp(true)} />
       )}
       {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
-      <GuideView guide={guide} paletteOpen={palette} hotkey={status?.hotkey} />
+      <GuideView guide={guide} hotkey={status?.hotkey} />
       <Toaster />
     </div>
   );

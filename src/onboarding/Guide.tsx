@@ -1,21 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { isTauri } from "@tauri-apps/api/core";
 import { useI18n } from "../i18n";
 import type { HotkeyStatus } from "../lib/api";
 import { useBump } from "../lib/data";
+import { transition } from "../lib/motion";
+import { notes } from "../lib/notes";
 import { onboarding } from "../lib/onboarding";
-import { useRoute } from "../lib/route";
+import { useRoute, type Route } from "../lib/route";
 import { toast } from "../lib/toast";
 import { Coach } from "./Coach";
 import { Setup } from "./Setup";
-import { CHAPTERS, STEPS, indexOf, type Step } from "./steps";
+import { SCREENS, STEPS, indexOf, type Step } from "./steps";
 
 export type Guide = {
   /** The step shown, or null when the guide is not running. */
   step: Step | null;
   index: number;
   goTo: (index: number) => void;
-  /** Ends it; `skipped` when left before its end. */
+  /** Ends it, on the welcome page; `skipped` when left before its end. */
   finish: (skipped: boolean) => Promise<void>;
   /** From its first step (the settings). */
   restart: () => void;
@@ -23,9 +26,12 @@ export type Guide = {
 
 const warn = (e: unknown) => console.warn("[vity] guide", e);
 
+/** Time for the app to render where a step takes it, before its new look is taken. */
+const SETTLE = 40;
+
 /**
  * The guide's state: shown on the first launch, then where it was left until it
- * ends; each step reached is saved at once.
+ * ends; each step reached is saved at once. Moving between steps is animated.
  */
 export function useGuide(): Guide {
   const { t } = useI18n();
@@ -41,23 +47,36 @@ export function useGuide(): Guide {
       .catch(warn);
   }, []);
 
-  const goTo = useCallback((i: number) => {
-    const at = Math.max(0, Math.min(i, STEPS.length - 1));
-    setIndex(at);
-    onboarding.setStep(STEPS[at].id).catch(warn);
-  }, []);
+  const goTo = useCallback(
+    (i: number) => {
+      const at = Math.max(0, Math.min(i, STEPS.length - 1));
+      transition(at < (index ?? 0) ? "guide-prev" : "guide-next", () => flushSync(() => setIndex(at)), SETTLE);
+      onboarding.setStep(STEPS[at].id).catch(warn);
+    },
+    [index],
+  );
 
   const finish = useCallback(
     async (skipped: boolean) => {
-      setIndex(null);
-      go({ view: "today" });
+      // The first end leaves the welcome page in the inbox; every end opens it.
+      let to: Route = { view: "today" };
       try {
-        // The first end leaves the welcome page in the inbox.
-        await onboarding.finish();
+        const id = await onboarding.finish();
+        const page = id === null ? null : await notes.page(id);
+        if (page) to = { view: "page", id: page.id, place: page.space_id ?? "inbox" };
         bump();
       } catch (e) {
         warn(e);
       }
+      transition(
+        "guide-next",
+        () =>
+          flushSync(() => {
+            setIndex(null);
+            go(to);
+          }),
+        SETTLE,
+      );
       if (skipped) toast(t("guide.skippedToast"));
     },
     [go, bump, t],
@@ -67,44 +86,33 @@ export function useGuide(): Guide {
 }
 
 /** The guide over the app: a whole-window screen, or a coach by the part of the app it shows. */
-export function GuideView({ guide, paletteOpen, hotkey }: { guide: Guide; paletteOpen: boolean; hotkey: HotkeyStatus | undefined }) {
+export function GuideView({ guide, hotkey }: { guide: Guide; hotkey: HotkeyStatus | undefined }) {
   if (!guide.step) return null;
-  return guide.step.kind === "screen" ? <Setup guide={guide} hotkey={hotkey} /> : <Coach guide={guide} paletteOpen={paletteOpen} />;
+  return guide.step.kind === "screen" ? <Setup guide={guide} hotkey={hotkey} /> : <Coach guide={guide} />;
 }
 
-/** Where the guide is: its chapters as bars, filled as it goes. */
-export function Progress({ index, className = "" }: { index: number; className?: string }) {
+/** Where the guide is: one bar per whole-window step, filled up to the one shown. */
+export function Progress({ step, className = "" }: { step: Step; className?: string }) {
   const { t } = useI18n();
-  const step = STEPS[index];
-  const chapter = CHAPTERS.find((c) => c.id === step.chapter);
+  const n = SCREENS.findIndex((s) => s.id === step.id) + 1;
   return (
     <div
       role="progressbar"
       aria-label={t("guide.progress")}
       aria-valuemin={1}
-      aria-valuemax={STEPS.length}
-      aria-valuenow={index + 1}
-      aria-valuetext={t("guide.progressText", { n: index + 1, total: STEPS.length, chapter: chapter ? t(chapter.label) : t("guide.chapterReady") })}
+      aria-valuemax={SCREENS.length}
+      aria-valuenow={n}
+      aria-valuetext={t("guide.progressText", { n, total: SCREENS.length })}
       className={`flex gap-1.5 ${className}`}
     >
-      {CHAPTERS.map((c) => {
-        const own = STEPS.map((s, i) => ({ s, i })).filter(({ s }) => s.chapter === c.id);
-        const reached = own.filter(({ i }) => i <= index).length;
-        return (
-          <span key={c.id} className="flex min-w-0 flex-1 flex-col gap-1.5" data-chapter={c.id}>
-            <span className="h-1 overflow-hidden rounded-full bg-line">
-              <span
-                className="block h-full rounded-full bg-ink transition-[width] duration-500 ease-[cubic-bezier(0.2,0.7,0.2,1)]"
-                style={{ width: `${(reached / own.length) * 100}%` }}
-              />
-            </span>
-            {/* The chapter it is in, named under its bar (the others stay quiet). */}
-            <span aria-hidden className="h-4 text-[11.5px] font-medium whitespace-nowrap">
-              {c.id === step.chapter && t(c.label)}
-            </span>
-          </span>
-        );
-      })}
+      {SCREENS.map((s, i) => (
+        <span key={s.id} data-progress-step={s.id} className="h-1 flex-1 overflow-hidden rounded-full bg-line">
+          <span
+            className="block h-full rounded-full bg-ink transition-transform duration-500 ease-[cubic-bezier(0.2,0.7,0.2,1)] origin-left"
+            style={{ transform: `scaleX(${i < n ? 1 : 0})` }}
+          />
+        </span>
+      ))}
     </div>
   );
 }

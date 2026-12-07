@@ -305,15 +305,17 @@ export function Sidebar({
             <SpaceItem key={s.id} space={s} active={inPlace(s.id)} />
           ))}
           {creating && (
-            <NameInput
-              onCancel={() => setCreating(false)}
-              onSubmit={async (name) => {
-                setCreating(false);
-                const s = await notes.createSpace(name);
-                bump();
-                go({ view: "place", place: s.id });
-              }}
-            />
+            <div data-space-new>
+              <NameInput
+                onCancel={() => setCreating(false)}
+                onSubmit={async (name) => {
+                  setCreating(false);
+                  const s = await notes.createSpace(name);
+                  bump();
+                  go({ view: "place", place: s.id });
+                }}
+              />
+            </div>
           )}
           {!creating && spaces.length === 0 && (
             <p className="px-2.5 pt-1 text-[13px] leading-snug text-faint">{t("nav.spacesEmpty")}</p>

@@ -9,7 +9,7 @@ export const onboarding = {
   /** The step the guide is at, or null once it is over. */
   step: () => invoke<string | null>("onboarding_get"),
   setStep: (step: string) => invoke<void>("onboarding_set", { step }),
-  /** Ends it; returns the welcome page's id the first time, which leaves it in the inbox. */
+  /** Ends it; returns the welcome page to open (left in the inbox the first time), or null once trashed. */
   finish: () => invoke<number | null>("onboarding_finish"),
   profile: () => invoke<Profile>("profile_get"),
   setProfile: (profile: Profile) => invoke<Profile>("profile_set", { profile }),

@@ -6,7 +6,8 @@
 //! settings). The guide knows its own steps: here they are just names.
 //!
 //! The welcome page is left in the inbox when the guide ends, in the language
-//! picked there. It is never translated again: from then on it is the user's page.
+//! picked there, and opened. It is never translated again: from then on it is
+//! the user's page.
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -70,20 +71,23 @@ pub fn set_step(conn: &Connection, step: &str) -> Result<()> {
     db::set_setting(conn, STEP_KEY, step)
 }
 
-/// Ends the guide, finished or skipped. The first time, leaves the welcome page in
-/// the inbox, in the current language, and returns its id.
+/// Ends the guide, finished or skipped, and returns the welcome page to open
+/// after it (`None` once the user has put it in the trash). The first end leaves it in
+/// the inbox, in the current language.
 pub fn finish(conn: &Connection) -> Result<Option<i64>> {
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     db::set_setting(&tx, STEP_KEY, DONE)?;
-    let page = if db::get_setting(&tx, WELCOME_KEY)?.is_none() {
-        let locale = Locale::parse(&db::get_setting(&tx, "locale")?.unwrap_or_default());
-        let (title, content) = welcome(locale);
-        let page = notes::create_page(&tx, None, title, content.trim(), "vity")?;
-        db::set_setting(&tx, WELCOME_KEY, &page.id.to_string())?;
-        Some(page.id)
-    } else {
-        None
+    let id = match db::get_setting(&tx, WELCOME_KEY)? {
+        Some(id) => id.parse().ok(),
+        None => {
+            let locale = Locale::parse(&db::get_setting(&tx, "locale")?.unwrap_or_default());
+            let (title, content) = welcome(locale);
+            let page = notes::create_page(&tx, None, title, content.trim(), "vity")?;
+            db::set_setting(&tx, WELCOME_KEY, &page.id.to_string())?;
+            Some(page.id)
+        }
     };
+    let page = id.filter(|&id| notes::get_page(&tx, id).is_ok());
     tx.commit().map_err(|e| e.to_string())?;
     Ok(page)
 }
@@ -200,11 +204,16 @@ mod tests {
         assert_eq!(page.space_id, None);
         assert_eq!(step(&conn).unwrap(), None);
 
-        // Run again from the settings: the page is not left twice.
+        // Run again from the settings: the page is not left twice, it opens again.
         set_step(&conn, FROM_THE_START).unwrap();
         assert_eq!(step(&conn).unwrap().as_deref(), Some(FROM_THE_START));
-        assert_eq!(finish(&conn).unwrap(), None);
+        assert_eq!(finish(&conn).unwrap(), Some(id));
         assert_eq!(notes::list_pages(&conn, notes::Scope::Inbox).unwrap().len(), 1);
+
+        // In the trash: nothing to open.
+        notes::trash_page(&conn, id).unwrap();
+        assert_eq!(finish(&conn).unwrap(), None);
+        assert!(notes::list_pages(&conn, notes::Scope::Inbox).unwrap().is_empty());
     }
 
     #[test]

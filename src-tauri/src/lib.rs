@@ -4,12 +4,12 @@ mod alerts_cmd;
 mod bar;
 mod bar_window;
 mod db;
-mod first_run;
 mod hotkey;
 mod i18n;
 mod mcp;
 mod notes;
 mod notes_cmd;
+mod onboarding;
 mod series;
 mod sessions;
 mod sessions_cmd;
@@ -156,8 +156,8 @@ pub fn run() {
         .manage(HotkeyState::default())
         .setup(|app| {
             let conn = db::open().map_err(|e| format!("Database: {e}"))?;
-            if let Err(e) = first_run::run(&conn, sys_locale::get_locale().as_deref()) {
-                eprintln!("[vity] first run setup failed: {e}");
+            if let Err(e) = onboarding::run(&conn, sys_locale::get_locale().as_deref()) {
+                eprintln!("[vity] first launch setup failed: {e}");
             }
             let shortcut = db::get_setting(&conn, "hotkey")?.unwrap_or_else(|| db::DEFAULT_HOTKEY.into());
             let want_autostart = db::setting_enabled(&conn, "autostart");
@@ -268,6 +268,11 @@ pub fn run() {
             notes_cmd::trash_purge,
             notes_cmd::search,
             mcp::mcp_status,
+            onboarding::onboarding_get,
+            onboarding::onboarding_set,
+            onboarding::onboarding_finish,
+            onboarding::profile_get,
+            onboarding::profile_set,
         ])
         .run(tauri::generate_context!())
         .expect("error while running vity");

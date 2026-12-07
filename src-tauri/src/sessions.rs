@@ -533,6 +533,28 @@ pub fn finish(conn: &Connection, id: i64, done: bool, now: &str) -> Result<Sessi
     close(conn, &s, done, now)
 }
 
+/// Away this long (asleep, shut down, vity closed), the session in progress stops
+/// counting from the moment it was left.
+pub const AWAY_MIN: i64 = 5;
+
+/// The clock is back after a gap: `since` is when it last ran, `now` is now. After
+/// AWAY_MIN or more, the session running then counts no time past `since`. Still
+/// its day, it is on a break (on return, vity asks "still on a break?"); on another
+/// day it is over: done if its end had come, stopped otherwise. Returns whether one changed.
+pub fn came_back(conn: &Connection, since: &str, now: &str) -> Result<bool> {
+    if parse_now(now)? - parse_now(since)? < Duration::minutes(AWAY_MIN) {
+        return Ok(false);
+    }
+    let Some(s) = active(conn)?.filter(|s| s.state == "running") else { return Ok(false) };
+    if s.day == today_of(now) {
+        pause(conn, s.id, since)?;
+    } else {
+        let left = parse_now(since)?;
+        finish(conn, s.id, s.ends_at().is_none_or(|end| left >= end), since)?;
+    }
+    Ok(true)
+}
+
 /// "+15 min": the session ends `minutes` later, counted from its end or from now
 /// when it is already over, within its day (23:59 at most). A session planned next
 /// that would start before the new end starts at the new end instead (shorter,
@@ -923,6 +945,35 @@ mod tests {
         assert_eq!((b.day.as_str(), b.start, b.end, b.call_at, b.state.as_str()), ("2026-11-27", None, None, None, "planned"));
         assert_eq!(get(&c, after.id).unwrap().start.as_deref(), Some("13:00"), "starts at the new end: untouched");
         assert!(ringing(&c, &now("12:45:20")).unwrap().is_empty(), "the screen is answered");
+    }
+
+    #[test]
+    fn time_away_from_the_computer_is_not_worked() {
+        let c = db();
+        let s = create(&c, &slot("Report", "09:00", "12:00"), "user").unwrap();
+        start(&c, s.id, None, &now("09:00:00")).unwrap();
+        assert!(!came_back(&c, &now("09:30:00"), &now("09:34:59")).unwrap(), "a short sleep changes nothing");
+        assert_eq!(get(&c, s.id).unwrap().state, "running");
+
+        // Asleep an hour: on a break since it left, and asked about it at once.
+        assert!(came_back(&c, &now("09:30:00"), &now("10:30:00")).unwrap());
+        let p = get(&c, s.id).unwrap();
+        assert_eq!((p.state.as_str(), p.worked_secs), ("paused", 1800));
+        assert!(ringing(&c, &now("10:30:00")).unwrap().iter().any(|r| r.id == s.id), "still on a break?");
+
+        // Shut down, back on Monday: over at the moment it left, stopped before its end.
+        resume(&c, s.id, &now("10:30:00")).unwrap();
+        assert!(came_back(&c, &now("11:00:00"), "2026-11-30T09:00:00").unwrap());
+        let d = get(&c, s.id).unwrap();
+        assert_eq!((d.state.as_str(), d.worked_secs, d.call_at), ("stopped", 3600, None));
+        assert!(active(&c).unwrap().is_none());
+
+        // Left once its end had come: done.
+        let late = create(&c, &slot("Late", "13:00", "14:00"), "user").unwrap();
+        start(&c, late.id, None, &now("13:00:00")).unwrap();
+        assert!(came_back(&c, &now("14:20:00"), "2026-11-28T08:00:00").unwrap());
+        assert_eq!(get(&c, late.id).unwrap().state, "done");
+        assert!(!came_back(&c, &now("15:00:00"), "2026-11-28T09:00:00").unwrap(), "nothing running, nothing to do");
     }
 
     #[test]

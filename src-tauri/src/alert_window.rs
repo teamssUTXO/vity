@@ -14,7 +14,7 @@
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
@@ -40,6 +40,12 @@ static SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static FULL: AtomicBool = AtomicBool::new(false);
 /// SQLite's count of writes made by other connections (an AI over MCP), as last seen.
 static OUTSIDE: AtomicI64 = AtomicI64::new(-1);
+/// When the clock last ran (local time), and when that was last saved.
+static ALIVE: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+/// Saved while a session runs, so time spent shut down is not counted as worked.
+const ALIVE_KEY: &str = "alive_at";
+/// How often it is saved: a session shut down counts this much at most past it.
+const ALIVE_SAVE: Duration = Duration::from_secs(30);
 /// A window whose page has not said it is drawn by then shows anyway: a slow
 /// page never hides a call.
 const READY_WAIT: Duration = Duration::from_secs(2);
@@ -79,6 +85,9 @@ fn read(app: &AppHandle) -> Option<Now> {
             let _ = app.emit(CHANGED, ());
         }
     }
+    if came_back(&conn, &now) {
+        let _ = app.emit(sessions_cmd::CHANGED, ());
+    }
     match sessions::tick(&conn, &now, db::setting_enabled(&conn, sessions::CARRY_OVER_KEY)) {
         Ok(true) => {
             let _ = app.emit(sessions_cmd::CHANGED, ());
@@ -101,6 +110,35 @@ fn read(app: &AppHandle) -> Option<Now> {
     let running = sessions::active(&conn).ok().flatten().is_some();
     let bar = (running && bar::enabled(&conn)).then(|| bar::position(&conn));
     Some(Now { calls, full, bar })
+}
+
+/// The clock runs every second: a longer gap means the computer slept, or was off
+/// (vity closed), since it last ran. The session in progress then stops counting
+/// from that moment (see `sessions::came_back`). The time is kept in memory and,
+/// while a session runs, saved now and then: what a shutdown leaves behind.
+fn came_back(conn: &rusqlite::Connection, now: &str) -> bool {
+    let mut alive = ALIVE.lock().unwrap();
+    let since = match alive.as_ref() {
+        Some((last, _)) => Some(last.clone()),
+        None => db::get_setting(conn, ALIVE_KEY).ok().flatten(),
+    };
+    let changed = since.is_some_and(|since| {
+        sessions::came_back(conn, &since, now).unwrap_or_else(|e| {
+            eprintln!("[vity] sessions: {e}");
+            false
+        })
+    });
+    let running = sessions::active(conn).ok().flatten().is_some_and(|s| s.state == "running");
+    let saved = alive.as_ref().map(|(_, at)| *at);
+    let save = running && saved.is_none_or(|at| at.elapsed() >= ALIVE_SAVE);
+    if save {
+        if let Err(e) = db::set_setting(conn, ALIVE_KEY, now) {
+            eprintln!("[vity] {e}");
+        }
+    }
+    let at = if save { Instant::now() } else { saved.unwrap_or_else(Instant::now) };
+    *alive = Some((now.to_string(), at));
+    changed
 }
 
 /// Moves the clock along, then opens, refreshes or closes the windows to match.

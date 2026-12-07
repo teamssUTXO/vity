@@ -1,6 +1,6 @@
 //! Alerts (reminders, in the app): a message shown at a local date and time, optionally
 //! repeating; in a corner card, or full screen when important.
-//! Plain functions over a SQLite connection, shared with the future `--mcp` mode.
+//! Plain functions over a SQLite connection, shared with the `--mcp` server.
 //!
 //! Times are local and minute-precise: `fire_at` is "YYYY-MM-DDTHH:MM". A snooze
 //! stores the exact local moment it ends ("YYYY-MM-DDTHH:MM:SS"). Both compare as

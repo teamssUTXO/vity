@@ -1,5 +1,5 @@
-//! Local SQLite storage. One file shared by the desktop app and, later, the
-//! `--mcp` mode, so everything lives behind plain SQL and WAL journaling.
+//! Local SQLite storage. One file shared by the desktop app and the `--mcp`
+//! server, so everything lives behind plain SQL and WAL journaling.
 
 use std::path::PathBuf;
 

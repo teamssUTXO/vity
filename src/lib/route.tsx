@@ -8,7 +8,7 @@ export type Route =
   | { view: "alerts" }
   | { view: "review" }
   | { view: "mcp" }
-  | { view: "settings" }
+  | { view: "settings"; tab?: "general" | "ai" }
   | { view: "trash" }
   | { view: "place"; place: Place }
   | { view: "page"; id: number; place: Place };

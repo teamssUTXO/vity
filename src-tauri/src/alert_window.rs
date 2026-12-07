@@ -5,14 +5,15 @@
 //!   the moment on the same screen (one screen, one sound);
 //! - otherwise, reminders: a card in the corner of the primary screen.
 //!
-//! It also opens the "in progress" bar while a session runs (see `bar_window`).
+//! It also opens the "in progress" bar while a session runs (see `bar_window`), and
+//! notices what an AI wrote over `vity --mcp`: every window then reads its data again.
 //!
 //! Each of these windows opens hidden and shows once its page is drawn
 //! (`window_ready`), so it never flashes blank. The primary screen's full-screen
 //! window stays loaded and hidden between calls: there, a call shows at once.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::Duration;
 
 use tauri::{
@@ -37,6 +38,8 @@ pub const CHANGED: &str = "alerts-changed";
 static SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Whether calls take the whole screen right now.
 static FULL: AtomicBool = AtomicBool::new(false);
+/// SQLite's count of writes made by other connections (an AI over MCP), as last seen.
+static OUTSIDE: AtomicI64 = AtomicI64::new(-1);
 /// A window whose page has not said it is drawn by then shows anyway: a slow
 /// page never hides a call.
 const READY_WAIT: Duration = Duration::from_secs(2);
@@ -68,6 +71,14 @@ fn read(app: &AppHandle) -> Option<Now> {
     let db = app.state::<Db>();
     let conn = db.0.lock().ok()?;
     let now = alerts::local_now();
+    // Written from outside (`vity --mcp`): every window reads its data again.
+    if let Ok(v) = conn.pragma_query_value(None, "data_version", |r| r.get::<_, i64>(0)) {
+        let seen = OUTSIDE.swap(v, Ordering::SeqCst);
+        if seen != -1 && seen != v {
+            let _ = app.emit(sessions_cmd::CHANGED, ());
+            let _ = app.emit(CHANGED, ());
+        }
+    }
     match sessions::tick(&conn, &now, db::setting_enabled(&conn, sessions::CARRY_OVER_KEY)) {
         Ok(true) => {
             let _ = app.emit(sessions_cmd::CHANGED, ());

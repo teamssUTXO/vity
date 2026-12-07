@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import type { Page } from "@playwright/test";
 import { at, cleanup, day, expect, invoke, shownWindows, takesClicks, test, windows } from "./fixtures";
 
@@ -688,6 +689,37 @@ test("a note pinned from its list shows in the sidebar, opens from there and is 
   // And pinned again from the note.
   await pin.click();
   await expect(pinned).toBeVisible();
+});
+
+test("an assistant over MCP: what it makes shows at once and on the MCP page; Settings give the way to connect", async ({ app }) => {
+  await app.locator(`[data-drop-place="inbox"]`).click();
+  // The real server, as an AI client starts it: one request per line on stdin.
+  const lines = [
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "vity e2e" } } },
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "create_note", arguments: { title: "e2e from the assistant", status: "idea" } } },
+  ];
+  const input = lines.map((l) => `${JSON.stringify(l)}\n`).join("");
+  const run = spawnSync("src-tauri/target/debug/vity.exe", ["--mcp"], { input, encoding: "utf8" });
+  const replies = run.stdout.trim().split("\n").map((l) => JSON.parse(l));
+  expect(replies.map((r) => r.id)).toEqual([1, 2]);
+  const note = JSON.parse(replies[1].result.content[0].text) as { id: number; status: string };
+  expect(note.status).toBe("idea");
+
+  // The app was open on the inbox: the note comes in by itself.
+  await expect(app.locator(`[data-page-row="${note.id}"]`)).toBeVisible();
+  await app.locator("[data-nav=mcp]").click();
+  await expect(app.locator("[data-mcp-client]")).toContainText("vity e2e");
+  await app.locator(`[data-mcp-made="note:${note.id}"]`).click();
+  await expect(app.getByRole("textbox", { name: /title|titre/i })).toHaveValue("e2e from the assistant");
+
+  await app.locator("[data-nav=mcp]").click();
+  await app.locator("[data-mcp-client] button").click();
+  const command = app.locator("pre").first();
+  await expect(command).toContainText("claude mcp add --scope user vity");
+  await expect(command).toContainText("vity.exe\" --mcp");
+  await command.locator("..").getByRole("button").click();
+  await expect(command.locator("..").getByRole("button")).toHaveAttribute("aria-label", /Copied|Copié/);
 });
 
 test("a space takes an icon and a colour from its page; its notes show their next session", async ({ app }) => {

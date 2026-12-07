@@ -23,6 +23,16 @@ export function useEscape(onEscape: () => void, active = true) {
   }, [active]);
 }
 
+/** A titled group of rows in a bordered box: settings, the MCP page. */
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2.5">
+      <h2 className="text-[13px] font-medium text-muted">{title}</h2>
+      <div className="divide-y divide-line rounded-2xl border border-line">{children}</div>
+    </section>
+  );
+}
+
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 const variants: Record<Variant, string> = {
   primary: "bg-ink text-white hover:bg-ink-hover",

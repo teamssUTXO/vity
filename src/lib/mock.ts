@@ -335,6 +335,8 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       case "pause_reminder_set":
         pauseReminder = Number(a.minutes);
         return pauseReminder;
+      case "mcp_status":
+        return { command: "C:\Program Files\vity\vity.exe", args: ["--mcp"], client: null, activity: [] };
       case "carry_over_get":
         return carryOver;
       case "carry_over_set":

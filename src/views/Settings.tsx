@@ -1,28 +1,19 @@
 import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { ChevronDown, FolderOpen } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Copy, FolderOpen } from "lucide-react";
 import { ShortcutField } from "../components/ShortcutField";
-import { Button, Menu, Switch } from "../components/ui";
+import { Button, IconButton, Menu, Section, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { api, type AppStatus, type HotkeyStatus } from "../lib/api";
 import { BAR_POSITIONS, bar, type BarPosition } from "../lib/bar";
-import { useBump } from "../lib/data";
+import { useBump, useData } from "../lib/data";
+import { claudeCodeCommand, claudeDesktopConfig, mcp } from "../lib/mcp";
+import { useRoute } from "../lib/route";
 import { sessions } from "../lib/sessions";
-import { McpTools } from "./Mcp";
 
 type Tab = "general" | "ai";
-
-/** Small heading above a group of rows. */
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2.5">
-      <h2 className="text-[13px] font-medium text-muted">{title}</h2>
-      <div className="divide-y divide-line rounded-2xl border border-line">{children}</div>
-    </section>
-  );
-}
 
 /** One setting: name and explanation on the left, its control on the right. */
 function Row({
@@ -333,9 +324,88 @@ function General({ status }: { status: AppStatus | null }) {
   );
 }
 
+/** Text to paste elsewhere, as it must be typed, with a button that copies it. */
+function CopyBlock({ text, label }: { text: string; label: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <div className="relative">
+      <pre aria-label={label} className="overflow-x-auto rounded-xl bg-soft py-2.5 pr-11 pl-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all text-ink select-text">
+        {text}
+      </pre>
+      <IconButton
+        label={copied ? t("settings.copied") : t("settings.copy", { what: label })}
+        onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true))}
+        className="absolute top-1.5 right-1.5 bg-soft"
+      >
+        {copied ? <Check className="text-ok" /> : <Copy />}
+      </IconButton>
+      <span aria-live="polite" className="sr-only">
+        {copied ? t("settings.copied") : ""}
+      </span>
+    </div>
+  );
+}
+
+/** One way to connect: what to do, then what to paste. */
+function Connect({ title, hint, label, text }: { title: string; hint: ReactNode; label: string; text: string | undefined }) {
+  return (
+    <div className="flex flex-col gap-2.5 px-4 py-3.5">
+      <div className="flex flex-col gap-0.5">
+        <span className="font-medium">{title}</span>
+        <span className="text-[13px] text-muted">{hint}</span>
+      </div>
+      {text !== undefined && <CopyBlock text={text} label={label} />}
+    </div>
+  );
+}
+
+/** How to plug an AI assistant into vity; what it can do is on the MCP page. */
+function Assistants({ status }: { status: AppStatus | null }) {
+  const { t } = useI18n();
+  const { go } = useRoute();
+  const { data: server } = useData(mcp.status, []);
+  return (
+    <div className="flex flex-col gap-8">
+      <p className="text-muted">{t("settings.aiIntro")}</p>
+      {status?.dev && <p className="-mt-4 text-[13px] text-warn">{t("settings.aiDev")}</p>}
+      <Section title={t("settings.aiConnect")}>
+        <Connect
+          title="Claude Code"
+          hint={t("settings.aiClaudeCodeHint")}
+          label={t("settings.aiCommand")}
+          text={server && claudeCodeCommand(server)}
+        />
+        <Connect
+          title="Claude Desktop"
+          hint={t("settings.aiClaudeDesktopHint")}
+          label={t("settings.aiConfig")}
+          text={server && claudeDesktopConfig(server)}
+        />
+        <Connect
+          title={t("settings.aiOther")}
+          hint={t("settings.aiOtherHint", { arg: server?.args.join(" ") ?? "--mcp" })}
+          label={t("settings.aiProgram")}
+          text={server?.command}
+        />
+      </Section>
+      <Button variant="ghost" className="-ml-3 w-fit" onClick={() => go({ view: "mcp" })}>
+        {t("settings.aiSeeMcp")}
+        <ArrowRight aria-hidden className="size-[14px]" />
+      </Button>
+    </div>
+  );
+}
+
 export function Settings({ status }: { status: AppStatus | null }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<Tab>("general");
+  const { route } = useRoute();
+  const [tab, setTab] = useState<Tab>((route.view === "settings" && route.tab) || "general");
   const tabs: { id: Tab; label: string }[] = [
     { id: "general", label: t("settings.tabGeneral") },
     { id: "ai", label: t("settings.tabAi") },
@@ -379,7 +449,7 @@ export function Settings({ status }: { status: AppStatus | null }) {
       </div>
 
       <div role="tabpanel" tabIndex={0} id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`} className="pt-2 focus-visible:outline-none">
-        {tab === "general" ? <General status={status} /> : <McpTools />}
+        {tab === "general" ? <General status={status} /> : <Assistants status={status} />}
       </div>
     </div>
   );

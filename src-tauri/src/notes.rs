@@ -1,5 +1,5 @@
 //! Spaces and pages: plain functions over a SQLite connection,
-//! shared by the Tauri commands and, later, the `--mcp` server.
+//! shared by the Tauri commands and the `--mcp` server.
 //!
 //! Page content is Markdown, so an AI can read and write it without conversion.
 

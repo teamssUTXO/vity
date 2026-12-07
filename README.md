@@ -28,6 +28,19 @@ Windows installer (NSIS):
 pnpm tauri build
 ```
 
+## AI assistants (MCP)
+
+`vity.exe --mcp` is an MCP server on stdio over the same database: an AI client
+starts it when it needs it, vity does not have to be open. Its tools read and
+write notes, spaces, sessions and reminders; the running app shows the changes
+at once. Settings › AI assistants gives the exact command, for example:
+
+```powershell
+claude mcp add --scope user vity -- "C:\Program Files\vity\vity.exe" --mcp
+```
+
+The MCP page (sidebar) shows the last client connected and what it created.
+
 ## Stack
 
 Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusqlite, WAL).

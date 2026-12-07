@@ -7,6 +7,7 @@ mod db;
 mod first_run;
 mod hotkey;
 mod i18n;
+mod mcp;
 mod notes;
 mod notes_cmd;
 mod series;
@@ -135,6 +136,15 @@ fn quit_app(app: AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Started by an AI client: an MCP server on stdio, without any window. Before
+    // the single-instance plugin, which would hand this launch to the running app.
+    if std::env::args().any(|a| a == mcp::ARG) {
+        if let Err(e) = mcp::serve() {
+            eprintln!("[vity mcp] {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     tauri::Builder::default()
         // Must be first: a second launch just brings the running window to front.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -257,6 +267,7 @@ pub fn run() {
             notes_cmd::trash_list,
             notes_cmd::trash_purge,
             notes_cmd::search,
+            mcp::mcp_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running vity");

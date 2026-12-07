@@ -17,6 +17,25 @@ import { HabitsScene, HotkeyScene, NameScene, ReadyScene, WelcomeScene, type Hot
 
 type Action = { label: string; run: () => void; disabled?: boolean };
 
+/** Tab goes round the screen: the app it covers takes no focus. */
+function keepFocus(e: React.KeyboardEvent<HTMLElement>) {
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button, input, [href], [tabindex]:not([tabindex='-1'])")].filter(
+    (el) => !el.hasAttribute("disabled") && el.offsetParent !== null && getComputedStyle(el).visibility !== "hidden",
+  );
+  if (!all.length) return;
+  const first = all[0];
+  const last = all[all.length - 1];
+  const at = document.activeElement;
+  const out = !e.currentTarget.contains(at);
+  if (e.shiftKey && (at === first || out)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (at === last || out)) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 /**
  * One whole-window step: what it is about on the left, a live picture of it on
  * the right (wide windows only). Enter goes on, outside fields and buttons.
@@ -65,6 +84,7 @@ function Frame({
       aria-labelledby="guide-title"
       data-guide={step?.id}
       onKeyDown={(e) => {
+        if (e.key === "Tab") return keepFocus(e);
         if (e.key !== "Enter" || e.defaultPrevented || primary.disabled) return;
         if ((e.target as HTMLElement).closest("button, [role=switch], [role=radio], a")) return;
         e.preventDefault();

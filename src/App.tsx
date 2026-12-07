@@ -71,7 +71,9 @@ function Shell() {
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
   // The getting-started guide: its screens cover the app (which then takes no
-  // shortcut); its coach points at the app, sidebar included, so that one shows.
+  // shortcut, and no focus: see Setup); its coach points at the app, sidebar
+  // included, so that one shows. Not `inert`: WebView2 kept the app inert now and
+  // then once it was lifted (the attribute gone, its children still unclickable).
   const guide = useGuide();
   const covered = guide.step?.kind === "screen";
   const coaching = guide.step?.kind === "coach";
@@ -148,7 +150,7 @@ function Shell() {
       <TitleBar sidebarOpen={sidebarOpen} onToggleSidebar={toggleSidebar} />
       {/* Notes dragged from any list can be dropped on calendar days or sidebar spaces. */}
       <NoteDnd>
-      <div inert={covered} className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1">
         <div
           inert={!sidebarOpen}
           className={`flex shrink-0 overflow-hidden transition-[width] duration-200 ease-out ${

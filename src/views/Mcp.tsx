@@ -32,6 +32,11 @@ const BADGE: Record<Kind, string> = {
   reminder: "bg-warn-bg text-warn",
 };
 
+/** A day's date, then its entries; on a narrow page the date sits above them. */
+const DAY = "@[560px]:grid-cols-[112px_minmax(0,1fr)]";
+/** An entry's columns: title, where or when, kind, time made. */
+const LEDGER = "@[560px]:grid-cols-[minmax(0,1fr)_144px_72px_64px]";
+
 /**
  * The assistant's side of vity, laid out like a changelog: what it can do, and what
  * it made, day by day. Connecting lives in Settings (the header's button).
@@ -145,11 +150,17 @@ function Activity({ status, error, onRetry }: { status: McpStatus | undefined; e
     );
   } else if (!made) {
     body = (
-      <div aria-hidden className="grid animate-pulse gap-x-6 gap-y-3 @[560px]:grid-cols-[128px_minmax(0,1fr)]">
-        <span className="h-3.5 w-24 rounded bg-soft-2" />
-        <span className="flex flex-col items-end gap-2.5">
-          <span className="h-4 w-1/3 rounded bg-soft-2" />
-          <span className="h-3 w-1/2 rounded bg-soft" />
+      <div aria-hidden className={`grid animate-pulse gap-x-6 gap-y-3 ${DAY}`}>
+        <span className="mt-3 h-3.5 w-20 rounded bg-soft-2" />
+        <span className="flex flex-col divide-y divide-line">
+          {[0, 1].map((i) => (
+            <span key={i} className={`grid items-center gap-x-3 gap-y-2 py-3.5 ${LEDGER}`}>
+              <span className="h-4 w-2/3 rounded bg-soft-2" />
+              <span className="h-3 w-24 rounded bg-soft" />
+              <span className="h-3 w-12 rounded bg-soft" />
+              <span className="h-3 w-9 rounded bg-soft" />
+            </span>
+          ))}
         </span>
       </div>
     );
@@ -173,13 +184,13 @@ function Activity({ status, error, onRetry }: { status: McpStatus | undefined; e
           return (
             <li
               key={day}
-              className="grid gap-x-6 gap-y-1 border-t border-line py-6 first:border-t-0 first:pt-0 last:pb-0 @[560px]:grid-cols-[128px_minmax(0,1fr)]"
+              className={`grid gap-x-6 gap-y-1 border-t border-line py-6 first:border-t-0 first:pt-0 last:pb-0 ${DAY}`}
             >
-              <h3 className="self-start pt-2.5 text-[13.5px] text-muted first-letter:uppercase @[560px]:sticky @[560px]:top-6">
+              <h3 className="self-start text-[13.5px] text-muted first-letter:uppercase @[560px]:sticky @[560px]:top-6 @[560px]:pt-3.5">
                 <time dateTime={day}>{dayLabel(day)}</time>
               </h3>
-              <div className="flex flex-col items-end">
-                <ul className="-mx-3 flex w-[calc(100%+1.5rem)] flex-col">
+              <div className="flex flex-col items-start">
+                <ul className="-mx-3 flex w-[calc(100%+1.5rem)] flex-col divide-y divide-line">
                   {(open ? items : items.slice(0, FOLD)).map((m) => (
                     <li key={`${m.kind}${m.id}`} className="animate-fade">
                       <MadeRow made={m} spaceName={(id) => spaces.find((s) => s.id === id)?.name} onOpen={go} />
@@ -187,7 +198,7 @@ function Activity({ status, error, onRetry }: { status: McpStatus | undefined; e
                   ))}
                 </ul>
                 {!open && (
-                  <Button variant="ghost" className="mt-1 -mr-3" onClick={() => setUnfolded((s) => new Set(s).add(day))}>
+                  <Button variant="ghost" className="mt-1 -ml-3" onClick={() => setUnfolded((s) => new Set(s).add(day))}>
                     {t("mcp.showMore", { n: items.length - FOLD })}
                     <ChevronDown aria-hidden className="size-[14px]" />
                   </Button>
@@ -207,47 +218,46 @@ function Activity({ status, error, onRetry }: { status: McpStatus | undefined; e
   );
 }
 
-/** One thing the assistant made: what, where or when, and it opens where it lives. */
+/**
+ * One thing the assistant made, as a ledger line: the title takes the room, then where
+ * or when it lives, its kind and the time it was made, in columns that line up from one
+ * day to the next. A narrow page stacks the columns under the title. It opens where it lives.
+ */
 function MadeRow({ made, spaceName, onOpen }: { made: McpMade; spaceName: (id: number) => string | undefined; onOpen: (r: Route) => void }) {
   const { t, intl } = useI18n();
   const short = (day: string) => new Intl.DateTimeFormat(intl, { weekday: "short", day: "numeric", month: "short" }).format(fromIsoDay(day));
-  const at = new Date(made.created_at);
 
   let detail = "";
   let to: Route;
   if (made.kind === "note") {
-    const name = made.space_id === null ? undefined : spaceName(made.space_id);
-    detail = name ? t("mcp.madeIn", { place: name }) : t("mcp.madeInbox");
+    detail = (made.space_id !== null && spaceName(made.space_id)) || t("nav.inbox");
     to = { view: "page", id: made.id, place: made.space_id ?? "inbox" };
   } else if (made.kind === "session") {
-    if (made.day) {
-      detail =
-        made.start && made.end
-          ? t("mcp.madeSessionAt", { day: short(made.day), from: made.start, to: made.end })
-          : t("mcp.madeSessionDay", { day: short(made.day) });
-    }
+    if (made.day) detail = `${short(made.day)} · ${made.start && made.end ? `${made.start}–${made.end}` : t("session.anyTime")}`;
     to = made.day === todayIso() ? { view: "today" } : { view: "calendar" };
   } else {
-    if (made.day && made.start) detail = t("mcp.madeReminder", { day: short(made.day), time: made.start });
+    if (made.day && made.start) detail = `${short(made.day)} · ${made.start}`;
     to = { view: "alerts" };
   }
+  const title = made.title || t("common.untitled");
 
   return (
     <button
       type="button"
       data-mcp-made={`${made.kind}:${made.id}`}
       onClick={() => onOpen(to)}
-      className="flex w-full flex-col items-end gap-1 rounded-xl px-3 py-2.5 text-right transition-colors hover:bg-soft"
+      className={`grid w-full items-center gap-x-3 gap-y-1 rounded-lg px-3 py-3 text-left transition-colors hover:bg-soft ${LEDGER}`}
     >
-      <span className={`font-head text-[16px] leading-snug font-semibold tracking-[-0.01em] break-words ${made.title ? "" : "text-faint"}`}>
-        {made.title || t("common.untitled")}
+      <span title={title} className={`truncate font-head text-[15px] font-semibold tracking-[-0.01em] ${made.title ? "" : "text-faint"}`}>
+        {title}
       </span>
-      <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-[13px] text-muted">
-        <span className={`rounded-full px-2 py-px text-[12px] font-medium ${BADGE[made.kind]}`}>{t(`mcp.kind.${made.kind}`)}</span>
-        {detail && <span>{detail}</span>}
-        <span aria-hidden className="text-faint">·</span>
-        <time dateTime={made.created_at} className="text-faint tabular-nums">
-          {at.toLocaleTimeString(intl, { hour: "2-digit", minute: "2-digit" })}
+      <span className="flex min-w-0 items-center gap-2 text-[13px] @[560px]:contents">
+        <span className="min-w-0 truncate text-muted">{detail}</span>
+        <span className={`order-first justify-self-start rounded-full px-2 py-px text-[12px] font-medium @[560px]:order-none ${BADGE[made.kind]}`}>
+          {t(`mcp.kind.${made.kind}`)}
+        </span>
+        <time dateTime={made.created_at} className="ml-auto whitespace-nowrap text-faint tabular-nums @[560px]:ml-0 @[560px]:text-right">
+          {new Date(made.created_at).toLocaleTimeString(intl, { hour: "2-digit", minute: "2-digit" })}
         </time>
       </span>
     </button>

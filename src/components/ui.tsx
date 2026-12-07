@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, RefObject } from "react";
 import { Check, CircleCheck, CircleDot, CirclePause, FileText, Lightbulb, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
@@ -103,6 +103,35 @@ export function Section({ title, children }: { title: string; children: ReactNod
       <h2 className="text-[13px] font-medium text-muted">{title}</h2>
       <div className="divide-y divide-line rounded-2xl border border-line">{children}</div>
     </section>
+  );
+}
+
+/** One setting in a Section: name and explanation on the left, its control on the right. */
+export function Row({
+  label,
+  hint,
+  control,
+}: {
+  label: string;
+  hint?: ReactNode;
+  control?: (ids: { labelId: string; hintId: string }) => ReactNode;
+}) {
+  const labelId = useId();
+  const hintId = useId();
+  return (
+    <div className="flex min-h-[60px] items-center gap-6 px-4 py-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span id={labelId} className="font-medium">
+          {label}
+        </span>
+        {hint && (
+          <span id={hintId} className="text-[13px] break-words text-muted">
+            {hint}
+          </span>
+        )}
+      </div>
+      {control && <div className="shrink-0">{control({ labelId, hintId })}</div>}
+    </div>
   );
 }
 

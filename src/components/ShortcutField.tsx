@@ -68,7 +68,7 @@ function accelerator(e: KeyboardEvent): string | null {
 }
 
 /** Each key of a shortcut as a key cap. */
-function Keys({ accelerator }: { accelerator: string }) {
+export function Keys({ accelerator }: { accelerator: string }) {
   const { shortcut } = useI18n();
   return (
     <span className="flex items-center gap-1">

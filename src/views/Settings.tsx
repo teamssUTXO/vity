@@ -1,48 +1,19 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { isTauri } from "@tauri-apps/api/core";
-import { ArrowRight, Check, ChevronDown, Copy, FolderOpen } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Copy, FolderOpen, RotateCcw } from "lucide-react";
 import { ShortcutField } from "../components/ShortcutField";
-import { Button, IconButton, Menu, Section, Switch } from "../components/ui";
+import { Button, IconButton, Menu, Row, Section, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { api, type AppStatus, type HotkeyStatus } from "../lib/api";
-import { BAR_POSITIONS, bar, type BarPosition } from "../lib/bar";
+import { BAR_POSITIONS, type BarPosition } from "../lib/bar";
 import { useBump, useData } from "../lib/data";
 import { claudeCodeCommand, claudeDesktopConfig, mcp } from "../lib/mcp";
+import { onboarding, type Profile } from "../lib/onboarding";
 import { useRoute } from "../lib/route";
-import { sessions } from "../lib/sessions";
+import { useAutostart, useBarEnabled, useBarPosition, useCarryOver, usePauseReminder } from "../lib/settings";
 
 type Tab = "general" | "ai";
-
-/** One setting: name and explanation on the left, its control on the right. */
-function Row({
-  label,
-  hint,
-  control,
-}: {
-  label: string;
-  hint?: ReactNode;
-  control?: (ids: { labelId: string; hintId: string }) => ReactNode;
-}) {
-  const labelId = useId();
-  const hintId = useId();
-  return (
-    <div className="flex min-h-[60px] items-center gap-6 px-4 py-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span id={labelId} className="font-medium">
-          {label}
-        </span>
-        {hint && (
-          <span id={hintId} className="text-[13px] break-words text-muted">
-            {hint}
-          </span>
-        )}
-      </div>
-      {control && <div className="shrink-0">{control({ labelId, hintId })}</div>}
-    </div>
-  );
-}
 
 function LanguageSelect({ labelId }: { labelId: string }) {
   const { locale, setLocale } = useI18n();
@@ -64,75 +35,6 @@ function LanguageSelect({ labelId }: { labelId: string }) {
   );
 }
 
-function useAutostart() {
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (!isTauri()) return;
-    api.getAutostart().then(setEnabled).catch(() => setEnabled(null));
-  }, []);
-  const change = async (v: boolean) => {
-    setEnabled(v);
-    try {
-      setEnabled(await api.setAutostart(v));
-    } catch {
-      setEnabled(!v);
-    }
-  };
-  return [enabled, change] as const;
-}
-
-function useCarryOver() {
-  const bump = useBump();
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  useEffect(() => {
-    sessions.carryOverEnabled().then(setEnabled).catch(() => setEnabled(null));
-  }, []);
-  const change = async (v: boolean) => {
-    setEnabled(v);
-    try {
-      // Turning it on applies right away rather than on the next tick.
-      setEnabled(await sessions.setCarryOver(v));
-      bump();
-    } catch {
-      setEnabled(!v);
-    }
-  };
-  return [enabled, change] as const;
-}
-
-function useBarEnabled() {
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  useEffect(() => {
-    bar.enabled().then(setEnabled).catch(() => setEnabled(null));
-  }, []);
-  const change = async (v: boolean) => {
-    setEnabled(v);
-    try {
-      setEnabled(await bar.setEnabled(v));
-    } catch {
-      setEnabled(!v);
-    }
-  };
-  return [enabled, change] as const;
-}
-
-function useBarPosition() {
-  const [value, setValue] = useState<BarPosition | null>(null);
-  useEffect(() => {
-    bar.position().then(setValue).catch(() => setValue(null));
-  }, []);
-  const change = async (v: BarPosition) => {
-    const before = value;
-    setValue(v);
-    try {
-      setValue(await bar.setPosition(v));
-    } catch {
-      setValue(before);
-    }
-  };
-  return [value, change] as const;
-}
-
 const POSITION_LABEL: Record<BarPosition, MessageKey> = {
   "top-center": "settings.posTopCenter",
   "top-left": "settings.posTopLeft",
@@ -146,20 +48,8 @@ const PAUSE_CHOICES = [0, 5, 10, 15, 20, 30];
 /** How long on a break before "still on a break?" rings; never, or a few minutes. */
 function PauseReminderSelect({ labelId }: { labelId: string }) {
   const { t } = useI18n();
-  const [minutes, setMinutes] = useState<number | null>(null);
-  useEffect(() => {
-    sessions.pauseReminder().then(setMinutes).catch(() => setMinutes(null));
-  }, []);
+  const [minutes, change] = usePauseReminder();
   const label = (n: number) => (n ? t("settings.minutes", { n }) : t("settings.pauseOff"));
-  const change = async (n: number) => {
-    const before = minutes;
-    setMinutes(n);
-    try {
-      setMinutes(await sessions.setPauseReminder(n));
-    } catch {
-      setMinutes(before);
-    }
-  };
   return (
     <Menu
       trigger={(p) => (
@@ -193,7 +83,46 @@ function PositionSelect({ labelId }: { labelId: string }) {
   );
 }
 
-function General({ status }: { status: AppStatus | null }) {
+const FIELD =
+  "h-8 w-[136px] rounded-lg border border-line bg-white px-2.5 text-[13px] outline-none placeholder:text-faint focus:border-ink focus-visible:outline-none";
+
+/** First and last name, kept when a field is left. */
+function NameFields({ labelId }: { labelId: string }) {
+  const { t } = useI18n();
+  const bump = useBump();
+  const { data: saved } = useData(onboarding.profile, []);
+  const [draft, setDraft] = useState<Profile | null>(null);
+  useEffect(() => {
+    if (saved) setDraft(saved);
+  }, [saved]);
+  const save = () => {
+    if (!draft || !saved || (draft.first_name === saved.first_name && draft.last_name === saved.last_name)) return;
+    onboarding.setProfile(draft).then(bump, () => setDraft(saved));
+  };
+  const field = (key: keyof Profile, placeholder: string) => (
+    <input
+      value={draft?.[key] ?? ""}
+      disabled={!draft}
+      maxLength={60}
+      placeholder={placeholder}
+      aria-label={placeholder}
+      aria-describedby={labelId}
+      data-profile={key}
+      onChange={(e) => draft && setDraft({ ...draft, [key]: e.target.value })}
+      onBlur={save}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      className={FIELD}
+    />
+  );
+  return (
+    <div className="flex gap-2">
+      {field("first_name", t("guide.firstName"))}
+      {field("last_name", t("guide.lastName"))}
+    </div>
+  );
+}
+
+function General({ status, onRestartGuide }: { status: AppStatus | null; onRestartGuide: () => void }) {
   const { t } = useI18n();
   const [autostart, setAutostart] = useAutostart();
   const [folderError, setFolderError] = useState<string | null>(null);
@@ -206,6 +135,7 @@ function General({ status }: { status: AppStatus | null }) {
   return (
     <div className="flex flex-col gap-8">
       <Section title={t("settings.sectionGeneral")}>
+        <Row label={t("settings.name")} hint={t("settings.nameHint")} control={({ labelId }) => <NameFields labelId={labelId} />} />
         <Row
           label={t("settings.language")}
           hint={t("settings.languageHint")}
@@ -281,6 +211,19 @@ function General({ status }: { status: AppStatus | null }) {
               aria-labelledby={labelId}
               aria-describedby={hintId}
             />
+          )}
+        />
+      </Section>
+
+      <Section title={t("settings.sectionHelp")}>
+        <Row
+          label={t("settings.guide")}
+          hint={t("settings.guideHint")}
+          control={() => (
+            <Button data-guide-restart onClick={onRestartGuide}>
+              <RotateCcw aria-hidden className="size-[14px]" />
+              {t("settings.guideRestart")}
+            </Button>
           )}
         />
       </Section>
@@ -401,7 +344,7 @@ function Assistants() {
   );
 }
 
-export function Settings({ status }: { status: AppStatus | null }) {
+export function Settings({ status, onRestartGuide }: { status: AppStatus | null; onRestartGuide: () => void }) {
   const { t } = useI18n();
   const { route } = useRoute();
   const [tab, setTab] = useState<Tab>((route.view === "settings" && route.tab) || "general");
@@ -448,7 +391,7 @@ export function Settings({ status }: { status: AppStatus | null }) {
       </div>
 
       <div role="tabpanel" tabIndex={0} id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`} className="pt-2 focus-visible:outline-none">
-        {tab === "general" ? <General status={status} /> : <Assistants />}
+        {tab === "general" ? <General status={status} onRestartGuide={onRestartGuide} /> : <Assistants />}
       </div>
     </div>
   );

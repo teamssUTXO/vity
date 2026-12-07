@@ -64,10 +64,10 @@ Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusq
 4. Full-screen alerts
 5. Always-on-top sticky notes
 6. MCP server + skill
-7. First-run onboarding: a short animated intro shown once after install. It sets the app up and gets the user using it right away:
-   - pick the language (preselected from Windows)
-   - try the shortcut live: press it to move to the next screen, or choose another one
-   - start with Windows, carry unfinished notes over to the next day
-   - create a first space and capture a first idea
-   - optionally connect an AI client over MCP
+7. Getting-started guide, shown on the first launch and run again from Settings › Help. It keeps its place across restarts, every step can be skipped or gone back to:
+   - what vity is for, and the language (preselected from Windows; the welcome page is written in it)
+   - the user's name, to greet them on Today
+   - the show / hide shortcut, tried for real (or changed)
+   - start with Windows, carry-over, the "in progress" bar
+   - then over the app itself: a first space, a first note (Ctrl N), search (Ctrl K), a first session, the other pages, an AI assistant over MCP
 8. Windows installer (NSIS) and release

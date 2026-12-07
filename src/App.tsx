@@ -23,6 +23,7 @@ import { TrashView } from "./views/TrashView";
 import { AlertsView } from "./views/AlertsView";
 import { ReviewView } from "./views/ReviewView";
 import { ALERTS_CHANGED } from "./lib/alerts";
+import { GuideView, useGuide } from "./onboarding/Guide";
 
 function useAppStatus() {
   const [status, setStatus] = useState<AppStatus | null>(null);
@@ -69,6 +70,18 @@ function Shell() {
   const [sidebarOpen, setSidebarOpen] = useSidebarOpen();
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
+  // The getting-started guide: its screens cover the app (which then takes no
+  // shortcut); its coach points at the app, sidebar included, so that one shows.
+  const guide = useGuide();
+  const covered = guide.step?.kind === "screen";
+  const coaching = guide.step?.kind === "coach";
+  useEffect(() => {
+    if (coaching) setSidebarOpen(true);
+    // A step moved on closes the search it may have opened.
+    setPalette(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guide.step?.id]);
+
   // A new page starts at its top, and fades in.
   const main = useRef<HTMLElement>(null);
   const at = JSON.stringify(route);
@@ -104,7 +117,7 @@ function Shell() {
     goReview: to({ view: "review" }),
     goInbox: to({ view: "place", place: "inbox" }),
     goSettings: to({ view: "settings" }),
-  });
+  }, !covered);
 
   // Alerts fired or answered, sessions moved along (by the user or the clock):
   // refresh what lists them.
@@ -135,7 +148,7 @@ function Shell() {
       <TitleBar sidebarOpen={sidebarOpen} onToggleSidebar={toggleSidebar} />
       {/* Notes dragged from any list can be dropped on calendar days or sidebar spaces. */}
       <NoteDnd>
-      <div className="flex min-h-0 flex-1">
+      <div inert={covered} className="flex min-h-0 flex-1">
         <div
           inert={!sidebarOpen}
           className={`flex shrink-0 overflow-hidden transition-[width] duration-200 ease-out ${
@@ -157,7 +170,7 @@ function Shell() {
           {route.view === "alerts" && <AlertsView />}
           {route.view === "review" && <ReviewView />}
           {route.view === "mcp" && <Mcp />}
-          {route.view === "settings" && <Settings status={status} />}
+          {route.view === "settings" && <Settings status={status} onRestartGuide={guide.restart} />}
           {route.view === "trash" && <TrashView />}
           {route.view === "place" && <PlaceView key={String(route.place)} place={route.place} />}
           {route.view === "page" && <PageView id={route.id} />}
@@ -168,6 +181,7 @@ function Shell() {
         <Palette onClose={() => setPalette(false)} onNewSpace={() => setCreatingSpace(true)} onShortcuts={() => setHelp(true)} />
       )}
       {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
+      <GuideView guide={guide} paletteOpen={palette} hotkey={status?.hotkey} />
       <Toaster />
     </div>
   );

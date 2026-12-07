@@ -860,3 +860,77 @@ test("the show / hide shortcut is changed by pressing the new keys", async ({ ap
     await invoke(app, "set_hotkey", { shortcut: before });
   }
 });
+
+test("the getting-started guide runs again from the settings, keeps its place and sees what is done", async ({ app }) => {
+  type Profile = { first_name: string; last_name: string };
+  const profile = await invoke<Profile>(app, "profile_get");
+  const step = () => invoke<string | null>(app, "onboarding_get");
+  try {
+    await app.locator("[data-nav=settings]").click();
+    await app.locator("[data-guide-restart]").click();
+    await expect(app.locator("[data-guide=welcome]")).toBeVisible();
+    await expect.poll(step).toBe("welcome");
+
+    // The name, then the screens that follow; Back goes back.
+    await app.locator("[data-guide-next]").click();
+    await app.locator("[data-guide-name=first_name]").fill("e2e Ada");
+    await app.locator("[data-guide-next]").click();
+    await expect(app.locator("[data-guide=hotkey]")).toBeVisible();
+    expect((await invoke<Profile>(app, "profile_get")).first_name).toBe("e2e Ada");
+    await expect(app.locator("[data-guide-hotkey=waiting]")).toBeVisible();
+    await app.locator("[data-guide-back]").click();
+    await expect(app.locator("[data-guide-name=first_name]")).toHaveValue("e2e Ada");
+    await app.locator("[data-guide-skip]").click();
+    await app.locator("[data-guide-skip]").click();
+    await expect(app.locator("[data-guide=habits]")).toBeVisible();
+    await app.locator("[data-guide-next]").click();
+
+    // Over the app: a space made for real is seen done.
+    const coach = app.locator("[data-coach]");
+    await expect(coach).toHaveAttribute("data-coach", "space");
+    await expect(app.locator("[data-coach-spot]")).toBeVisible();
+    await app.locator("[data-space-add]").click();
+    await app.keyboard.type("e2e guide space");
+    await app.keyboard.press("Enter");
+    await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+    await coach.locator("[data-guide-next]").click();
+
+    // A task can be passed; the search, opened, is seen done and closes with the step.
+    await expect(coach).toHaveAttribute("data-coach", "note");
+    await coach.locator("[data-guide-skip]").click();
+    await expect(coach).toHaveAttribute("data-coach", "search");
+    await app.keyboard.press("Control+k");
+    await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+    await coach.locator("[data-guide-next]").click();
+    await expect(app.locator("[role=dialog][aria-modal=true]")).toHaveCount(0);
+
+    // Planning: the step brings Today; a session made there is seen done.
+    await expect(coach).toHaveAttribute("data-coach", "session");
+    await expect(app.locator("[data-agenda]")).toBeVisible();
+    await invoke(app, "session_create", {
+      input: { title: "e2e guide session", day: day(0), start: null, end: null, color: null, page_ids: [], alert_start: false, alert_end: false },
+    });
+    await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+    await coach.locator("[data-guide-next]").click();
+
+    // The other places open from the coach.
+    await expect(coach).toHaveAttribute("data-coach", "places");
+    await coach.locator("[data-coach-place=calendar]").click();
+    await expect(app.locator("[data-nav=calendar]")).toHaveAttribute("aria-current", "page");
+    await coach.locator("[data-guide-next]").click();
+    await expect(coach).toHaveAttribute("data-coach", "assistant");
+    await coach.locator("[data-guide-next]").click();
+
+    // Picked up where it was after a restart of the window.
+    await expect(app.locator("[data-guide=ready]")).toBeVisible();
+    await app.reload();
+    await expect(app.locator("[data-guide=ready]")).toContainText("e2e Ada");
+    await app.locator("[data-guide-next]").click();
+    await expect(app.locator("[data-guide]")).toHaveCount(0);
+    await expect.poll(step).toBe(null);
+    await expect(app.locator("[data-today-hello]")).toContainText("e2e Ada");
+  } finally {
+    await invoke(app, "profile_set", { profile });
+    if ((await step()) !== null) await invoke(app, "onboarding_finish");
+  }
+});

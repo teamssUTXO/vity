@@ -243,6 +243,7 @@ export function Sidebar({
       <button
         type="button"
         onClick={onSearch}
+        data-search
         aria-keyshortcuts={ariaKeys("search")}
         className="mb-2 flex items-center gap-2.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-left text-[13px] text-faint transition-colors hover:border-faint hover:text-muted"
       >
@@ -251,7 +252,7 @@ export function Sidebar({
         <kbd>Ctrl K</kbd>
       </button>
 
-      <nav aria-label={t("nav.main")} className="flex flex-col gap-0.5">
+      <nav aria-label={t("nav.main")} data-nav-main className="flex flex-col gap-0.5">
         <NavButton nav="today" keys="goToday" icon={<Sun />} label={t("nav.today")} active={is("today")} onClick={() => go({ view: "today" })} />
         <NavButton
           nav="calendar"
@@ -281,6 +282,7 @@ export function Sidebar({
           <button
             type="button"
             onClick={() => setCreating(true)}
+            data-space-add
             aria-label={t("nav.newSpace")}
             title={t("nav.newSpace")}
             className="grid size-6 place-items-center rounded-md text-faint hover:bg-soft-2 hover:text-ink"

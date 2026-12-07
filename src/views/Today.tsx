@@ -14,6 +14,7 @@ import { alerts, nextTime } from "../lib/alerts";
 import type { AppStatus } from "../lib/api";
 import { useBump, useData } from "../lib/data";
 import { formatDay, todayIso } from "../lib/dates";
+import { greeting, onboarding } from "../lib/onboarding";
 import { useRoute } from "../lib/route";
 import { useShortcuts } from "../lib/shortcuts";
 import { TINT, canMove, colorOf, formatDuration, fromMin, inputOf, sessions, toMin, workedSecs, type Session, type SessionInput } from "../lib/sessions";
@@ -200,6 +201,7 @@ export function Today({ status }: { status: AppStatus | null }) {
   const list = loaded ?? [];
   const { data: active } = useData(sessions.active, []);
   const { data: upcoming = [] } = useData(() => alerts.list(50), []);
+  const { data: profile } = useData(onboarding.profile, []);
   // One running since yesterday still belongs on today's card.
   const day = active && !list.some((s) => s.id === active.id) ? [...list, active] : list;
   const reminders = upcoming.filter((a) => nextTime(a).slice(0, 10) === today);
@@ -257,6 +259,11 @@ export function Today({ status }: { status: AppStatus | null }) {
     // As tall as the window: the day gets every hour it can show.
     <div className="@container mx-auto flex h-full min-h-[640px] w-full max-w-[1120px] flex-col gap-6 px-10 pt-10 pb-6">
       <header className="flex flex-col gap-1">
+        {profile?.first_name && (
+          <p data-today-hello className="text-[13px] text-muted">
+            {t(greeting(), { name: profile.first_name })}
+          </p>
+        )}
         <h1 className="font-head text-[28px] font-semibold tracking-[-0.02em]">{t("today.title")}</h1>
         {counted > 0 && (
           <p data-today-recap className="text-[13px] text-muted">

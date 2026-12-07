@@ -432,45 +432,54 @@ pub struct Status {
     activity: Vec<Made>,
 }
 
-/// Something the AI created, still there.
+/// Something the AI created, still there, with what the page needs to say where and when.
 #[derive(Serialize)]
 struct Made {
     kind: &'static str,
     id: i64,
     title: String,
-    /// The note's space, the session's day, the reminder's time.
-    place: Option<String>,
+    /// A note's space (none: the inbox).
+    space_id: Option<i64>,
+    /// A session's day, a reminder's date.
+    day: Option<String>,
+    /// A session's times, a reminder's time (`start` only); none: at no set time.
+    start: Option<String>,
+    end: Option<String>,
     created_at: String,
 }
 
-const ACTIVITY: i64 = 12;
+/// The latest ones: enough for a few days of work, kept light.
+const ACTIVITY: i64 = 50;
 
 fn activity(conn: &Connection) -> Result<Vec<Made>> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT 'note', id, title, CAST(space_id AS TEXT), created_at FROM pages
+            "SELECT 'note', id, title, space_id, NULL, NULL, NULL, created_at FROM pages
               WHERE source = '{SOURCE}' AND deleted_at IS NULL
              UNION ALL
-             SELECT 'session', id, title, day, created_at FROM sessions WHERE source = '{SOURCE}'
+             SELECT 'session', id, title, NULL, day, start_time, end_time, created_at FROM sessions
+              WHERE source = '{SOURCE}'
              UNION ALL
-             SELECT 'reminder', id, message, fire_at, created_at FROM alerts
+             SELECT 'reminder', id, message, NULL, substr(fire_at, 1, 10), substr(fire_at, 12, 5), NULL, created_at FROM alerts
               WHERE source = '{SOURCE}' AND state IN ('pending', 'fired')
-             ORDER BY 5 DESC LIMIT {ACTIVITY}"
+             ORDER BY 8 DESC LIMIT {ACTIVITY}"
         ))
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |r| {
-            let kind: String = r.get(0)?;
             Ok(Made {
-                kind: match kind.as_str() {
+                kind: match r.get::<_, String>(0)?.as_str() {
                     "note" => "note",
                     "session" => "session",
                     _ => "reminder",
                 },
                 id: r.get(1)?,
                 title: r.get(2)?,
-                place: r.get(3)?,
-                created_at: r.get(4)?,
+                space_id: r.get(3)?,
+                day: r.get(4)?,
+                start: r.get(5)?,
+                end: r.get(6)?,
+                created_at: r.get(7)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -557,7 +566,12 @@ mod tests {
 
         let r = call(&c, "create_reminder", json!({ "message": "Water", "at": "2099-01-01T18:00", "note_id": id })).unwrap();
         assert_eq!(call(&c, "list_reminders", json!({})).unwrap()[0]["id"], r["id"]);
-        assert_eq!(activity(&c).unwrap().len(), 3, "its note, session and reminder");
+        let made = activity(&c).unwrap();
+        let of = |kind: &str| made.iter().find(|m| m.kind == kind).unwrap();
+        assert_eq!(made.len(), 3, "its note, session and reminder");
+        assert_eq!((of("reminder").day.as_deref(), of("reminder").start.as_deref()), (Some("2099-01-01"), Some("18:00")));
+        assert_eq!((of("session").day.as_deref(), of("session").start.as_deref()), (Some("2026-12-05"), None), "no set time any more");
+        assert_eq!(of("note").space_id, None, "moved to the inbox");
 
         call(&c, "delete_reminder", json!({ "id": r["id"] })).unwrap();
         call(&c, "delete_session", json!({ "id": s["id"] })).unwrap();

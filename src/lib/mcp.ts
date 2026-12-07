@@ -5,8 +5,13 @@ export type McpMade = {
   kind: "note" | "session" | "reminder";
   id: number;
   title: string;
-  /** The note's space id (none: the inbox), the session's day, the reminder's time. */
-  place: string | null;
+  /** A note's space (none: the inbox). */
+  space_id: number | null;
+  /** A session's day, a reminder's date. */
+  day: string | null;
+  /** A session's times, a reminder's time (`start` only); none: at no set time. */
+  start: string | null;
+  end: string | null;
   created_at: string;
 };
 

@@ -698,11 +698,13 @@ test("an assistant over MCP: what it makes shows at once and on the MCP page; Se
     { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "vity e2e" } } },
     { jsonrpc: "2.0", method: "notifications/initialized" },
     { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "create_note", arguments: { title: "e2e from the assistant", status: "idea" } } },
+    { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "plan_session", arguments: { title: "e2e planned by the assistant", day: day(5) } } },
+    { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "create_reminder", arguments: { message: "e2e reminded by the assistant", at: `${day(5)}T18:00` } } },
   ];
   const input = lines.map((l) => `${JSON.stringify(l)}\n`).join("");
   const run = spawnSync("src-tauri/target/debug/vity.exe", ["--mcp"], { input, encoding: "utf8" });
   const replies = run.stdout.trim().split("\n").map((l) => JSON.parse(l));
-  expect(replies.map((r) => r.id)).toEqual([1, 2]);
+  expect(replies.map((r) => r.id)).toEqual([1, 2, 3, 4]);
   const note = JSON.parse(replies[1].result.content[0].text) as { id: number; status: string };
   expect(note.status).toBe("idea");
 
@@ -710,11 +712,21 @@ test("an assistant over MCP: what it makes shows at once and on the MCP page; Se
   await expect(app.locator(`[data-page-row="${note.id}"]`)).toBeVisible();
   await app.locator("[data-nav=mcp]").click();
   await expect(app.locator("[data-mcp-client]")).toContainText("vity e2e");
+  // Its activity, by kind: the filter keeps one kind, and the arrows move it.
+  const session = JSON.parse(replies[2].result.content[0].text) as { id: number };
+  const filter = app.getByRole("radiogroup", { name: /Show|Afficher/ });
+  await filter.getByRole("radio", { name: /Sessions/ }).click();
+  await expect(app.locator(`[data-mcp-made="session:${session.id}"]`)).toBeVisible();
+  await expect(app.locator(`[data-mcp-made="note:${note.id}"]`)).toHaveCount(0);
+  await app.keyboard.press("ArrowRight");
+  await expect(filter.getByRole("radio", { name: /Reminders|Rappels/ })).toHaveAttribute("aria-checked", "true");
+  await expect(app.locator("[data-mcp-made^=reminder]").first()).toBeVisible();
+  await filter.getByRole("radio", { name: /All|Tout/ }).click();
   await app.locator(`[data-mcp-made="note:${note.id}"]`).click();
   await expect(app.getByRole("textbox", { name: /title|titre/i })).toHaveValue("e2e from the assistant");
 
   await app.locator("[data-nav=mcp]").click();
-  await app.locator("[data-mcp-client] button").click();
+  await app.locator("[data-mcp-connect]").click();
   const command = app.locator("pre").first();
   await expect(command).toContainText("claude mcp add --scope user vity");
   await expect(command).toContainText("vity.exe\" --mcp");

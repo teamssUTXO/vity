@@ -19,6 +19,7 @@ import { useBump, useData } from "../lib/data";
 import { ariaKeys, useShortcuts, withKeys, type ShortcutId } from "../lib/shortcuts";
 import { useMoveSession } from "../lib/useMoveSession";
 import { fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
+import { transition } from "../lib/motion";
 import {
   TINT,
   canMove,
@@ -63,37 +64,10 @@ const shiftDays = (day: string, n: number) => {
 type Motion = "in" | "out" | "next" | "prev";
 
 /**
- * Runs a calendar change inside a View Transition, so the old and new views animate
- * into each other. The direction picks the animation (see styles.css).
+ * A calendar change, animated by its direction (see styles.css). FullCalendar
+ * re-renders right after; a short wait lets the new look show the new view.
  */
-let running: ViewTransition | null = null;
-
-function animate(motion: Motion, change: () => void) {
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // A hidden window paints nothing to animate; just apply the change.
-  if (!document.startViewTransition || reduced || document.visibilityState !== "visible") return change();
-  // A quick second click finishes the running animation instead of queueing behind it.
-  running?.skipTransition();
-  const root = document.documentElement;
-  root.dataset.vt = motion;
-  const t = document.startViewTransition(async () => {
-    change();
-    // FullCalendar re-renders right after; a short timer (not an animation frame,
-    // which an occluded window never gets) lets the "new" snapshot show the new view.
-    await new Promise((r) => setTimeout(r, 30));
-  });
-  running = t;
-  t.finished
-    .catch(() => {})
-    .finally(() => {
-      if (running === t) {
-        running = null;
-        delete root.dataset.vt;
-      }
-    });
-  t.ready.catch(() => {});
-  t.updateCallbackDone.catch(() => {});
-}
+const animate = (motion: Motion, change: () => void) => transition(motion, change, 30);
 
 /**
  * Year view sizing: picks 2, 3 or 4 columns and a row height so the twelve months

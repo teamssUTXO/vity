@@ -30,6 +30,8 @@ export const en = {
 
   // MCP
   "mcp.intro": "Let an AI assistant such as Claude work in vity: it captures your ideas, finds your notes, plans sessions and sets reminders, in the same notes and calendar as you.",
+  "mcp.connected": "{name} connected {when}",
+  "mcp.notConnected": "No assistant connected yet.",
   "mcp.connect": "Connect an assistant",
   "mcp.connectionSettings": "Connection settings",
   "mcp.sectionActivity": "Activity",

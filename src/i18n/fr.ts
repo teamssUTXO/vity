@@ -26,6 +26,8 @@ export const fr: Messages = {
 
 
   "mcp.intro": "Laisse un assistant IA comme Claude travailler dans vity : il capture tes idées, retrouve tes notes, planifie des sessions et programme des rappels, dans les mêmes notes et le même calendrier que toi.",
+  "mcp.connected": "{name} connecté {when}",
+  "mcp.notConnected": "Aucun assistant connecté pour l'instant.",
   "mcp.connect": "Connecter un assistant",
   "mcp.connectionSettings": "Réglages de connexion",
   "mcp.sectionActivity": "Activité",

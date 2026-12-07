@@ -38,29 +38,22 @@ const DAY = "@[560px]:grid-cols-[112px_minmax(0,1fr)]";
 const LEDGER = "@[560px]:grid-cols-[minmax(0,1fr)_144px_72px_64px]";
 
 /**
- * The assistant's side of vity, laid out like a changelog: what it can do, and what
- * it made, day by day. Connecting lives in Settings (the header's button).
+ * The assistant's side of vity, laid out like a changelog: which one connected, what it
+ * can do, and what it made, day by day. Connecting lives in Settings.
  */
 export function Mcp() {
   const { t } = useI18n();
-  const { go } = useRoute();
   const bump = useBump();
   const { data: status, error } = useData(mcp.status, []);
-  const setUp = !!status?.client;
 
   return (
     <div className="@container mx-auto flex w-full max-w-[760px] flex-col gap-12 px-10 py-10">
-      <header className="border-b border-line pb-8">
-        <div className="flex flex-col items-start gap-4 @[600px]:flex-row @[600px]:justify-between @[600px]:gap-8">
-          <div className="flex min-w-0 flex-col gap-2">
-            <h1 className="font-head text-[28px] leading-tight font-semibold tracking-[-0.02em]">{t("nav.mcp")}</h1>
-            <p className="text-[15px] leading-relaxed text-muted">{t("mcp.intro")}</p>
-          </div>
-          <Button data-mcp-connect variant={setUp ? "secondary" : "primary"} className="shrink-0" onClick={() => go({ view: "settings", tab: "ai" })}>
-            {setUp ? t("mcp.connectionSettings") : t("mcp.connect")}
-            {!setUp && <ArrowRight aria-hidden className="size-[14px]" />}
-          </Button>
+      <header className="flex flex-col gap-6 border-b border-line pb-8">
+        <div className="flex flex-col gap-2">
+          <h1 className="font-head text-[28px] leading-tight font-semibold tracking-[-0.02em]">{t("nav.mcp")}</h1>
+          <p className="text-[15px] leading-relaxed text-muted">{t("mcp.intro")}</p>
         </div>
+        <ClientStatus status={status} />
       </header>
 
       <PageSection id="mcp-can" title={t("mcp.sectionCan")}>
@@ -80,6 +73,25 @@ export function Mcp() {
       </PageSection>
 
       <Activity status={status} error={error} onRetry={bump} />
+    </div>
+  );
+}
+
+/** Which assistant connected last, and the way to Settings to connect one. */
+function ClientStatus({ status }: { status: McpStatus | undefined }) {
+  const { t, ago } = useI18n();
+  const { go } = useRoute();
+  const client = status?.client;
+  return (
+    <div data-mcp-client className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line py-2.5 pr-2.5 pl-4">
+      <span aria-hidden className={`size-2 shrink-0 rounded-full ${client ? "bg-ok" : "bg-line-strong"}`} />
+      <span className="min-w-0 flex-1 truncate text-[14px]">
+        {status && (client ? t("mcp.connected", { name: client.name, when: ago(client.at) }) : t("mcp.notConnected"))}
+      </span>
+      <Button data-mcp-connect variant={client ? "secondary" : "primary"} onClick={() => go({ view: "settings", tab: "ai" })}>
+        {client ? t("mcp.connectionSettings") : t("mcp.connect")}
+        {!client && <ArrowRight aria-hidden className="size-[14px]" />}
+      </Button>
     </div>
   );
 }

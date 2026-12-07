@@ -711,6 +711,7 @@ test("an assistant over MCP: what it makes shows at once and on the MCP page; Se
   // The app was open on the inbox: the note comes in by itself.
   await expect(app.locator(`[data-page-row="${note.id}"]`)).toBeVisible();
   await app.locator("[data-nav=mcp]").click();
+  await expect(app.locator("[data-mcp-client]")).toContainText("vity e2e");
   await expect(app.locator("[data-mcp-connect]")).toHaveText(/Connection settings|Réglages de connexion/);
   // Its activity, by kind: the filter keeps one kind, and the arrows move it.
   const session = JSON.parse(replies[2].result.content[0].text) as { id: number };

@@ -87,26 +87,16 @@ export function Keys({ accelerator }: { accelerator: string }) {
 }
 
 /**
- * The show / hide shortcut, as key caps, and "Change": then the next keys pressed
- * become it. While they are typed the old shortcut lets go, so pressing it does
- * not hide the window.
+ * Records a new show / hide shortcut: once started, the next keys pressed become
+ * it. While they are typed the old shortcut lets go, so pressing it does not
+ * hide the window. `held` is what is down so far.
  */
-export function ShortcutField({
-  hotkey,
-  labelId,
-  onChange,
-}: {
-  hotkey: HotkeyStatus | undefined;
-  labelId: string;
-  onChange: (status: HotkeyStatus) => void;
-}) {
+export function useShortcutRecorder(onChange: (status: HotkeyStatus) => void) {
   const { t, shortcut } = useI18n();
   const [recording, setRecording] = useState(false);
   const [held, setHeld] = useState<string[]>([]);
   const [hint, setHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const current = hotkey?.shortcut ?? DEFAULT_SHORTCUT;
-  const shown = hotkey?.label ?? current;
   const changed = useRef(onChange);
   changed.current = onChange;
 
@@ -157,6 +147,35 @@ export function ShortcutField({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recording]);
 
+  return {
+    recording,
+    held,
+    hint,
+    error,
+    start: () => {
+      setError(null);
+      setRecording(true);
+    },
+    cancel: () => setRecording(false),
+    apply,
+  };
+}
+
+/** The show / hide shortcut, as key caps, and "Change" (see useShortcutRecorder). */
+export function ShortcutField({
+  hotkey,
+  labelId,
+  onChange,
+}: {
+  hotkey: HotkeyStatus | undefined;
+  labelId: string;
+  onChange: (status: HotkeyStatus) => void;
+}) {
+  const { t } = useI18n();
+  const { recording, held, hint, error, start, cancel, apply } = useShortcutRecorder(onChange);
+  const current = hotkey?.shortcut ?? DEFAULT_SHORTCUT;
+  const shown = hotkey?.label ?? current;
+
   return (
     <div className="flex flex-col items-end gap-1.5" data-shortcut-field={recording ? "recording" : "idle"}>
       <div className="flex items-center gap-2">
@@ -172,15 +191,12 @@ export function ShortcutField({
         )}
         <span aria-hidden className="mx-1 h-5 w-px bg-line-strong" />
         {recording ? (
-          <Button onClick={() => setRecording(false)}>{t("common.cancel")}</Button>
+          <Button onClick={cancel}>{t("common.cancel")}</Button>
         ) : (
           <Button
             data-shortcut-change
             aria-describedby={labelId}
-            onClick={() => {
-              setError(null);
-              setRecording(true);
-            }}
+            onClick={start}
           >
             {t("settings.shortcutChange")}
           </Button>

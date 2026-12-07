@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowRight, BellPlus, CalendarPlus, ChevronDown, ChevronRight, FolderTree, Lightbulb, RotateCw, Search, Sparkles } from "lucide-react";
+import { ArrowRight, BellPlus, CalendarPlus, ChevronDown, FolderTree, Lightbulb, RotateCw, Search, Sparkles } from "lucide-react";
 import { Button, Segmented } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
@@ -33,8 +33,8 @@ const BADGE: Record<Kind, string> = {
 };
 
 /**
- * The assistant's side of vity, laid out like a changelog: whether one is set up,
- * what it can do, and what it made, day by day. Connecting lives in Settings.
+ * The assistant's side of vity, laid out like a changelog: what it can do, and what
+ * it made, day by day. Connecting lives in Settings (the header's button).
  */
 export function Mcp() {
   const { t } = useI18n();
@@ -45,7 +45,7 @@ export function Mcp() {
 
   return (
     <div className="@container mx-auto flex w-full max-w-[760px] flex-col gap-12 px-10 py-10">
-      <header className="flex flex-col gap-5 border-b border-line pb-8">
+      <header className="border-b border-line pb-8">
         <div className="flex flex-col items-start gap-4 @[600px]:flex-row @[600px]:justify-between @[600px]:gap-8">
           <div className="flex min-w-0 flex-col gap-2">
             <h1 className="font-head text-[28px] leading-tight font-semibold tracking-[-0.02em]">{t("nav.mcp")}</h1>
@@ -56,7 +56,6 @@ export function Mcp() {
             {!setUp && <ArrowRight aria-hidden className="size-[14px]" />}
           </Button>
         </div>
-        <ClientStatus status={status} />
       </header>
 
       <PageSection id="mcp-can" title={t("mcp.sectionCan")}>
@@ -92,24 +91,6 @@ function PageSection({ id, title, action, children }: { id: string; title: strin
       </div>
       {children}
     </section>
-  );
-}
-
-/** Whether an assistant was set up, and which one connected last. */
-function ClientStatus({ status }: { status: McpStatus | undefined }) {
-  const { t, ago } = useI18n();
-  if (!status) return <span aria-hidden className="h-[22px] w-56 animate-pulse rounded-full bg-soft" />;
-  const client = status.client;
-  return (
-    <p data-mcp-client className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13.5px]">
-      <span
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12.5px] font-medium ${client ? "bg-ok-bg text-ok" : "bg-soft text-muted"}`}
-      >
-        <span aria-hidden className={`size-1.5 rounded-full ${client ? "bg-ok" : "bg-faint"}`} />
-        {client ? t("mcp.setUp") : t("mcp.notSetUp")}
-      </span>
-      <span className="text-muted">{client ? t("mcp.lastClient", { name: client.name, when: ago(client.at) }) : t("mcp.notSetUpHint")}</span>
-    </p>
   );
 }
 
@@ -166,10 +147,9 @@ function Activity({ status, error, onRetry }: { status: McpStatus | undefined; e
     body = (
       <div aria-hidden className="grid animate-pulse gap-x-6 gap-y-3 @[560px]:grid-cols-[128px_minmax(0,1fr)]">
         <span className="h-3.5 w-24 rounded bg-soft-2" />
-        <span className="flex flex-col gap-2.5">
-          <span className="h-4 w-16 rounded-full bg-soft-2" />
-          <span className="h-4 w-1/2 rounded bg-soft-2" />
-          <span className="h-3 w-3/4 rounded bg-soft" />
+        <span className="flex flex-col items-end gap-2.5">
+          <span className="h-4 w-1/3 rounded bg-soft-2" />
+          <span className="h-3 w-1/2 rounded bg-soft" />
         </span>
       </div>
     );
@@ -198,7 +178,7 @@ function Activity({ status, error, onRetry }: { status: McpStatus | undefined; e
               <h3 className="self-start pt-2.5 text-[13.5px] text-muted first-letter:uppercase @[560px]:sticky @[560px]:top-6">
                 <time dateTime={day}>{dayLabel(day)}</time>
               </h3>
-              <div className="flex flex-col items-start">
+              <div className="flex flex-col items-end">
                 <ul className="-mx-3 flex w-[calc(100%+1.5rem)] flex-col">
                   {(open ? items : items.slice(0, FOLD)).map((m) => (
                     <li key={`${m.kind}${m.id}`} className="animate-fade">
@@ -207,7 +187,7 @@ function Activity({ status, error, onRetry }: { status: McpStatus | undefined; e
                   ))}
                 </ul>
                 {!open && (
-                  <Button variant="ghost" className="mt-1 -ml-3" onClick={() => setUnfolded((s) => new Set(s).add(day))}>
+                  <Button variant="ghost" className="mt-1 -mr-3" onClick={() => setUnfolded((s) => new Set(s).add(day))}>
                     {t("mcp.showMore", { n: items.length - FOLD })}
                     <ChevronDown aria-hidden className="size-[14px]" />
                   </Button>
@@ -257,25 +237,19 @@ function MadeRow({ made, spaceName, onOpen }: { made: McpMade; spaceName: (id: n
       type="button"
       data-mcp-made={`${made.kind}:${made.id}`}
       onClick={() => onOpen(to)}
-      className="group flex w-full items-center gap-4 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-soft"
+      className="flex w-full flex-col items-end gap-1 rounded-xl px-3 py-2.5 text-right transition-colors hover:bg-soft"
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className={`font-head text-[16px] leading-snug font-semibold tracking-[-0.01em] break-words ${made.title ? "" : "text-faint"}`}>
-          {made.title || t("common.untitled")}
-        </span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
-          <span className={`rounded-full px-2 py-px text-[12px] font-medium ${BADGE[made.kind]}`}>{t(`mcp.kind.${made.kind}`)}</span>
-          {detail && <span>{detail}</span>}
-          <span aria-hidden className="text-faint">·</span>
-          <time dateTime={made.created_at} className="text-faint tabular-nums">
-            {at.toLocaleTimeString(intl, { hour: "2-digit", minute: "2-digit" })}
-          </time>
-        </span>
+      <span className={`font-head text-[16px] leading-snug font-semibold tracking-[-0.01em] break-words ${made.title ? "" : "text-faint"}`}>
+        {made.title || t("common.untitled")}
       </span>
-      <ChevronRight
-        aria-hidden
-        className="size-4 shrink-0 -translate-x-1 text-faint opacity-0 transition-[opacity,transform] duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
-      />
+      <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-[13px] text-muted">
+        <span className={`rounded-full px-2 py-px text-[12px] font-medium ${BADGE[made.kind]}`}>{t(`mcp.kind.${made.kind}`)}</span>
+        {detail && <span>{detail}</span>}
+        <span aria-hidden className="text-faint">·</span>
+        <time dateTime={made.created_at} className="text-faint tabular-nums">
+          {at.toLocaleTimeString(intl, { hour: "2-digit", minute: "2-digit" })}
+        </time>
+      </span>
     </button>
   );
 }

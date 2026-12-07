@@ -12,7 +12,7 @@ import { SessionCard, type CardOpen } from "../components/SessionCard";
 import { SessionEditor } from "../components/SessionEditor";
 import { newInput, type EditorOpen } from "../components/sessionDraft";
 import { SessionList } from "../components/SessionList";
-import { Button, IconButton } from "../components/ui";
+import { Button, IconButton, Segmented } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { useBump, useData } from "../lib/data";
@@ -422,30 +422,19 @@ export function CalendarView() {
               <ChevronRight />
             </IconButton>
           </div>
-          <div
-            role="radiogroup"
-            aria-label={t("calendar.views")}
+          <Segmented
+            label={t("calendar.views")}
             title={t("calendar.zoomHint")}
-            className="flex gap-0.5 rounded-lg bg-soft p-0.5"
-          >
-            {VIEWS.map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="radio"
-                aria-checked={view === v}
-                data-view={v}
-                title={withKeys(t(VIEW_LABEL[v]), VIEW_SHORTCUT[v])}
-                aria-keyshortcuts={ariaKeys(VIEW_SHORTCUT[v])}
-                onClick={() => changeView(v)}
-                className={`rounded-md px-2.5 py-1 text-[13px] transition-colors ${
-                  view === v ? "bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-ink"
-                }`}
-              >
-                {t(VIEW_LABEL[v])}
-              </button>
-            ))}
-          </div>
+            value={view}
+            onChange={changeView}
+            options={VIEWS.map((v) => ({
+              value: v,
+              label: t(VIEW_LABEL[v]),
+              "data-view": v,
+              title: withKeys(t(VIEW_LABEL[v]), VIEW_SHORTCUT[v]),
+              "aria-keyshortcuts": ariaKeys(VIEW_SHORTCUT[v]),
+            }))}
+          />
         </div>
       </div>
 

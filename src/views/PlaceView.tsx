@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarClock, FilePlus2, Inbox, Pin, Trash2 } from "lucide-react";
 import { useDraggableNote } from "../components/NoteDnd";
 import { SpaceIcon, SpaceLookPanel } from "../components/SpaceLook";
-import { Button, IconButton, PageIcon, Popover, StatusMark } from "../components/ui";
+import { Button, IconButton, PageIcon, Popover, Segmented, StatusMark } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { formatDay } from "../lib/dates";
@@ -155,9 +155,9 @@ export function PlaceView({ place }: { place: Place }) {
 
   // Status filters only appear once some page in this list has a status.
   const used = STATUSES.filter((s) => pages?.some((p) => p.status === s));
-  const filters: { id: Filter; label: string }[] = [
-    { id: "all", label: t("list.filterAll") },
-    ...used.map((s) => ({ id: s, label: t(`pageStatus.${s}`) })),
+  const filters: { value: Filter; label: string }[] = [
+    { value: "all", label: t("list.filterAll") },
+    ...used.map((s) => ({ value: s, label: t(`pageStatus.${s}`) })),
   ];
   // A filter whose status no longer exists in the list falls back to "all".
   const activeFilter = filter === "all" || used.includes(filter) ? filter : "all";
@@ -209,22 +209,7 @@ export function PlaceView({ place }: { place: Place }) {
       <div className="flex min-h-8 items-center gap-3">
         {pages && <span data-place-count className="text-[13px] font-medium text-muted">{pageCount(pages.length)}</span>}
         {used.length > 0 && (
-          <div role="radiogroup" aria-label={t("list.filter")} className="ml-auto flex w-fit gap-0.5 rounded-lg bg-soft p-0.5">
-            {filters.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                role="radio"
-                aria-checked={activeFilter === f.id}
-                onClick={() => setFilter(f.id)}
-                className={`rounded-md px-3 py-1 text-[13px] transition-colors ${
-                  activeFilter === f.id ? "bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-ink"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <Segmented label={t("list.filter")} value={activeFilter} options={filters} onChange={setFilter} className="ml-auto" />
         )}
       </div>
 

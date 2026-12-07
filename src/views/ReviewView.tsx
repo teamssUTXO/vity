@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, CalendarDays, ChartNoAxesColumn, ChevronLeft, ChevronRight } from "lucide-react";
 import { NoteLink } from "../components/NoteLink";
-import { Button, IconButton } from "../components/ui";
+import { Button, IconButton, Segmented } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useData } from "../lib/data";
 import { formatDay, fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
@@ -419,25 +419,16 @@ export function ReviewView() {
               <ChevronRight />
             </IconButton>
           </div>
-          <div role="radiogroup" aria-label={t("review.period")} className="flex gap-0.5 rounded-lg bg-soft p-0.5">
-            {(["week", "month"] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                role="radio"
-                aria-checked={period === p}
-                data-review-period={p}
-                title={withKeys(t(p === "week" ? "calendar.viewWeek" : "calendar.viewMonth"), p === "week" ? "calWeek" : "calMonth")}
-                aria-keyshortcuts={ariaKeys(p === "week" ? "calWeek" : "calMonth")}
-                onClick={() => switchTo(p)}
-                className={`rounded-md px-2.5 py-1 text-[13px] transition-colors ${
-                  period === p ? "bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-ink"
-                }`}
-              >
-                {t(p === "week" ? "calendar.viewWeek" : "calendar.viewMonth")}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label={t("review.period")}
+            value={period}
+            onChange={switchTo}
+            options={(["week", "month"] as const).map((p) => {
+              const shortcut = p === "week" ? "calWeek" : "calMonth";
+              const name = t(p === "week" ? "calendar.viewWeek" : "calendar.viewMonth");
+              return { value: p, label: name, "data-review-period": p, title: withKeys(name, shortcut), "aria-keyshortcuts": ariaKeys(shortcut) };
+            })}
+          />
         </div>
       </header>
 

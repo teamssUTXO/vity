@@ -23,6 +23,79 @@ export function useEscape(onEscape: () => void, active = true) {
   }, [active]);
 }
 
+type SegmentedOption<T extends string> = { value: T; label: ReactNode } & Omit<
+  ComponentProps<"button">,
+  "value" | "type" | "role" | "onClick" | "children"
+>;
+
+/**
+ * One choice among a few, as tabs in a soft track: a list's filter, a calendar's
+ * view. A radio group: one tab stop, the arrows move the choice (and keep their
+ * keys from page shortcuts). Extra button props (data-*, title…) go per option.
+ */
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  size = "md",
+  className = "",
+  title,
+}: {
+  label: string;
+  value: T;
+  options: SegmentedOption<T>[];
+  onChange: (value: T) => void;
+  size?: "sm" | "md";
+  className?: string;
+  title?: string;
+}) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const current = Math.max(0, options.findIndex((o) => o.value === value));
+  const move = (from: number, step: number) => {
+    for (let k = 1; k <= options.length; k++) {
+      const n = options.length;
+      const i = (((from + step * k) % n) + n) % n;
+      if (options[i].disabled) continue;
+      onChange(options[i].value);
+      buttons.current[i]?.focus();
+      return;
+    }
+  };
+  return (
+    <div role="radiogroup" aria-label={label} title={title} data-own-keys className={`flex w-fit gap-0.5 rounded-lg bg-soft p-0.5 ${className}`}>
+      {options.map(({ value: v, label: text, className: extra = "", ...props }, i) => {
+        const on = i === current && v === value;
+        return (
+          <button
+            key={v}
+            ref={(el) => {
+              buttons.current[i] = el;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            tabIndex={i === current ? 0 : -1}
+            onClick={() => onChange(v)}
+            onKeyDown={(e) => {
+              const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+              if (!step) return;
+              e.preventDefault();
+              move(i, step);
+            }}
+            className={`rounded-md transition-colors disabled:opacity-50 ${size === "sm" ? "px-2 py-0.5 text-[12px]" : "px-2.5 py-1 text-[13px]"} ${
+              on ? "bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-ink"
+            } ${extra}`}
+            {...props}
+          >
+            {text}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** A titled group of rows in a bordered box: settings, the MCP page. */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (

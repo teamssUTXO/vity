@@ -22,7 +22,7 @@ import { toast } from "../lib/toast";
 import { whenLabel } from "../lib/useMoveSession";
 import { DatePicker } from "./DatePicker";
 import { TimePicker } from "./TimePicker";
-import { Button, ConfirmDialog } from "./ui";
+import { Button, ConfirmDialog, Segmented } from "./ui";
 
 /** A note of a session: enough to show its chip and find its project. */
 export type NoteRef = { id: number; title: string; space_id: number | null };
@@ -239,24 +239,19 @@ export function WhenFields({ d }: { d: Draft }) {
         <span className={d.started ? "pointer-events-none opacity-50" : ""}>
           <DatePicker value={d.draft.day} clearable={false} align="left" label={t("session.when")} onChange={(day) => day && d.setDay(day)} />
         </span>
-        <div role="radiogroup" aria-label={t("session.when")} className="ml-auto flex gap-0.5 rounded-lg bg-soft p-0.5">
-          {[false, true].map((on) => (
-            <button
-              key={String(on)}
-              type="button"
-              role="radio"
-              aria-checked={d.timed === on}
-              data-session-timed={on}
-              disabled={d.started}
-              onClick={() => d.setTimed(on)}
-              className={`rounded-md px-2 py-0.5 text-[12px] transition-colors ${
-                d.timed === on ? "bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-ink"
-              }`}
-            >
-              {on ? t("session.atTimes") : t("session.anyTime")}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label={t("session.when")}
+          size="sm"
+          className="ml-auto"
+          value={d.timed ? "timed" : "any"}
+          onChange={(v) => d.setTimed(v === "timed")}
+          options={(["any", "timed"] as const).map((v) => ({
+            value: v,
+            label: v === "timed" ? t("session.atTimes") : t("session.anyTime"),
+            "data-session-timed": v === "timed",
+            disabled: d.started,
+          }))}
+        />
       </div>
       {d.timed && (
         <div className="flex items-center gap-1.5">

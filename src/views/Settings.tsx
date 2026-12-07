@@ -366,14 +366,13 @@ function Connect({ title, hint, label, text }: { title: string; hint: ReactNode;
 }
 
 /** How to plug an AI assistant into vity; what it can do is on the MCP page. */
-function Assistants({ status }: { status: AppStatus | null }) {
+function Assistants() {
   const { t } = useI18n();
   const { go } = useRoute();
   const { data: server } = useData(mcp.status, []);
   return (
     <div className="flex flex-col gap-8">
       <p className="text-muted">{t("settings.aiIntro")}</p>
-      {status?.dev && <p className="-mt-4 text-[13px] text-warn">{t("settings.aiDev")}</p>}
       <Section title={t("settings.aiConnect")}>
         <Connect
           title="Claude Code"
@@ -449,7 +448,7 @@ export function Settings({ status }: { status: AppStatus | null }) {
       </div>
 
       <div role="tabpanel" tabIndex={0} id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`} className="pt-2 focus-visible:outline-none">
-        {tab === "general" ? <General status={status} /> : <Assistants status={status} />}
+        {tab === "general" ? <General status={status} /> : <Assistants />}
       </div>
     </div>
   );

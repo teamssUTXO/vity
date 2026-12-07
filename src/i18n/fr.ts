@@ -53,7 +53,6 @@ export const fr: Messages = {
   "settings.tabGeneral": "Général",
   "settings.tabAi": "Assistants IA",
   "settings.aiIntro": "Connecte un assistant IA à vity par MCP. L'assistant démarre lui-même le serveur de vity quand il en a besoin : vity n'a pas besoin d'être ouvert.",
-  "settings.aiDev": "Cette version de développement utilise les données de développement, pas tes vraies notes.",
   "settings.aiConnect": "Connexion",
   "settings.aiClaudeCodeHint": "Lance ceci une fois dans un terminal : vity est alors là dans tous tes projets.",
   "settings.aiClaudeDesktopHint": "Dans Claude Desktop, Paramètres › Développeur › Modifier la config : ajoute vity sous \"mcpServers\" dans claude_desktop_config.json, puis redémarre Claude Desktop.",

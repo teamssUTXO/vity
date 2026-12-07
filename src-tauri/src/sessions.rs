@@ -614,6 +614,11 @@ fn overlapped(conn: &Connection, s: &Session, end: &str) -> Result<Vec<Session>>
 }
 
 /// "In 5 minutes": rings again later (its start, or a break running long).
+///
+/// Not a start while another session is in progress: the two calls would drift
+/// apart and ring in turn (the next one "in 5 minutes", the current one "time to
+/// stop"). Putting the next one off means giving the current one more time
+/// (`extend`), which moves both calls together.
 pub fn snooze(conn: &Connection, id: i64, minutes: i64, now: &str) -> Result<Session> {
     if !(1..=60).contains(&minutes) {
         return Err(format!("Snooze of {minutes} minutes is out of range"));
@@ -621,6 +626,9 @@ pub fn snooze(conn: &Connection, id: i64, minutes: i64, now: &str) -> Result<Ses
     let s = get(conn, id)?;
     if !matches!(s.state.as_str(), "planned" | "paused") {
         return Err("Only a start or a break can be put off".into());
+    }
+    if s.state == "planned" && active(conn)?.is_some() {
+        return Err("Another session is in progress: start this one, or give that one more time".into());
     }
     set_call(conn, id, Some(fmt(parse_now(now)? + Duration::minutes(minutes))))?;
     get(conn, id)
@@ -929,6 +937,25 @@ mod tests {
         assert_eq!((a.end.as_deref(), a.call_at.as_deref()), (Some("14:30"), Some("2026-11-27T14:30:00")));
         assert!(extend(&c, a.id, 15, &now("15:30:00")).is_err(), "an hour past its end");
         assert!(extend(&c, far.id, 15, &now("15:00:00")).is_err(), "not running");
+    }
+
+    #[test]
+    fn the_next_start_is_put_off_by_giving_the_current_session_more_time() {
+        let c = db();
+        let a = create(&c, &slot("A", "13:00", "14:00"), "user").unwrap();
+        let b = create(&c, &SessionInput { alert_start: true, ..slot("B", "14:00", "15:00") }, "user").unwrap();
+        start(&c, a.id, None, &now("13:00:00")).unwrap();
+        assert!(snooze(&c, b.id, 5, &now("14:00:10")).is_err(), "A and B would ring in turn");
+
+        // More time on A moves both calls together: one screen again at its new end.
+        let a = extend(&c, a.id, 15, &now("14:00:10")).unwrap();
+        let b = get(&c, b.id).unwrap();
+        assert_eq!((a.call_at.as_deref(), b.call_at.as_deref()), (Some("2026-11-27T14:15:00"), Some("2026-11-27T14:15:00")));
+
+        // Nothing in progress: a start can be put off again.
+        finish(&c, a.id, true, &now("14:15:00")).unwrap();
+        let b = snooze(&c, b.id, 5, &now("14:15:00")).unwrap();
+        assert_eq!(b.call_at.as_deref(), Some("2026-11-27T14:20:00"));
     }
 
     #[test]

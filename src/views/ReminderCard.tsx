@@ -4,11 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import { Bell, Check, FileText } from "lucide-react";
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
-import { ALERTS_CHANGED, alerts, nextTime, type Alert } from "../lib/alerts";
+import { ALERTS_CHANGED, LATER, alerts, nextTime, type Alert } from "../lib/alerts";
 import { playChime } from "../lib/chime";
-
-/** One short delay only, so putting things off costs more than doing it. */
-const LATER = 5;
 
 /**
  * A reminder that is not important: a card in the corner of the screen, on top of

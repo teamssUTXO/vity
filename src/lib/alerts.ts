@@ -3,6 +3,8 @@ import { formatDay, todayIso, toIsoDay } from "./dates";
 
 export type Recurrence = "daily" | "weekdays" | "weekly";
 export const RECURRENCES: Recurrence[] = ["daily", "weekdays", "weekly"];
+/** The one delay a call offers ("in 5 minutes"), so putting things off stays the exception. */
+export const LATER = 5;
 
 export type Alert = {
   id: number;

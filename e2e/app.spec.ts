@@ -594,6 +594,28 @@ test("a session rings when it starts; started, the bar follows it until done", a
   expect((await invoke<Session>(app, "session_get", { id: s.id })).state).toBe("done");
 });
 
+test("a session ending as the next one starts asks one thing: start it, or more time on this one", async ({ app }) => {
+  test.skip(!(await screenIsFree(app)), "One of your reminders or sessions is on screen: answer it, then run again.");
+  test.skip(at(-20).slice(0, 10) !== day(0) || at(45).slice(0, 10) !== day(0), "Too close to midnight for two sessions.");
+  const input = (title: string, from: number, to: number, alert_start: boolean) => ({
+    input: { title, day: day(0), start: at(from).slice(11), end: at(to).slice(11), color: null, page_ids: [], alert_start, alert_end: false },
+  });
+  const a = await invoke<Session>(app, "session_create", input("e2e first part", -20, 0, false));
+  await invoke(app, "session_start", { id: a.id, until: null });
+  const b = await invoke<Session>(app, "session_create", input("e2e second part", 0, 30, true));
+  await expect.poll(async () => (await shownWindows(app, "#alert")).length, { timeout: 10_000 }).toBeGreaterThan(0);
+  const screen = (await shownWindows(app, "#alert"))[0];
+  await expect(screen.locator(`[data-call="t${a.id}-${b.id}"]`)).toBeVisible();
+  // No "in 5 minutes" on the next one: the two calls would drift apart and ring in turn.
+  await expect(screen.locator("[data-call-later]")).toHaveCount(0);
+  await screen.locator("[data-call-extend]").click();
+  await expect.poll(async () => (await shownWindows(app, "#alert")).length, { timeout: 10_000 }).toBe(0);
+  const [a2, b2] = await Promise.all([a, b].map((s) => invoke<Session>(app, "session_get", { id: s.id })));
+  expect(a2.call_at).toBe(b2.call_at);
+  expect(b2.start).toBe(a2.end);
+  await invoke(app, "session_finish", { id: a.id, done: true });
+});
+
 test("the reminders list loads a page at a time", async ({ app }) => {
   for (let i = 0; i < 21; i++) {
     const time = `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`;

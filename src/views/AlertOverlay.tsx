@@ -6,7 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ArrowRight, Bell, Check, Coffee, FileText, Play, Plus } from "lucide-react";
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
-import { ALERTS_CHANGED, alerts, nextTime, type Alert } from "../lib/alerts";
+import { ALERTS_CHANGED, LATER, alerts, nextTime, type Alert } from "../lib/alerts";
 import { playChime } from "../lib/chime";
 import { toIsoDay, todayIso } from "../lib/dates";
 import {
@@ -23,8 +23,6 @@ import {
   type Session,
 } from "../lib/sessions";
 
-/** One short delay only, so putting things off stays the exception. */
-const LATER = 5;
 const EXTEND = 15;
 /** Past its end by this much, a session can no longer be extended. */
 const MAX_OVER = 60;
@@ -118,8 +116,9 @@ const extendable = (s: Session, now: number) => s.end !== null && now < toMin(s.
 /**
  * Full screen, on every screen, until answered: a session starting, ending or on a
  * long break, or an important reminder. What rings at the same moment shares the
- * screen: a session ending as the next one starts shows both, and reminders due
- * then are lines at the bottom. One sound for all of it. Enter does the main action.
+ * screen: a session ending as the next one starts shows both, as one choice (start
+ * the next one, or more time on this one), and reminders due then are lines at the
+ * bottom. One sound for all of it. Enter does the main action.
  */
 export function AlertOverlay() {
   const { t } = useI18n();
@@ -189,39 +188,38 @@ export function AlertOverlay() {
             {t("call.next")} · <span className="tabular-nums">{slot(start)}</span>
           </Caption>
           <Title session={start} size="small" />
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" autoFocus={primary} data-call-start disabled={busy} onClick={begin} className={PRIMARY_BTN}>
-              {t("call.start")}
-              <ArrowRight className="size-4" />
-            </button>
-            <button type="button" data-call-later disabled={busy} onClick={act(() => sessions.snooze(start.id, LATER))} className={QUIET_BTN}>
-              {t("call.later", { n: LATER })}
-            </button>
-          </div>
-          {canExtend && (
-            <div className="flex flex-col gap-1.5">
-              <button
-                type="button"
-                data-call-extend
-                disabled={busy}
-                onMouseEnter={() => setHint(true)}
-                onMouseLeave={() => setHint(false)}
-                onFocus={() => setHint(true)}
-                onBlur={() => setHint(false)}
-                onClick={act(() => sessions.extend(running.id, EXTEND))}
-                className="flex w-fit items-center gap-1.5 rounded-lg px-2 py-1 text-[14px] text-muted transition-colors hover:bg-soft hover:text-ink"
-              >
-                <Plus className="size-3.5" />
-                {t("call.extendOn", { n: EXTEND, title: running.title })}
+          {/* One way to put the next one off: more time on this one, which moves both calls. */}
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" autoFocus={primary} data-call-start disabled={busy} onClick={begin} className={PRIMARY_BTN}>
+                {t("call.start")}
+                <ArrowRight className="size-4" />
               </button>
-              <span className={`px-2 text-[13px] text-warn transition-opacity ${hint ? "opacity-100" : "opacity-0"}`} aria-live="polite">
-                {start.end &&
-                  (pushedTo < toMin(start.end)
-                    ? t("call.shortened", { title: start.title, from: fromMin(pushedTo), to: start.end })
-                    : t("call.unscheduled", { title: start.title }))}
-              </span>
+              {canExtend && (
+                <button
+                  type="button"
+                  data-call-extend
+                  disabled={busy}
+                  onMouseEnter={() => setHint(true)}
+                  onMouseLeave={() => setHint(false)}
+                  onFocus={() => setHint(true)}
+                  onBlur={() => setHint(false)}
+                  onClick={act(() => sessions.extend(running.id, EXTEND))}
+                  className={QUIET_BTN}
+                >
+                  <Plus className="size-4 shrink-0" />
+                  <span className="max-w-[280px] truncate">{t("call.extendOn", { n: EXTEND, title: running.title })}</span>
+                </button>
+              )}
             </div>
-          )}
+            {canExtend && start.end && (
+              <span className={`text-[13px] text-warn transition-opacity ${hint ? "opacity-100" : "opacity-0"}`} aria-live="polite">
+                {pushedTo < toMin(start.end)
+                  ? t("call.shortened", { title: start.title, from: fromMin(pushedTo), to: start.end })
+                  : t("call.unscheduled", { title: start.title })}
+              </span>
+            )}
+          </div>
         </div>
       </div>
     );

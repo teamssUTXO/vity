@@ -600,8 +600,11 @@ test("a session ending as the next one starts asks one thing: start it, or more 
   const input = (title: string, from: number, to: number, alert_start: boolean) => ({
     input: { title, day: day(0), start: at(from).slice(11), end: at(to).slice(11), color: null, page_ids: [], alert_start, alert_end: false },
   });
-  const a = await invoke<Session>(app, "session_create", input("e2e first part", -20, 0, false));
+  // Started while its slot is still ahead, then made to end now: a planned session
+  // whose end is already here would be marked missed by the clock before it starts.
+  const a = await invoke<Session>(app, "session_create", input("e2e first part", -20, 30, false));
   await invoke(app, "session_start", { id: a.id, until: null });
+  await invoke(app, "session_update", { id: a.id, ...input("e2e first part", -20, 0, false) });
   const b = await invoke<Session>(app, "session_create", input("e2e second part", 0, 30, true));
   await expect.poll(async () => (await shownWindows(app, "#alert")).length, { timeout: 10_000 }).toBeGreaterThan(0);
   const screen = (await shownWindows(app, "#alert"))[0];

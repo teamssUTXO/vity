@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Bell, CalendarDays, Lightbulb, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Lightbulb, ShieldCheck } from "lucide-react";
 import { DEFAULT_SHORTCUT, Keys } from "../components/ShortcutField";
 import { Logo } from "../components/TitleBar";
 import { Button, Row, Switch } from "../components/ui";
@@ -13,9 +13,14 @@ import { FLAGS } from "./Flags";
 import type { Guide } from "./Guide";
 import { Progress } from "./Guide";
 import { HotkeyPicker } from "./HotkeyPicker";
-import { HabitsScene, HotkeyScene, NameScene, ReadyScene, WelcomeScene, type HotkeyPhase } from "./Scenes";
+import { HabitsScene, HotkeyScene, NameScene, PracticeScene, ReadyScene, WelcomeScene, type HotkeyPhase } from "./Scenes";
+import { STEPS, type CoachStep } from "./steps";
 
-type Action = { label: string; run: () => void; disabled?: boolean };
+/** `go`: green, and once pressed it shows its check a beat before going on. */
+type Action = { label: string; run: () => void; disabled?: boolean; tone?: "go" };
+
+/** The beat a `go` action shows its check for. */
+const GO_BEAT = 420;
 
 /** Tab goes round the screen: the app it covers takes no focus. */
 function keepFocus(e: React.KeyboardEvent<HTMLElement>) {
@@ -72,6 +77,13 @@ function Frame({
   const { index, step } = guide;
   const heading = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const [going, setGoing] = useState(false);
+  const run = () => {
+    if (primary.tone !== "go") return primary.run();
+    if (going) return;
+    setGoing(true);
+    setTimeout(primary.run, GO_BEAT);
+  };
   useEffect(() => {
     if (focus === "field") body.current?.querySelector<HTMLElement>("input")?.focus();
     else heading.current?.focus();
@@ -88,7 +100,7 @@ function Frame({
         if (e.key !== "Enter" || e.defaultPrevented || primary.disabled) return;
         if ((e.target as HTMLElement).closest("button, [role=switch], [role=radio], a")) return;
         e.preventDefault();
-        primary.run();
+        run();
       }}
       className="@container fixed inset-x-0 top-9 bottom-0 z-[45] flex bg-white [view-transition-name:guide-frame]"
     >
@@ -145,10 +157,23 @@ function Frame({
               {skip.label}
             </Button>
           )}
-          <Button variant="primary" data-guide-next disabled={primary.disabled} className="h-9 px-4" onClick={primary.run}>
-            {primary.label}
-            <ArrowRight aria-hidden className="size-[14px]" />
-          </Button>
+          {primary.tone === "go" ? (
+            <Button variant="go" data-guide-next className={`h-10 px-5 text-[14px] ${going ? "vity-go" : ""}`} onClick={run}>
+              {primary.label}
+              {going ? (
+                <span aria-hidden className="vity-done grid size-[18px] place-items-center rounded-full bg-white text-ok">
+                  <Check className="size-3" strokeWidth={3} />
+                </span>
+              ) : (
+                <ArrowRight aria-hidden className="size-[15px]" />
+              )}
+            </Button>
+          ) : (
+            <Button variant="primary" data-guide-next disabled={primary.disabled} className="h-9 px-4" onClick={primary.run}>
+              {primary.label}
+              <ArrowRight aria-hidden className="size-[14px]" />
+            </Button>
+          )}
         </footer>
       </div>
 
@@ -365,6 +390,34 @@ function Habits({ guide, next }: { guide: Guide; next: () => void }) {
   );
 }
 
+/** What the guide shows next, in the app itself. */
+const PRACTICE = STEPS.filter((s): s is CoachStep => s.kind === "coach" && s.chapter === "basics");
+
+/** Between the settings and the app: all set, now to use it. */
+function Practice({ guide, next, hotkey }: { guide: Guide; next: () => void; hotkey: HotkeyStatus | undefined }) {
+  const { t } = useI18n();
+  return (
+    <Frame
+      guide={guide}
+      title={t("guide.practiceTitle")}
+      lead={t("guide.practiceLead")}
+      scene={<PracticeScene accelerator={hotkey?.label ?? DEFAULT_SHORTCUT} />}
+      primary={{ label: t("guide.practiceGo"), run: next, tone: "go" }}
+    >
+      <ol className="flex flex-col">
+        {PRACTICE.map((s, i) => (
+          <li key={s.id} className="flex items-center gap-3.5 py-1.5">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full border border-line bg-white text-[12px] font-semibold tabular-nums">
+              {i + 1}
+            </span>
+            <span className="text-[14px] font-medium">{t(s.title)}</span>
+          </li>
+        ))}
+      </ol>
+    </Frame>
+  );
+}
+
 function Ready({ guide, hotkey }: { guide: Guide; hotkey: HotkeyStatus | undefined }) {
   const { t } = useI18n();
   const { data: profile } = useData(onboarding.profile, []);
@@ -410,6 +463,8 @@ export function Setup({ guide, hotkey }: { guide: Guide; hotkey: HotkeyStatus | 
       return <Hotkey guide={guide} next={next} hotkey={hotkey} />;
     case "habits":
       return <Habits guide={guide} next={next} />;
+    case "practice":
+      return <Practice guide={guide} next={next} hotkey={hotkey} />;
     case "ready":
       return <Ready guide={guide} hotkey={hotkey} />;
     default:

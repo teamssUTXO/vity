@@ -1,10 +1,28 @@
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
-import { Bell, CalendarDays, Check, CloudOff, CornerDownRight, Hash, Inbox, Laptop, Lightbulb, Lock, Sun, UserX } from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
+import {
+  Bell,
+  CalendarDays,
+  Check,
+  CloudOff,
+  CornerDownRight,
+  Hash,
+  Inbox,
+  Keyboard,
+  Laptop,
+  Lightbulb,
+  Lock,
+  SlidersHorizontal,
+  Sun,
+  UserRound,
+  UserX,
+} from "lucide-react";
 import { Keys } from "../components/ShortcutField";
 import { Logo } from "../components/TitleBar";
 import { useI18n } from "../i18n";
-import { greeting } from "../lib/onboarding";
+import { useData } from "../lib/data";
+import { greeting, onboarding } from "../lib/onboarding";
+import { useAutostart, useBarEnabled, useCarryOver } from "../lib/settings";
 import { TINT } from "../lib/sessions";
 
 /**
@@ -302,6 +320,54 @@ const WindowsMark = () => (
     <path d="M0 0h7.5v7.5H0zM8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zM8.5 8.5H16V16H8.5z" />
   </svg>
 );
+
+/**
+ * All that was set, ticked one after the other, then the whole of it: the
+ * guide's screens are done, the app comes next.
+ */
+export function PracticeScene({ accelerator }: { accelerator: string }) {
+  const { t } = useI18n();
+  const { data: profile } = useData(onboarding.profile, []);
+  const habits = [useAutostart()[0], useCarryOver()[0], useBarEnabled()[0]].filter(Boolean).length;
+  const rows: [ReactNode, string, ReactNode][] = [
+    [<UserRound />, t("guide.firstName"), profile?.first_name || "—"],
+    [<Keyboard />, t("guide.sceneShortcut"), <Keys accelerator={accelerator} />],
+    [<SlidersHorizontal />, t("guide.sceneHabits"), t("guide.sceneHabitsOn", { n: habits })],
+  ];
+  return (
+    <div className="relative px-10 py-14">
+      <div className={`flex w-[340px] flex-col ${CARD}`}>
+        <div className="flex items-center gap-2 border-b border-line px-5 py-3.5 text-[13px] font-semibold">
+          <Logo size={14} />
+          {t("guide.sceneSetUp")}
+        </div>
+        <ul className="flex flex-col px-5 py-2">
+          {rows.map(([icon, label, value], i) => (
+            <li key={label} className="flex items-center gap-3 border-b border-line/60 py-3 last:border-0">
+              <span className="text-muted [&>svg]:size-4">{icon}</span>
+              <span className="flex flex-1 flex-col leading-tight">
+                <span className="text-[11px] text-faint">{label}</span>
+                <span className="text-[13px] font-medium">{value}</span>
+              </span>
+              <span
+                className="vity-done grid size-5 place-items-center rounded-full bg-ok text-white"
+                style={{ "--d": `${300 + i * 280}ms` } as CSSProperties}
+              >
+                <Check className="size-3" strokeWidth={3} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <span
+        className="vity-done vity-burst absolute right-4 bottom-6 grid size-12 place-items-center rounded-full bg-ok text-white shadow-[0_10px_24px_-8px_rgba(21,128,61,0.6)]"
+        style={{ "--d": "1200ms" } as CSSProperties}
+      >
+        <Check className="size-6" strokeWidth={3} />
+      </span>
+    </div>
+  );
+}
 
 export function ReadyScene() {
   return (

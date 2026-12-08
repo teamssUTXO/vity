@@ -887,6 +887,9 @@ test("the getting-started guide runs again from the settings, keeps its place an
     await app.locator("[data-guide-skip]").click();
     await expect(app.locator("[data-guide=habits]")).toBeVisible();
     await app.locator("[data-guide-next]").click();
+    // All set: the move to the app, with what is set ticked.
+    await expect(app.locator("[data-guide=practice]")).toContainText("e2e Ada");
+    await app.locator("[data-guide-next]").click();
 
     // Over the app: a space made for real is seen done, and the guide goes on by itself.
     const coach = app.locator("[data-coach]");

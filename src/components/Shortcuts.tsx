@@ -17,7 +17,7 @@ export function Keys({ id, className = "" }: { id: ShortcutId; className?: strin
   );
 }
 
-/** Every shortcut, by where it works. Opened with "?" or from the search. */
+/** Every shortcut, by where it works. Opened with "?", from the search or from the settings' help. */
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const close = useRef<HTMLButtonElement>(null);
@@ -25,7 +25,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => close.current?.focus(), []);
   const ids = Object.keys(SHORTCUTS) as ShortcutId[];
   return (
-    <div className="animate-fade fixed inset-0 z-50 flex items-start justify-center bg-black/10 px-6 pt-[10vh]" onMouseDown={onClose}>
+    <div className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/10 p-6" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal="true"

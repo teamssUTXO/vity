@@ -424,6 +424,8 @@ export const fr: Messages = {
   "settings.guide": "Guide de démarrage",
   "settings.guideHint": "Refais le tour de vity : réglages, premiers pas, raccourcis.",
   "settings.guideRestart": "Relancer le guide",
+  "settings.shortcutsHint": "Tous les raccourcis de vity, selon où ils marchent. Aussi avec ?",
+  "settings.shortcutsOpen": "Voir les raccourcis",
   "today.helloMorning": "Bonjour {name}",
   "today.helloAfternoon": "Bonjour {name}",
   "today.helloEvening": "Bonsoir {name}",

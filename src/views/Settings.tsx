@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowRight, Check, ChevronDown, Copy, FolderOpen, RotateCcw } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Copy, FolderOpen, Keyboard, RotateCcw } from "lucide-react";
 import { ShortcutField } from "../components/ShortcutField";
 import { Button, IconButton, Menu, Row, Section, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
@@ -122,7 +122,10 @@ function NameFields({ labelId }: { labelId: string }) {
   );
 }
 
-function General({ status, onRestartGuide }: { status: AppStatus | null; onRestartGuide: () => void }) {
+/** What the help section opens, held by the app. */
+type Help = { onRestartGuide: () => void; onShortcuts: () => void };
+
+function General({ status, onRestartGuide, onShortcuts }: { status: AppStatus | null } & Help) {
   const { t } = useI18n();
   const [autostart, setAutostart] = useAutostart();
   const [folderError, setFolderError] = useState<string | null>(null);
@@ -223,6 +226,16 @@ function General({ status, onRestartGuide }: { status: AppStatus | null; onResta
             <Button data-guide-restart onClick={onRestartGuide}>
               <RotateCcw aria-hidden className="size-[14px]" />
               {t("settings.guideRestart")}
+            </Button>
+          )}
+        />
+        <Row
+          label={t("shortcuts.title")}
+          hint={t("settings.shortcutsHint")}
+          control={() => (
+            <Button data-shortcuts-open onClick={onShortcuts}>
+              <Keyboard aria-hidden className="size-[14px]" />
+              {t("settings.shortcutsOpen")}
             </Button>
           )}
         />
@@ -344,7 +357,7 @@ function Assistants() {
   );
 }
 
-export function Settings({ status, onRestartGuide }: { status: AppStatus | null; onRestartGuide: () => void }) {
+export function Settings({ status, ...help }: { status: AppStatus | null } & Help) {
   const { t } = useI18n();
   const { route } = useRoute();
   const [tab, setTab] = useState<Tab>((route.view === "settings" && route.tab) || "general");
@@ -391,7 +404,7 @@ export function Settings({ status, onRestartGuide }: { status: AppStatus | null;
       </div>
 
       <div role="tabpanel" tabIndex={0} id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`} className="pt-2 focus-visible:outline-none">
-        {tab === "general" ? <General status={status} onRestartGuide={onRestartGuide} /> : <Assistants />}
+        {tab === "general" ? <General status={status} {...help} /> : <Assistants />}
       </div>
     </div>
   );

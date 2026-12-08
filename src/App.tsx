@@ -172,7 +172,7 @@ function Shell() {
           {route.view === "alerts" && <AlertsView />}
           {route.view === "review" && <ReviewView />}
           {route.view === "mcp" && <Mcp />}
-          {route.view === "settings" && <Settings status={status} onRestartGuide={guide.restart} />}
+          {route.view === "settings" && <Settings status={status} onRestartGuide={guide.restart} onShortcuts={() => setHelp(true)} />}
           {route.view === "trash" && <TrashView />}
           {route.view === "place" && <PlaceView key={String(route.place)} place={route.place} />}
           {route.view === "page" && <PageView id={route.id} />}

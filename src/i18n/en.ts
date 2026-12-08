@@ -439,6 +439,8 @@ export const en = {
   "settings.guide": "Getting started guide",
   "settings.guideHint": "Take the tour of vity again: settings, first steps, shortcuts.",
   "settings.guideRestart": "Restart the guide",
+  "settings.shortcutsHint": "Every shortcut of vity, by where it works. Also with ?",
+  "settings.shortcutsOpen": "See the shortcuts",
   "today.helloMorning": "Good morning, {name}",
   "today.helloAfternoon": "Good afternoon, {name}",
   "today.helloEvening": "Good evening, {name}",

@@ -21,9 +21,11 @@ import { Keys } from "../components/ShortcutField";
 import { Logo } from "../components/TitleBar";
 import { useI18n } from "../i18n";
 import { useData } from "../lib/data";
+import { todayIso } from "../lib/dates";
+import { notes } from "../lib/notes";
 import { greeting, onboarding } from "../lib/onboarding";
 import { useAutostart, useBarEnabled, useCarryOver } from "../lib/settings";
-import { TINT } from "../lib/sessions";
+import { TINT, sessions } from "../lib/sessions";
 
 /**
  * The pictures beside the guide's screens: small pieces of vity drawn with its
@@ -369,10 +371,59 @@ export function PracticeScene({ accelerator }: { accelerator: string }) {
   );
 }
 
+/**
+ * What the user made on the way, around vity: their space, their session of
+ * the day, their last note (examples where there is none), floating in.
+ */
 export function ReadyScene() {
+  const { t } = useI18n();
+  const today = todayIso();
+  const { data: spaces } = useData(notes.spaces, []);
+  const { data: day } = useData(() => sessions.list(today, today), [today]);
+  const { data: pages } = useData(() => notes.pages("all"), []);
+  const space = spaces?.at(-1);
+  const session = day?.at(-1);
+  const note = pages?.[0];
+  const tint = TINT[session?.color ?? session?.space_color ?? space?.color ?? "indigo"];
   return (
-    <div className="animate-pop grid size-[120px] place-items-center rounded-[32px] bg-white shadow-[0_24px_64px_-12px_rgba(0,0,0,0.18)]">
-      <Logo size={64} />
+    <div className="relative h-[340px] w-[420px]">
+      <div className="absolute inset-0 grid place-items-center">
+        <span className="vity-halo absolute size-[112px] rounded-[32px] border-2 border-ink/15" />
+        <span className="vity-halo absolute size-[112px] rounded-[32px] border-2 border-ink/15" style={{ animationDelay: "1.4s" }} />
+        <span className="animate-pop relative grid size-[112px] place-items-center rounded-[32px] bg-white shadow-[0_24px_64px_-12px_rgba(0,0,0,0.18)]">
+          <Logo size={58} />
+        </span>
+      </div>
+      <Float delay={200} className="top-8 left-0">
+        <span className={`flex items-center gap-2 rounded-xl px-3 py-2 text-[12.5px] font-medium ${CARD}`}>
+          <Hash aria-hidden className="size-3.5" style={{ color: TINT[space?.color ?? "indigo"].ink }} />
+          {space?.name ?? t("guide.sampleSpace")}
+        </span>
+      </Float>
+      <Float delay={420} className="top-[150px] right-0">
+        <span className={`flex w-[148px] flex-col gap-0.5 rounded-xl border-l-[3px] px-3 py-2 ${CARD}`} style={{ borderLeftColor: tint.ink }}>
+          <span className="truncate text-[12.5px] font-medium">{session?.title || t("guide.sampleSession")}</span>
+          <span className="text-[11px] text-muted tabular-nums">{session ? (session.start ?? t("guide.sceneNoTime")) : "9:00"}</span>
+        </span>
+      </Float>
+      <Float delay={640} className="bottom-4 left-6">
+        <span className={`flex w-[190px] items-start gap-2 rounded-xl px-3 py-2.5 ${CARD}`}>
+          <Lightbulb aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warn" />
+          <span className="flex min-w-0 flex-col gap-1">
+            <span className="truncate text-[12.5px] font-medium">{note?.title || t("guide.sampleIdea")}</span>
+            <span className="h-1.5 w-4/5 rounded-full bg-soft-2" />
+          </span>
+        </span>
+      </Float>
     </div>
   );
 }
+
+/** Rises in after `delay`, then floats gently. */
+const Float = ({ delay, className, children }: { delay: number; className: string; children: ReactNode }) => (
+  <div className={`vity-rise absolute ${className}`} style={{ animationDelay: `${delay}ms` }}>
+    <div className="vity-float" style={{ animationDelay: `${delay * 3}ms` }}>
+      {children}
+    </div>
+  </div>
+);

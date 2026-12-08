@@ -479,6 +479,7 @@ export const en = {
   "guide.practiceTitle": "All set!",
   "guide.practiceLead": "Now let's practise: I'll show you how to use vity, right in the app. A few moves, one minute.",
   "guide.practiceGo": "Let's go",
+  "guide.sceneNoTime": "Today, any time",
   "guide.sceneSetUp": "Your vity is set up",
   "guide.sceneShortcut": "Shortcut",
   "guide.sceneHabits": "Settings",

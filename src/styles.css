@@ -713,6 +713,18 @@ html[data-vt="guide-prev"]::view-transition-new(guide-body) { animation-name: vt
 .vity-beat { transform-origin: left; animation: vity-beat linear both; }
 @keyframes vity-beat { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
+/* The end of the guide: what was made floats around vity. */
+.vity-float { animation: vity-float 5s ease-in-out infinite both; }
+@keyframes vity-float {
+  0%, 100% { transform: none; }
+  50% { transform: translateY(-6px); }
+}
+.vity-halo { animation: vity-halo 2.8s ease-out infinite both; }
+@keyframes vity-halo {
+  from { transform: scale(0.85); opacity: 0.9; }
+  to { transform: scale(1.5); opacity: 0; }
+}
+
 /* Things coming in: rise into place. */
 @keyframes vity-rise {
   from { opacity: 0; transform: translateY(8px); }

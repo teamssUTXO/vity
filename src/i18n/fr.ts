@@ -464,6 +464,7 @@ export const fr: Messages = {
   "guide.practiceTitle": "Tout est réglé !",
   "guide.practiceLead": "Place à la pratique : je te montre comment utiliser vity, directement dans l'app. Quelques gestes, une minute.",
   "guide.practiceGo": "Allons-y",
+  "guide.sceneNoTime": "Aujourd'hui, sans heure",
   "guide.sceneSetUp": "Ton vity est réglé",
   "guide.sceneShortcut": "Raccourci",
   "guide.sceneHabits": "Réglages",

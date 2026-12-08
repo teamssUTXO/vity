@@ -683,6 +683,17 @@ html[data-vt="guide-prev"]::view-transition-new(guide-body) { animation-name: vt
   100% { opacity: 0; transform: none; }
 }
 
+/* A task of the guide seen done: the mark pops, its check is drawn, the bar fills until the guide goes on. */
+.vity-done { animation: vity-done 420ms var(--d, 0ms) cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes vity-done {
+  from { transform: scale(0.3); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.vity-done svg path { stroke-dasharray: 24; animation: vity-draw 360ms calc(var(--d, 0ms) + 160ms) ease-out both; }
+@keyframes vity-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+.vity-beat { transform-origin: left; animation: vity-beat linear both; }
+@keyframes vity-beat { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
 /* Things coming in: rise into place. */
 @keyframes vity-rise {
   from { opacity: 0; transform: translateY(8px); }

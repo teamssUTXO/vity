@@ -113,7 +113,7 @@ function Extra({ step }: { step: CoachStep }) {
 }
 
 /** How long a task done shows as done before the guide goes on by itself. */
-const DONE_BEAT = 900;
+const DONE_BEAT = 1600;
 
 /**
  * A guide step over the app itself: a card by what it talks about, which is
@@ -223,17 +223,23 @@ export function Coach({ guide }: { guide: Guide }) {
           <p
             aria-live="polite"
             data-coach-task={finished ? "done" : "todo"}
-            className={`mt-4 flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-[13px] transition-colors duration-300 ${finished ? "bg-ok-bg text-ok" : "bg-soft text-ink"}`}
+            className={`relative mt-4 flex items-start gap-2.5 overflow-hidden rounded-xl px-3 py-2.5 text-[13px] transition-colors duration-300 ${finished ? "bg-ok-bg font-medium text-ok" : "bg-soft text-ink"}`}
           >
             {finished ? (
-              <Check aria-hidden className="animate-pop mt-0.5 size-4 shrink-0" strokeWidth={2.4} />
+              <span aria-hidden className="vity-done grid size-5 shrink-0 place-items-center rounded-full bg-ok text-white">
+                <Check className="size-3" strokeWidth={3} />
+              </span>
             ) : (
               <span aria-hidden className="relative mt-[7px] flex size-2 shrink-0">
                 <span className="absolute inset-0 animate-ping rounded-full bg-ink/40" />
                 <span className="relative size-2 rounded-full bg-ink" />
               </span>
             )}
-            <span>{finished ? t("guide.taskDone") : rich(task.label, KEYS)}</span>
+            <span className={finished ? "mt-px" : ""}>{finished ? t("guide.taskDone") : rich(task.label, KEYS)}</span>
+            {/* Done just now: the guide goes on as this fills. */}
+            {justDone === step.id && (
+              <span aria-hidden className="vity-beat absolute inset-x-0 bottom-0 h-[3px] bg-ok/50" style={{ animationDuration: `${DONE_BEAT}ms` }} />
+            )}
           </p>
         )}
         <div className="mt-5 flex items-center gap-2">

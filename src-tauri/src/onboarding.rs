@@ -7,7 +7,7 @@
 //!
 //! The welcome page is left in the inbox when the guide ends, in the language
 //! picked there, and opened. It is never translated again: from then on it is
-//! the user's page.
+//! the user's page. Deleted, the next end of the guide leaves a new one.
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -72,24 +72,26 @@ pub fn set_step(conn: &Connection, step: &str) -> Result<()> {
 }
 
 /// Ends the guide, finished or skipped, and returns the welcome page to open
-/// after it (`None` once the user has put it in the trash). The first end leaves it in
-/// the inbox, in the current language.
-pub fn finish(conn: &Connection) -> Result<Option<i64>> {
+/// after it. The first end leaves it in the inbox, in the current language; a
+/// later end opens it again, or leaves a new one if the user has deleted it.
+pub fn finish(conn: &Connection) -> Result<i64> {
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     db::set_setting(&tx, STEP_KEY, DONE)?;
-    let id = match db::get_setting(&tx, WELCOME_KEY)? {
-        Some(id) => id.parse().ok(),
+    let kept = db::get_setting(&tx, WELCOME_KEY)?
+        .and_then(|id| id.parse().ok())
+        .filter(|&id| notes::get_page(&tx, id).is_ok());
+    let id = match kept {
+        Some(id) => id,
         None => {
             let locale = Locale::parse(&db::get_setting(&tx, "locale")?.unwrap_or_default());
             let (title, content) = welcome(locale);
             let page = notes::create_page(&tx, None, title, content.trim(), "vity")?;
             db::set_setting(&tx, WELCOME_KEY, &page.id.to_string())?;
-            Some(page.id)
+            page.id
         }
     };
-    let page = id.filter(|&id| notes::get_page(&tx, id).is_ok());
     tx.commit().map_err(|e| e.to_string())?;
-    Ok(page)
+    Ok(id)
 }
 
 /// Who uses vity, to greet them. Both parts may be empty.
@@ -136,7 +138,7 @@ pub fn onboarding_set(db: State<Db>, step: String) -> Result<()> {
 }
 
 #[tauri::command]
-pub fn onboarding_finish(db: State<Db>) -> Result<Option<i64>> {
+pub fn onboarding_finish(db: State<Db>) -> Result<i64> {
     with(&db, finish)
 }
 
@@ -194,11 +196,11 @@ mod tests {
     }
 
     #[test]
-    fn the_end_of_the_guide_leaves_the_welcome_page_once_in_the_language_picked() {
+    fn the_end_of_the_guide_leaves_the_welcome_page_once_and_again_if_deleted() {
         let conn = fresh();
         run(&conn, Some("en-US")).unwrap();
         db::set_setting(&conn, "locale", "fr").unwrap();
-        let id = finish(&conn).unwrap().expect("the first end leaves it");
+        let id = finish(&conn).unwrap();
         let page = notes::get_page(&conn, id).unwrap();
         assert_eq!(page.title, "Bienvenue dans vity");
         assert_eq!(page.space_id, None);
@@ -207,13 +209,16 @@ mod tests {
         // Run again from the settings: the page is not left twice, it opens again.
         set_step(&conn, FROM_THE_START).unwrap();
         assert_eq!(step(&conn).unwrap().as_deref(), Some(FROM_THE_START));
-        assert_eq!(finish(&conn).unwrap(), Some(id));
+        assert_eq!(finish(&conn).unwrap(), id);
         assert_eq!(notes::list_pages(&conn, notes::Scope::Inbox).unwrap().len(), 1);
 
-        // In the trash: nothing to open.
+        // Deleted: the next end leaves a new one.
         notes::trash_page(&conn, id).unwrap();
-        assert_eq!(finish(&conn).unwrap(), None);
-        assert!(notes::list_pages(&conn, notes::Scope::Inbox).unwrap().is_empty());
+        let again = finish(&conn).unwrap();
+        assert_ne!(again, id);
+        assert_eq!(notes::get_page(&conn, again).unwrap().title, "Bienvenue dans vity");
+        assert_eq!(notes::list_pages(&conn, notes::Scope::Inbox).unwrap().len(), 1);
+        assert_eq!(finish(&conn).unwrap(), again);
     }
 
     #[test]

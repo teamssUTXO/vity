@@ -58,12 +58,11 @@ export function useGuide(): Guide {
 
   const finish = useCallback(
     async (skipped: boolean) => {
-      // The first end leaves the welcome page in the inbox; every end opens it.
+      // Every end opens the welcome page (left again if it was deleted).
       let to: Route = { view: "today" };
       try {
-        const id = await onboarding.finish();
-        const page = id === null ? null : await notes.page(id);
-        if (page) to = { view: "page", id: page.id, place: page.space_id ?? "inbox" };
+        const page = await notes.page(await onboarding.finish());
+        to = { view: "page", id: page.id, place: page.space_id ?? "inbox" };
         bump();
       } catch (e) {
         warn(e);

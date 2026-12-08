@@ -68,7 +68,7 @@ Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusq
    - what vity is for, and the language (preselected from Windows; the welcome page is written in it)
    - the user's name, to greet them on Today
    - the show / hide shortcut, tried for real (or changed)
-   - start with Windows, carry-over, the "in progress" bar
-   - then over the app itself: a first space, a first session, a first note, the other pages, an AI assistant over MCP; a task done takes the guide on by itself
-   - it ends on the welcome page
+   - start with Windows, carry-over, the "in progress" bar, then an "all set" screen
+   - then over the app itself: a first space, a first session, a first note and its title, the other pages, an AI assistant over MCP; a task done takes the guide on by itself
+   - it ends on the welcome page, its title shrinking into place (left again if the user deleted it)
 8. Windows installer (NSIS) and release

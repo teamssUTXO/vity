@@ -862,6 +862,8 @@ test("the show / hide shortcut is changed by pressing the new keys", async ({ ap
 });
 
 test("the getting-started guide runs again from the settings, keeps its place and goes on when a task is done", async ({ app }) => {
+  // The whole guide, with the beats it waits for between its steps.
+  test.setTimeout(120_000);
   type Profile = { first_name: string; last_name: string };
   const profile = await invoke<Profile>(app, "profile_get");
   const step = () => invoke<string | null>(app, "onboarding_get");

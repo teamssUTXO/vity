@@ -952,13 +952,15 @@ test("the getting-started guide runs again from the settings, keeps its place an
     await expect(app.locator("[data-guide=ready]")).toContainText("e2e Ada");
     await app.locator("[data-guide-next]").click();
     // It ends on the welcome page: its title big first, then on the page.
-    const outro = app.locator("[data-outro]");
+    // It stays a moment only: read at once.
+    const outro = app.locator("[data-outro] h1");
     await expect(outro).toBeVisible();
+    const big = await outro.innerText();
     await expect(app.locator("[data-guide]")).toHaveCount(0);
     await expect.poll(step).toBe(null);
     const welcome = await invoke<number>(app, "onboarding_finish");
     const page = await invoke<{ title: string }>(app, "page_get", { id: welcome });
-    await expect(outro).toHaveText(page.title);
+    expect(big).toBe(page.title);
     await expect(outro).toHaveCount(0);
     await expect(app.locator("[data-page-title]")).toHaveValue(page.title);
   } finally {

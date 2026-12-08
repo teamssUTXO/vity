@@ -866,8 +866,10 @@ test("the getting-started guide runs again from the settings, keeps its place an
   const profile = await invoke<Profile>(app, "profile_get");
   const step = () => invoke<string | null>(app, "onboarding_get");
   type Summary = { id: number; title: string };
-  const untitled = async () => (await invoke<Summary[]>(app, "pages_list", { scope: "all" })).filter((p) => !p.title).map((p) => p.id);
+  const all = async () => invoke<Summary[]>(app, "pages_list", { scope: "all" });
+  const untitled = async () => (await all()).filter((p) => !p.title).map((p) => p.id);
   const before = new Set(await untitled());
+  const existing = new Set((await all()).map((p) => p.id));
   try {
     await app.locator("[data-nav=settings]").click();
     await app.locator("[data-guide-restart]").click();
@@ -949,18 +951,23 @@ test("the getting-started guide runs again from the settings, keeps its place an
     await app.reload();
     await expect(app.locator("[data-guide=ready]")).toContainText("e2e Ada");
     await app.locator("[data-guide-next]").click();
+    // It ends on the welcome page: its title big first, then on the page.
+    const outro = app.locator("[data-outro]");
+    await expect(outro).toBeVisible();
     await expect(app.locator("[data-guide]")).toHaveCount(0);
     await expect.poll(step).toBe(null);
-    // It ends on the welcome page (when it was not put in the trash).
-    const welcome = await invoke<number | null>(app, "onboarding_finish");
-    if (welcome !== null) {
-      const { title } = await invoke<{ title: string }>(app, "page_get", { id: welcome });
-      await expect(app.locator("textarea[rows='1']").first()).toHaveValue(title);
-    }
+    const welcome = await invoke<number>(app, "onboarding_finish");
+    const page = await invoke<{ title: string }>(app, "page_get", { id: welcome });
+    await expect(outro).toHaveText(page.title);
+    await expect(outro).toHaveCount(0);
+    await expect(app.locator("[data-page-title]")).toHaveValue(page.title);
   } finally {
     await invoke(app, "profile_set", { profile });
     if ((await step()) !== null) await invoke(app, "onboarding_finish");
     // A note made by the test but not named yet (it stopped before): named for the clean-up.
     for (const id of await untitled()) if (!before.has(id)) await invoke(app, "page_update", { id, patch: { title: "e2e guide note" } });
+    // A welcome page left again by the test (the user had deleted theirs): named for the clean-up too.
+    const welcome = await invoke<number>(app, "onboarding_finish");
+    if (!existing.has(welcome)) await invoke(app, "page_update", { id: welcome, patch: { title: "e2e welcome" } });
   }
 });

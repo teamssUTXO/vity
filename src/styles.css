@@ -627,6 +627,24 @@ html[data-vt="guide-prev"]::view-transition-new(guide-body) { animation-name: vt
 ::view-transition-old(guide-scene) { animation-name: vt-guide-scene-old; }
 ::view-transition-new(guide-scene) { animation-name: vt-guide-scene-new; animation-delay: 140ms; }
 
+/* The guide's end: the welcome comes in big, then lands on its page's title. */
+@keyframes vt-outro-in { from { opacity: 0; transform: translateY(14px) scale(0.94); } }
+html[data-vt="guide-outro"]::view-transition-new(welcome-title) {
+  animation: vt-outro-in 560ms 120ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+html[data-vt="guide-outro"]::view-transition-new(guide-outro) { animation: vt-fade-in 320ms ease both; }
+html[data-vt="guide-welcome"]:not(:has([data-outro])) [data-page-title] {
+  view-transition-name: welcome-title;
+  /* As wide as its text, like the big one, so one scales into the other. */
+  field-sizing: content;
+  align-self: flex-start;
+}
+html[data-vt="guide-welcome"]::view-transition-group(welcome-title) {
+  animation-duration: 760ms;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.25, 1);
+}
+html[data-vt="guide-welcome"]::view-transition-old(guide-outro) { animation: vt-fade-out 520ms 180ms ease both; }
+
 /* The guide's pictures, played in a loop (see onboarding/Scenes.tsx). */
 @keyframes vity-blink { 50% { opacity: 0; } }
 .vity-caret { animation: vity-blink 1.1s steps(1) infinite; }

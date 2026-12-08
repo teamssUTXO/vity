@@ -5,10 +5,11 @@ import { useI18n } from "../i18n";
 import type { HotkeyStatus } from "../lib/api";
 import { useBump } from "../lib/data";
 import { transition } from "../lib/motion";
-import { notes } from "../lib/notes";
+import { notes, type Page } from "../lib/notes";
 import { onboarding } from "../lib/onboarding";
-import { useRoute, type Route } from "../lib/route";
+import { useRoute } from "../lib/route";
 import { toast } from "../lib/toast";
+import { Logo } from "../components/TitleBar";
 import { Coach } from "./Coach";
 import { Setup } from "./Setup";
 import { SCREENS, STEPS, indexOf, type Step } from "./steps";
@@ -22,12 +23,23 @@ export type Guide = {
   finish: (skipped: boolean) => Promise<void>;
   /** From its first step (the settings). */
   restart: () => void;
+  /** The welcome page's title, shown big as the guide ends, before it lands on the page. */
+  outro: string | null;
 };
 
 const warn = (e: unknown) => console.warn("[vity] guide", e);
 
 /** Time for the app to render where a step takes it, before its new look is taken. */
 const SETTLE = 40;
+/** How long the welcome stays big before it goes to its page. */
+const OUTRO_HOLD = 1100;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Until the page's title is there to land on (or a while has passed). */
+async function pageTitle() {
+  for (let i = 0; i < 30 && !document.querySelector("[data-page-title]"); i++) await sleep(50);
+}
 
 /**
  * The guide's state: shown on the first launch, then where it was left until it
@@ -38,6 +50,7 @@ export function useGuide(): Guide {
   const { go } = useRoute();
   const bump = useBump();
   const [index, setIndex] = useState<number | null>(null);
+  const [outro, setOutro] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -59,35 +72,68 @@ export function useGuide(): Guide {
   const finish = useCallback(
     async (skipped: boolean) => {
       // Every end opens the welcome page (left again if it was deleted).
-      let to: Route = { view: "today" };
+      let page: Page | null = null;
       try {
-        const page = await notes.page(await onboarding.finish());
-        to = { view: "page", id: page.id, place: page.space_id ?? "inbox" };
+        page = await notes.page(await onboarding.finish());
         bump();
       } catch (e) {
         warn(e);
       }
-      transition(
-        "guide-next",
-        () =>
-          flushSync(() => {
-            setIndex(null);
-            go(to);
-          }),
-        SETTLE,
-      );
+      if (page) {
+        // Its title big over all, the page opening behind; then the title goes to its place.
+        const { title, id, space_id } = page;
+        transition(
+          "guide-outro",
+          () =>
+            flushSync(() => {
+              setIndex(null);
+              setOutro(title);
+              go({ view: "page", id, place: space_id ?? "inbox" });
+            }),
+          SETTLE,
+        );
+        await sleep(OUTRO_HOLD);
+        await pageTitle();
+        transition("guide-welcome", () => flushSync(() => setOutro(null)), SETTLE);
+      } else {
+        transition(
+          "guide-next",
+          () =>
+            flushSync(() => {
+              setIndex(null);
+              go({ view: "today" });
+            }),
+          SETTLE,
+        );
+      }
       if (skipped) toast(t("guide.skippedToast"));
     },
     [go, bump, t],
   );
 
-  return { step: index === null ? null : STEPS[index], index: index ?? 0, goTo, finish, restart: () => goTo(0) };
+  return { step: index === null ? null : STEPS[index], index: index ?? 0, goTo, finish, restart: () => goTo(0), outro };
 }
 
 /** The guide over the app: a whole-window screen, or a coach by the part of the app it shows. */
 export function GuideView({ guide, hotkey }: { guide: Guide; hotkey: HotkeyStatus | undefined }) {
+  if (guide.outro !== null) return <Outro title={guide.outro} />;
   if (!guide.step) return null;
   return guide.step.kind === "screen" ? <Setup guide={guide} hotkey={hotkey} /> : <Coach guide={guide} />;
+}
+
+/**
+ * The welcome, big, as the guide ends: its title is named to land on the page's
+ * own (styles.css, `guide-welcome`).
+ */
+function Outro({ title }: { title: string }) {
+  return (
+    <div data-outro className="fixed inset-x-0 top-9 bottom-0 z-[45] flex flex-col items-center justify-center gap-6 bg-white [view-transition-name:guide-outro]">
+      <Logo size={40} />
+      <h1 className="max-w-[80vw] text-center font-head text-[56px] leading-tight font-semibold tracking-[-0.02em] [view-transition-name:welcome-title]">
+        {title}
+      </h1>
+    </div>
+  );
 }
 
 /** Where the guide is: one bar per whole-window step, filled up to the one shown. */

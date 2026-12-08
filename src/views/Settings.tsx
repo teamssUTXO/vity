@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowRight, Check, ChevronDown, Copy, FolderOpen, Keyboard, RotateCcw } from "lucide-react";
-import { ShortcutField } from "../components/ShortcutField";
+import { DEFAULT_SHORTCUT, ShortcutField } from "../components/ShortcutField";
 import { Button, IconButton, Menu, Row, Section, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
@@ -126,7 +126,7 @@ function NameFields({ labelId }: { labelId: string }) {
 type Help = { onRestartGuide: () => void; onShortcuts: () => void };
 
 function General({ status, onRestartGuide, onShortcuts }: { status: AppStatus | null } & Help) {
-  const { t } = useI18n();
+  const { t, rich, shortcut } = useI18n();
   const [autostart, setAutostart] = useAutostart();
   const [folderError, setFolderError] = useState<string | null>(null);
   const [carryOver, setCarryOver] = useCarryOver();
@@ -153,7 +153,7 @@ function General({ status, onRestartGuide, onShortcuts }: { status: AppStatus | 
             hotkey && !hotkey.registered ? (
               <span className="text-warn">{t("settings.shortcutConflict")}</span>
             ) : (
-              t("settings.shortcutHint")
+              rich("settings.shortcutHint", { key: <kbd>{shortcut(hotkey?.label ?? DEFAULT_SHORTCUT)}</kbd> })
             )
           }
           control={({ labelId }) => <ShortcutField hotkey={hotkey} labelId={labelId} onChange={setPicked} />}

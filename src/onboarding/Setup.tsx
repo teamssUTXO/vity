@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Bell, CalendarDays, Lightbulb, ShieldCheck } from "lucide-react";
-import { Keys } from "../components/ShortcutField";
+import { DEFAULT_SHORTCUT, Keys } from "../components/ShortcutField";
 import { Logo } from "../components/TitleBar";
 import { Button, Row, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
@@ -314,12 +314,12 @@ function Hotkey({ guide, next, hotkey }: { guide: Guide; next: () => void; hotke
   const phase = useHotkeyTried();
   const [picked, setPicked] = useState<HotkeyStatus | null>(null);
   const current = picked ?? hotkey;
-  const label = current?.label ?? "Alt+Space";
+  const label = current?.label ?? DEFAULT_SHORTCUT;
   return (
     <Frame
       guide={guide}
       title={t("guide.hotkeyTitle")}
-      lead={rich("guide.hotkeyLead", { key: <kbd>{shortcut(label)}</kbd> })}
+      lead={rich("settings.shortcutHint", { key: <kbd>{shortcut(label)}</kbd> })}
       scene={<HotkeyScene accelerator={label} done={phase === "done"} />}
       primary={{ label: t("guide.next"), run: next }}
       skip={phase === "done" ? undefined : { label: t("guide.tryLater"), run: next }}
@@ -365,7 +365,7 @@ function Ready({ guide, hotkey }: { guide: Guide; hotkey: HotkeyStatus | undefin
   const { data: profile } = useData(onboarding.profile, []);
   const name = profile?.first_name;
   const keys: [string, string][] = [
-    [hotkey?.label ?? "Alt+Space", t("guide.readyKeyShow")],
+    [hotkey?.label ?? DEFAULT_SHORTCUT, t("guide.readyKeyShow")],
     ["Ctrl+N", t("list.newPage")],
     ["Ctrl+K", t("shortcuts.search")],
     ["?", t("shortcuts.help")],

@@ -1,5 +1,5 @@
 import { Check, Keyboard, TriangleAlert } from "lucide-react";
-import { useShortcutRecorder } from "../components/ShortcutField";
+import { DEFAULT_SHORTCUT, useShortcutRecorder } from "../components/ShortcutField";
 import { Button } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { HotkeyStatus } from "../lib/api";
@@ -42,7 +42,7 @@ export function HotkeyPicker({
 }) {
   const { t, rich, shortcut } = useI18n();
   const { recording, held, hint, error, start, cancel, apply } = useShortcutRecorder(onChange);
-  const label = hotkey?.label ?? "Alt+Space";
+  const label = hotkey?.label ?? DEFAULT_SHORTCUT;
   const free = hotkey?.registered !== false;
   const keys = (acc: string) => shortcut(acc).split(" + ");
   const done = phase === "done";

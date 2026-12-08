@@ -235,8 +235,10 @@ function Name({ guide, next }: { guide: Guide; next: () => void }) {
   const { data: saved } = useData(onboarding.profile, []);
   const [draft, setDraft] = useState<Profile>({ first_name: "", last_name: "" });
   const [error, setError] = useState<string | null>(null);
+  // The saved name fills the fields, unless it comes after the user started typing.
+  const typed = useRef(false);
   useEffect(() => {
-    if (saved) setDraft(saved);
+    if (saved && !typed.current) setDraft(saved);
   }, [saved]);
   const save = async () => {
     try {
@@ -258,7 +260,10 @@ function Name({ guide, next }: { guide: Guide; next: () => void }) {
         maxLength={60}
         autoComplete={key === "first_name" ? "given-name" : "family-name"}
         data-guide-name={key}
-        onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+        onChange={(e) => {
+          typed.current = true;
+          setDraft({ ...draft, [key]: e.target.value });
+        }}
         className={FIELD}
       />
     </label>

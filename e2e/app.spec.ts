@@ -905,7 +905,7 @@ test("the getting-started guide runs again from the settings, keeps its place an
       input: { title: "e2e guide session", day: day(0), start: null, end: null, color: null, page_ids: [], alert_start: false, alert_end: false },
     });
 
-    // The note: its button, in the space just made.
+    // The note: its button, in the space just made, then its title written.
     await expect(coach).toHaveAttribute("data-coach", "note");
     const spaces = await invoke<{ id: number; name: string }[]>(app, "spaces_list");
     const space = spaces.find((x) => x.name === "e2e guide space");
@@ -916,13 +916,20 @@ test("the getting-started guide runs again from the settings, keeps its place an
     await app.locator("[data-new-page]").click();
     const made = () => invoke<{ id: number }[]>(app, "pages_list", { scope: { space: space!.id } });
     await expect.poll(async () => (await made()).length).toBe(1);
-    // Named so the clean-up takes it.
-    await invoke(app, "page_update", { id: (await made())[0].id, patch: { title: "e2e guide note" } });
+    await expect(coach).toHaveAttribute("data-coach", "write");
+    const title = app.locator("[data-page-title]");
+    await expect(title).toBeFocused();
+    // Named "e2e …" so the clean-up takes it.
+    await app.keyboard.type("e2e guide note");
+    await expect(app.locator("[data-coach-task=todo]")).toBeVisible();
+    await app.keyboard.press("Enter");
+    await expect(title).not.toBeFocused();
+    await expect.poll(async () => (await made())[0].title).toBe("e2e guide note");
 
     // Back on a step done: it waits for Continue.
     await expect(coach).toHaveAttribute("data-coach", "places");
     await coach.locator("[data-guide-back]").click();
-    await expect(coach).toHaveAttribute("data-coach", "note");
+    await expect(coach).toHaveAttribute("data-coach", "write");
     await expect(app.locator("[data-coach-task=done]")).toBeVisible();
     await coach.locator("[data-guide-next]").click();
 

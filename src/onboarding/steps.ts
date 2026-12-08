@@ -16,6 +16,8 @@ export type Watch = {
   route: Route;
   spaces: number;
   sessionsToday: number;
+  /** A page's title typed, and left for its text (or anywhere else). */
+  titled: boolean;
 };
 
 /** Done, from what the app is now and what it was when the step began. */
@@ -26,7 +28,7 @@ export type Chapter = "basics" | "more";
 export type ScreenStep = { id: "welcome" | "name" | "hotkey" | "habits" | "ready"; kind: "screen" };
 
 export type CoachStep = {
-  id: "space" | "session" | "note" | "places" | "assistant";
+  id: "space" | "session" | "note" | "write" | "places" | "assistant";
   kind: "coach";
   chapter: Chapter;
   title: MessageKey;
@@ -89,6 +91,15 @@ export const STEPS: Step[] = [
       label: "guide.noteTask",
       done: (now, then) => now.route.view === "page" && JSON.stringify(now.route) !== JSON.stringify(then.route),
     },
+  },
+  {
+    id: "write",
+    kind: "coach",
+    chapter: "basics",
+    title: "guide.writeTitle",
+    body: "guide.writeBody",
+    target: "[data-page-title]",
+    task: { label: "guide.writeTask", done: (now) => now.titled },
   },
   { id: "places", kind: "coach", chapter: "more", title: "guide.placesTitle", body: "guide.placesBody", target: "[data-nav-main]" },
   { id: "assistant", kind: "coach", chapter: "more", title: "guide.assistantTitle", body: "guide.assistantBody", target: "[data-nav=mcp]" },

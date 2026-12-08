@@ -321,6 +321,7 @@ function PageEditor({ page }: { page: Page }) {
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-5 px-10 pt-6 pb-24">
         <textarea
           ref={titleRef}
+          data-page-title
           value={title}
           rows={1}
           placeholder={t("common.untitled")}

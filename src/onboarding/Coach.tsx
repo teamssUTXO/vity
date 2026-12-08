@@ -115,6 +115,24 @@ function Extra({ step }: { step: CoachStep }) {
 /** How long a task done shows as done before the guide goes on by itself. */
 const DONE_BEAT = 1600;
 
+/** A page's title typed, then left: Enter to its text, or a click away. */
+function useTitled() {
+  const [titled, setTitled] = useState(false);
+  useEffect(() => {
+    const check = () => {
+      const title = document.querySelector<HTMLTextAreaElement>("[data-page-title]");
+      setTitled(!!title && title.value.trim() !== "" && document.activeElement !== title);
+    };
+    document.addEventListener("focusin", check);
+    document.addEventListener("focusout", check);
+    return () => {
+      document.removeEventListener("focusin", check);
+      document.removeEventListener("focusout", check);
+    };
+  }, []);
+  return titled;
+}
+
 /**
  * A guide step over the app itself: a card by what it talks about, which is
  * ringed, the rest dimmed a little and still in reach. A task to do there, once
@@ -127,7 +145,8 @@ export function Coach({ guide }: { guide: Guide }) {
   const today = todayIso();
   const { data: spaces } = useData(notes.spaces, []);
   const { data: day } = useData(() => sessions.list(today, today), [today]);
-  const watch: Watch | null = spaces && day ? { route, spaces: spaces.length, sessionsToday: day.length } : null;
+  const titled = useTitled();
+  const watch: Watch | null = spaces && day ? { route, spaces: spaces.length, sessionsToday: day.length, titled } : null;
 
   // What the app was when the step began, and the tasks seen done (kept when coming back).
   const [base, setBase] = useState<{ id: StepId; watch: Watch } | null>(null);

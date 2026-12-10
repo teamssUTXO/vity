@@ -15,7 +15,8 @@ use tauri::State;
 
 use crate::Db;
 use crate::db;
-use crate::i18n::Locale;
+use crate::hotkey;
+use crate::i18n::{self, Locale};
 use crate::notes::{self, Result};
 
 const STEP_KEY: &str = "onboarding";
@@ -37,6 +38,20 @@ fn welcome(locale: Locale) -> (&'static str, &'static str) {
         Locale::En => ("Welcome to vity", include_str!("../welcome/en.md")),
         Locale::Fr => ("Bienvenue dans vity", include_str!("../welcome/fr.md")),
     }
+}
+
+/// The show / hide shortcut as the welcome page writes keys ("Ctrl N"): the one
+/// set when the page is left, as the keyboard types it, escaped for Markdown.
+/// It is not updated afterwards: the page is the user's by then.
+fn shortcut_text(shortcut: &str, locale: Locale) -> String {
+    let mut text = String::new();
+    for c in i18n::shortcut_label(&hotkey::label(shortcut), locale).replace(" + ", " ").chars() {
+        if r"\`*_[]<>#~|!".contains(c) {
+            text.push('\\');
+        }
+        text.push(c);
+    }
+    text
 }
 
 /// At each launch: the first one sets the language from Windows and starts the guide.
@@ -84,8 +99,10 @@ pub fn finish(conn: &Connection) -> Result<i64> {
         Some(id) => id,
         None => {
             let locale = Locale::parse(&db::get_setting(&tx, "locale")?.unwrap_or_default());
-            let (title, content) = welcome(locale);
-            let page = notes::create_page(&tx, None, title, content.trim(), "vity")?;
+            let shortcut = db::get_setting(&tx, "hotkey")?.unwrap_or_else(|| db::DEFAULT_HOTKEY.into());
+            let (title, template) = welcome(locale);
+            let content = template.trim().replace("{shortcut}", &shortcut_text(&shortcut, locale));
+            let page = notes::create_page(&tx, None, title, &content, "vity")?;
             db::set_setting(&tx, WELCOME_KEY, &page.id.to_string())?;
             page.id
         }
@@ -219,6 +236,29 @@ mod tests {
         assert_eq!(notes::get_page(&conn, again).unwrap().title, "Bienvenue dans vity");
         assert_eq!(notes::list_pages(&conn, notes::Scope::Inbox).unwrap().len(), 1);
         assert_eq!(finish(&conn).unwrap(), again);
+    }
+
+    #[test]
+    fn the_welcome_page_names_the_shortcut_set_when_it_is_left() {
+        let conn = fresh();
+        run(&conn, Some("fr-FR")).unwrap();
+        let id = finish(&conn).unwrap();
+        let content = notes::get_page(&conn, id).unwrap().content;
+        assert!(content.contains("**Alt Espace**"), "the default, in French: {content}");
+        assert!(!content.contains("{shortcut}"));
+
+        // Changed in the guide, then the page deleted: the new one has the new keys.
+        db::set_setting(&conn, "hotkey", "Ctrl+Shift+K").unwrap();
+        db::set_setting(&conn, "locale", "en").unwrap();
+        notes::trash_page(&conn, id).unwrap();
+        let again = finish(&conn).unwrap();
+        assert!(notes::get_page(&conn, again).unwrap().content.contains("Open vity with **Ctrl Shift K**"));
+    }
+
+    #[test]
+    fn a_shortcut_in_the_welcome_page_is_escaped_for_markdown() {
+        assert_eq!(shortcut_text("Alt+Space", Locale::En), "Alt Space");
+        assert_eq!(shortcut_text("Ctrl+*", Locale::En), r"Ctrl \*");
     }
 
     #[test]

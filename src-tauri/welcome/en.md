@@ -2,7 +2,7 @@ This is your notebook. Write the plan for your **first million** here, or ~~proc
 
 ## Getting started
 
-- [x] Open vity with your shortcut (done)
+- [x] Open vity with **{shortcut}** (done)
 - [ ] Create a space with the **+** next to “Spaces”
 - [ ] Press **Ctrl N** and write down the first idea that comes
 - [ ] Give it a status, right under its title

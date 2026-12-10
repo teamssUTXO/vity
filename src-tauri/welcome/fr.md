@@ -2,7 +2,7 @@ Ici, c'est ton carnet. Tu peux y écrire le plan de ton **premier million**, ou 
 
 ## Pour commencer
 
-- [x] Ouvrir vity avec ton raccourci (c'est fait)
+- [x] Ouvrir vity avec **{shortcut}** (c'est fait)
 - [ ] Créer un espace avec le **+** à côté de « Espaces »
 - [ ] Faire **Ctrl N** et noter la première idée qui vient
 - [ ] Lui donner un statut, juste sous son titre

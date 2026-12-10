@@ -477,7 +477,7 @@ export const fr: Messages = {
   "guide.spaceBody": "Un espace regroupe les notes d'un projet ou d'un bout de ta vie : Boulot, Maison, Side project… Le reste arrive dans la boîte de réception.",
   "guide.spaceTask": "Clique sur + à côté de « Espaces », tape un nom et valide avec Entrée.",
   "guide.noteTitle": "Note ta première idée",
-  "guide.noteBody": "Une note, c'est une idée, un projet, une liste. Un statut et une prochaine étape la font avancer. {ctrlN} en ouvre une de partout.",
+  "guide.noteBody": "Une note, c'est une idée, un projet, une liste. Un statut la situe, une session la fait avancer. {ctrlN} en ouvre une de partout.",
   "guide.noteTask": "Clique sur « Nouvelle note ».",
   "guide.writeTitle": "Écris-la",
   "guide.writeBody": "Donne-lui un titre, puis Entrée pour écrire la suite : une liste, une prochaine étape, ce que tu veux. Tout s'enregistre tout seul, en Markdown.",

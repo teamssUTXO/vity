@@ -492,7 +492,7 @@ export const en = {
   "guide.spaceBody": "A space groups the notes of a project or a part of your life: Work, Home, Side project… The rest lands in the inbox.",
   "guide.spaceTask": "Click + next to “Spaces”, type a name and press Enter.",
   "guide.noteTitle": "Write down your first idea",
-  "guide.noteBody": "A note is an idea, a project, a list. A status and a next step move it forward. {ctrlN} opens one from anywhere.",
+  "guide.noteBody": "A note is an idea, a project, a list. A status says where it stands, a session moves it on. {ctrlN} opens one from anywhere.",
   "guide.noteTask": "Click “New note”.",
   "guide.writeTitle": "Write it down",
   "guide.writeBody": "Give it a title, then Enter to go on below: a list, a next step, whatever you like. Everything saves by itself, in Markdown.",

@@ -1,4 +1,4 @@
-This is your notebook: your ideas, your projects, ~~your 300-line to-do list~~ what you'll actually do.
+This is your notebook. Write the plan for your **first million** here, or ~~procrastinate~~ move forward a little every day. vity doesn't judge.
 
 ## Getting started
 

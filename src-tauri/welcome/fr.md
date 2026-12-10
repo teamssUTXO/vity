@@ -1,4 +1,4 @@
-Ici, c'est ton carnet : tes idées, tes projets, ~~ta to-do de 300 lignes~~ ce que tu vas vraiment faire.
+Ici, c'est ton carnet. Tu peux y écrire le plan de ton **premier million**, ou ~~avoir la flemme~~ avancer un peu chaque jour. vity ne juge pas.
 
 ## Pour commencer
 

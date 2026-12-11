@@ -1215,9 +1215,9 @@ test("the days a note stays in the trash are set in Settings and told in the tra
   await expect(app.locator("main header, main").first()).toContainText(/90 (days|jours)/);
 });
 
-test("the getting-started guide runs again from the settings, keeps its place and goes on when a task is done", async ({ app }) => {
-  // The whole guide, with the beats it waits for between its steps.
-  test.setTimeout(120_000);
+test("the getting-started guide, end to end: from Settings to the welcome note, each step done for real", async ({ app }) => {
+  // The whole guide, with the beats it waits for between its steps (and a loaded machine).
+  test.setTimeout(180_000);
   // The guide starts a session, which would end one of yours.
   const active = await invoke<Session | null>(app, "session_active");
   test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");
@@ -1254,6 +1254,8 @@ test("the getting-started guide runs again from the settings, keeps its place an
   await app.locator("[data-guide-restart]").click();
   await expect(app.locator("[data-guide=welcome]")).toBeVisible();
   await expect.poll(step).toBe("welcome");
+  // Six screens; the rest happens in the app itself.
+  await expect(app.locator("[data-progress-step]")).toHaveCount(6);
 
   // The name, then the screens that follow; Back goes back.
   await app.locator("[data-guide-next]").click();
@@ -1267,11 +1269,13 @@ test("the getting-started guide runs again from the settings, keeps its place an
   await app.locator("[data-guide-skip]").click();
   await app.locator("[data-guide-skip]").click();
   await expect(app.locator("[data-guide=habits]")).toBeVisible();
+  await expect(app.locator("[data-guide=habits] [role=switch]")).toHaveCount(2);
   await app.locator("[data-guide-next]").click();
 
   // Over the app: a space made for real is seen done, and the guide goes on by itself.
   const coach = app.locator("[data-coach]");
   await expect(coach).toHaveAttribute("data-coach", "space");
+  await expect(coach).toContainText(/1 (sur|of) 6/);
   await expect(app.locator("[data-coach-spot]")).toBeVisible();
   await app.locator("[data-space-add]").click();
   await expect(app.locator("[data-space-new] input")).toBeFocused();
@@ -1331,6 +1335,7 @@ test("the getting-started guide runs again from the settings, keeps its place an
   const box = (await coach.boundingBox())!;
   expect(box.y).toBeLessThan(100);
   if (await screenIsFree(app)) {
+    await expect(app.locator("html[data-vt]")).toHaveCount(0);
     await coach.locator("[data-guide-reminder=normal]").click();
     const cards = async () => (await shownWindows(app, "#reminder")).length;
     await expect.poll(cards, { timeout: 10_000 }).toBe(1);

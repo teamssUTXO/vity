@@ -34,7 +34,7 @@ export type Chapter = "basics" | "more";
 export type ScreenStep = { id: "welcome" | "name" | "hotkey" | "habits" | "ready"; kind: "screen" };
 
 export type CoachStep = {
-  id: "space" | "note" | "write" | "plan" | "start" | "reminders" | "places" | "assistant";
+  id: "space" | "note" | "write" | "plan" | "start" | "reminders" | "review" | "calendar" | "assistant";
   kind: "coach";
   chapter: Chapter;
   title: MessageKey;
@@ -144,7 +144,16 @@ export const STEPS: Step[] = [
     route: () => ({ view: "alerts" }),
     task: { label: "guide.remindersTask", done: (now) => now.tried >= 2 },
   },
-  { id: "places", kind: "coach", chapter: "more", title: "guide.placesTitle", body: "guide.placesBody", target: ["[data-nav-main]"] },
+  {
+    id: "review",
+    kind: "coach",
+    chapter: "more",
+    title: "guide.reviewTitle",
+    body: "guide.reviewBody",
+    target: ["[data-review-project]"],
+    route: () => ({ view: "review" }),
+  },
+  { id: "calendar", kind: "coach", chapter: "more", title: "guide.calendarTitle", body: "guide.calendarBody", route: () => ({ view: "calendar" }) },
   { id: "assistant", kind: "coach", chapter: "more", title: "guide.assistantTitle", body: "guide.assistantBody", target: ["[data-nav=mcp]"] },
   { id: "ready", kind: "screen" },
 ];

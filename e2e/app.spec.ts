@@ -1346,9 +1346,13 @@ test("the getting-started guide runs again from the settings, keeps its place an
     await expect(app.locator("[data-coach-task=done]")).toBeVisible();
   } else await coach.locator("[data-guide-skip]").click();
 
-  // The other places open from the coach.
-  await expect(coach).toHaveAttribute("data-coach", "places");
-  await coach.locator("[data-coach-place=calendar]").click();
+  // Going further: the review, where the session started is already counted in its space; then the calendar.
+  await expect(coach).toHaveAttribute("data-coach", "review");
+  await expect(app.locator("[data-nav=review]")).toHaveAttribute("aria-current", "page");
+  await expect(app.locator(`[data-review-project="${space!.id}"]`)).toBeVisible();
+  await expect(app.locator("[data-coach-spot]")).toBeVisible();
+  await coach.locator("[data-guide-next]").click();
+  await expect(coach).toHaveAttribute("data-coach", "calendar");
   await expect(app.locator("[data-nav=calendar]")).toHaveAttribute("aria-current", "page");
   await coach.locator("[data-guide-next]").click();
   await expect(coach).toHaveAttribute("data-coach", "assistant");

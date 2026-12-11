@@ -1,14 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Bell, CalendarDays, ChartNoAxesColumn, Check, Plug, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, Check, Plug, X } from "lucide-react";
 import { Button, IconButton, ImportantMark } from "../components/ui";
 import { useI18n } from "../i18n";
 import { alerts } from "../lib/alerts";
-import type { MessageKey } from "../i18n/en";
 import { useData } from "../lib/data";
 import { todayIso } from "../lib/dates";
 import { notes } from "../lib/notes";
-import { useRoute, type Route } from "../lib/route";
+import { useRoute } from "../lib/route";
 import { isActive, sessions } from "../lib/sessions";
 import type { Guide } from "./Guide";
 import { CHAPTERS, STEPS, type CoachStep, type StepId, type Watch } from "./steps";
@@ -71,12 +70,6 @@ function usePlacement(targets: string[], corner: "top" | undefined, card: React.
 
 const KEYS: Record<string, ReactNode> = { ctrlN: <kbd>Ctrl N</kbd>, ctrlK: <kbd>Ctrl K</kbd> };
 
-const PLACES: { icon: typeof Bell; label: MessageKey; text: MessageKey; route: Route }[] = [
-  { icon: CalendarDays, label: "nav.calendar", text: "guide.placesCalendar", route: { view: "calendar" } },
-  { icon: Bell, label: "nav.alerts", text: "guide.placesAlerts", route: { view: "alerts" } },
-  { icon: ChartNoAxesColumn, label: "nav.review", text: "guide.placesReview", route: { view: "review" } },
-];
-
 type Kind = "normal" | "important";
 
 /** A reminder rung now, answered like any other: a card in the corner, or the whole screen. */
@@ -86,10 +79,10 @@ function ring(message: string, important: boolean) {
   return alerts.create({ message, fire_at: `${todayIso()}T${pad(d.getHours())}:${pad(d.getMinutes())}`, recurrence: null, page_id: null, important });
 }
 
-/** More for a step than its words: reminders to try, places to open, a way to connect. */
+/** More for a step than its words: reminders to try, a way to connect. */
 function Extra({ step, onTried }: { step: CoachStep; onTried: (kind: Kind) => void }) {
   const { t } = useI18n();
-  const { route, go } = useRoute();
+  const { go } = useRoute();
   if (step.id === "reminders") {
     const kinds: { kind: Kind; icon: ReactNode; name: string; where: string; label: string; message: string }[] = [
       {
@@ -133,29 +126,6 @@ function Extra({ step, onTried }: { step: CoachStep; onTried: (kind: Kind) => vo
           </button>
         ))}
       </div>
-    );
-  }
-  if (step.id === "places") {
-    return (
-      <ul className="mt-3 flex flex-col gap-1">
-        {PLACES.map(({ icon: Icon, label, text, route: to }) => (
-          <li key={label}>
-            <button
-              type="button"
-              data-coach-place={to.view}
-              onClick={() => go(to)}
-              aria-current={route.view === to.view ? "page" : undefined}
-              className="-mx-2 flex w-[calc(100%+16px)] items-start gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-soft aria-[current=page]:bg-soft"
-            >
-              <Icon aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
-              <span className="flex flex-col">
-                <span className="text-[13.5px] font-medium">{t(label)}</span>
-                <span className="text-[12.5px] text-muted">{t(text)}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
     );
   }
   if (step.id === "assistant") {

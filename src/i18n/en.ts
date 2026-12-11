@@ -360,7 +360,7 @@ export const en = {
   "today.fit": "To fit in",
   "today.fitAdd": "Add",
   "today.fitAddPlaceholder": "What are you planning?",
-  "today.fitEmpty": "Nothing waiting. Sessions with no set time land here. Click one to give it a time.",
+  "today.fitEmpty": "Nothing waiting. Sessions with no set time land here. Drag one onto the day to fit it in.",
   "today.reminder": "Reminder at {time}",
   "calendar.addSession": "Add a session for this day",
   "calendar.addOn": "New session on {day}",

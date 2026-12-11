@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import { Bell, Check, ChevronDown, ChevronRight, Clock, Maximize2, Repeat, Trash2 } from "lucide-react";
+import { Bell, Check, ChevronDown, ChevronRight, Clock, Repeat, Trash2 } from "lucide-react";
 import { DatePicker } from "../components/DatePicker";
 import { NoteLink } from "../components/NoteLink";
 import { TimePicker } from "../components/TimePicker";
@@ -194,7 +194,7 @@ function Composer({ draft, setDraft, onClose }: { draft: Draft; setDraft: Dispat
             draft.important ? "bg-ink text-white" : "text-muted hover:bg-soft hover:text-ink"
           }`}
         >
-          <Maximize2 aria-hidden className="size-3.5" />
+          <Bang className="size-3.5" />
           {t("alerts.important")}
         </button>
         <div className="ml-auto flex gap-1.5">
@@ -214,6 +214,15 @@ function Composer({ draft, setDraft, onClose }: { draft: Draft; setDraft: Dispat
 }
 
 /** What else a reminder carries, as quiet tags under its words. */
+/** The mark of an important reminder: an exclamation mark, as tall as an icon. */
+function Bang({ className = "size-3" }: { className?: string }) {
+  return (
+    <span aria-hidden data-important-mark className={`grid shrink-0 place-items-center text-[1.1em] leading-none font-bold ${className}`}>
+      !
+    </span>
+  );
+}
+
 function Tag({ icon, children, className = "text-muted" }: { icon: ReactNode; children: ReactNode; className?: string }) {
   return <span className={`inline-flex items-center gap-1 [&>svg]:size-3 ${className}`}>{icon}{children}</span>;
 }
@@ -246,7 +255,7 @@ function Row({ alert, next, onEdit }: { alert: Alert; next: boolean; onEdit: () 
               </Tag>
             )}
             {alert.recurrence && <Tag icon={<Repeat aria-hidden />}>{t(REPEAT_LABEL[alert.recurrence])}</Tag>}
-            {alert.important && <Tag icon={<Maximize2 aria-hidden />}>{t("alerts.important")}</Tag>}
+            {alert.important && <Tag icon={<Bang />}>{t("alerts.important")}</Tag>}
             {alert.page_id && alert.page_title !== null && (
               <span className="relative z-10 min-w-0 text-muted">
                 <NoteLink note={{ id: alert.page_id, title: alert.page_title, space_id: null }} />

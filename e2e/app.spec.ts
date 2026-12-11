@@ -103,6 +103,22 @@ test("the month has as many rows as weeks it touches, none all in another month"
   expect(counts.size).toBeGreaterThan(1);
 });
 
+test("the year: a day's session count steps aside when pointed at, so its date shows", async ({ app }) => {
+  await invoke(app, "session_create", {
+    input: { title: "e2e year count", day: day(0), start: null, end: null, color: null, page_ids: [], alert_start: false, alert_end: false },
+  });
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-view=multiMonthYear]").click();
+  await app.locator("[data-cal-today]").click();
+  const cell = app.locator(`.fc-multimonth td[data-date="${day(0)}"]`);
+  const mark = cell.locator(".vity-day-mark");
+  await expect(mark).toHaveCSS("opacity", "1");
+  await cell.hover();
+  await expect(mark).toHaveCSS("opacity", "0");
+  await app.mouse.move(0, 0);
+  await expect(mark).toHaveCSS("opacity", "1");
+});
+
 const plannedAs = async (app: Page, title: string) =>
   (await invoke<Planned[]>(app, "sessions_list", { from: day(-1), to: day(10) })).find((s) => s.title === title);
 

@@ -540,6 +540,11 @@ mark {
   font-style: normal;
   font-weight: 600;
   line-height: 1;
+  transition: opacity 0.12s;
+}
+/* It may cover the date: pointing at the day shows the date. */
+.fc-daygrid-day:hover .vity-mini-day .vity-day-mark {
+  opacity: 0;
 }
 .vity-mini-day .vity-day-mark.is-done {
   background: var(--color-line-strong);

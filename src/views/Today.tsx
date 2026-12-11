@@ -186,7 +186,7 @@ function FitList({
             </div>
             {/* Its own popover: presses inside it are not a drag of the row. */}
             <span onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
-              <PlayMenu session={s} day={day} />
+              <PlayMenu session={s} day={day} around="[data-fit]" />
             </span>
           </li>
         ))}

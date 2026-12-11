@@ -296,6 +296,7 @@ export function Popover({
   role = "dialog",
   label,
   className = "",
+  around,
 }: {
   trigger: (props: TriggerProps) => ReactNode;
   children: (close: () => void) => ReactNode;
@@ -304,11 +305,17 @@ export function Popover({
   role?: "dialog" | "menu";
   label?: string;
   className?: string;
+  /** Opens by this ancestor of the trigger (a selector), so it leaves all of it in view. */
+  around?: string;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  useFloating(box, panel, open, { align, side, gap: side === "top" ? 8 : 4 });
+  const anchor = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    anchor.current = (around && box.current?.closest<HTMLElement>(around)) || box.current;
+  });
+  useFloating(anchor, panel, open, { align, side, gap: side === "top" ? 8 : 4 });
   useEscape(() => setOpen(false), open);
   useEffect(() => {
     if (!open) return;

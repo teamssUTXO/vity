@@ -16,7 +16,7 @@ type Choice = { until: number; label: string; sub: string; over: string | null }
  * now, so it gets its place on the day. The first choice stops before the next
  * session; others may run into it, and say so.
  */
-export function PlayMenu({ session, day }: { session: Session; day: Session[] }) {
+export function PlayMenu({ session, day, around }: { session: Session; day: Session[]; around?: string }) {
   const { t } = useI18n();
   const bump = useBump();
   const [busy, setBusy] = useState(false);
@@ -63,6 +63,7 @@ export function PlayMenu({ session, day }: { session: Session; day: Session[] })
   return (
     <Popover
       align="right"
+      around={around}
       label={t("play.untilShort")}
       className="w-[300px] p-3"
       trigger={(p) => (

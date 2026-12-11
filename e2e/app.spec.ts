@@ -497,8 +497,14 @@ test("Today: a session to fit in starts with ▶, takes a break, ends done", asy
   const fit = app.locator(`[data-fit="${s.id}"]`);
   await expect(fit).toBeVisible();
 
-  // ▶ asks until when; the first choice starts it now.
+  // ▶ asks until when, below the session it starts (all of it left in view).
   await fit.locator("[data-session-play]").click();
+  const menu = app.getByRole("dialog").filter({ has: app.locator("[data-play-go]") });
+  await expect(menu).toBeVisible();
+  const row = (await fit.boundingBox())!;
+  const panel = (await menu.boundingBox())!;
+  expect(panel.y >= row.y + row.height || panel.y + panel.height <= row.y, JSON.stringify({ row, panel })).toBe(true);
+  // The first choice starts it now.
   await app.locator("[data-play-go]").click();
   const card = app.locator(`[data-now="${s.id}"]`);
   await expect(card).toHaveAttribute("data-state", "running");

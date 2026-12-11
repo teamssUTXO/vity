@@ -301,6 +301,8 @@ export function Sidebar({
             onClick={() => go({ view: "place", place: "inbox" })}
             trailing={<Count n={inbox.length} />}
           />
+          {/* A short, light line: the inbox apart from the spaces. */}
+          {spaces.length > 0 && <div aria-hidden className="mx-6 my-1.5 h-px bg-line/60" />}
           {spaces.map((s) => (
             <SpaceItem key={s.id} space={s} active={inPlace(s.id)} />
           ))}

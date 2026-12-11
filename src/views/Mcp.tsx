@@ -275,7 +275,7 @@ function MadeRow({ made, spaceName, onOpen }: { made: McpMade; spaceName: (id: n
       onClick={() => onOpen(to)}
       className={`grid w-full items-center gap-x-3 gap-y-1 rounded-lg px-3 py-3 text-left transition-colors hover:bg-soft ${LEDGER}`}
     >
-      <span title={title} className={`truncate font-head text-[15px] font-semibold tracking-[-0.01em] ${made.title ? "" : "text-faint"}`}>
+      <span title={title} className={`truncate font-head text-[15px] font-semibold tracking-[-0.01em] ${made.title ? "" : "text-muted"}`}>
         {title}
       </span>
       <span className="flex min-w-0 items-center gap-2 text-[13px] @[560px]:contents">
@@ -283,7 +283,7 @@ function MadeRow({ made, spaceName, onOpen }: { made: McpMade; spaceName: (id: n
         <span className={`order-first justify-self-start rounded-full px-2 py-px text-[12px] font-medium @[560px]:order-none ${BADGE[made.kind]}`}>
           {t(`mcp.kind.${made.kind}`)}
         </span>
-        <time dateTime={made.created_at} className="ml-auto whitespace-nowrap text-faint tabular-nums @[560px]:ml-0 @[560px]:text-right">
+        <time dateTime={made.created_at} className="ml-auto whitespace-nowrap text-muted tabular-nums @[560px]:ml-0 @[560px]:text-right">
           {new Date(made.created_at).toLocaleTimeString(intl, { hour: "2-digit", minute: "2-digit" })}
         </time>
       </span>

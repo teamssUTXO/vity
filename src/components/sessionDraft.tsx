@@ -258,7 +258,7 @@ export function WhenFields({ d }: { d: Draft }) {
           <span className={d.started ? "pointer-events-none opacity-50" : ""}>
             <TimePicker value={d.draft.start!} aria-label={t("session.from")} data-session-start onChange={d.setStart} />
           </span>
-          <span className="text-faint">→</span>
+          <span className="text-muted">→</span>
           <TimePicker value={d.draft.end!} aria-label={t("session.to")} data-session-end onChange={(end) => d.set({ end })} />
           {length > 0 && <span className="ml-1 text-[12px] text-muted tabular-nums">{formatDuration(t, length * 60)}</span>}
         </div>
@@ -289,7 +289,7 @@ export function ScopeQuestion({ d, className = "" }: { d: Draft; className?: str
           </Button>
         ))}
       </div>
-      <button type="button" onClick={d.cancelAsk} className="self-center text-[12px] text-faint hover:text-muted">
+      <button type="button" onClick={d.cancelAsk} className="self-center text-[12px] text-muted hover:text-ink">
         {t("common.cancel")}
       </button>
     </div>

@@ -15,7 +15,7 @@ function BigKeys({ keys, tone }: { keys: string[]; tone: "ink" | "ok" | "muted" 
     <span className="flex items-center gap-2">
       {keys.map((k, i) => (
         <span key={i} className="flex items-center gap-2">
-          {i > 0 && <span className="text-[15px] text-faint">+</span>}
+          {i > 0 && <span className="text-[15px] text-muted">+</span>}
           <kbd
             className={`inline-grid h-12 min-w-12 place-items-center rounded-xl border-[1.5px] bg-white px-3.5 font-sans text-[18px] font-semibold shadow-[0_3px_0_var(--color-line-strong)] transition-colors ${color}`}
           >

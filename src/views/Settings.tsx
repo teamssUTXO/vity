@@ -104,7 +104,7 @@ function PositionSelect({ labelId }: { labelId: string }) {
 }
 
 const FIELD =
-  "h-8 w-[136px] rounded-lg border border-line bg-white px-2.5 text-[13px] outline-none placeholder:text-faint focus:border-ink focus-visible:outline-none";
+  "h-8 w-[136px] rounded-lg border border-line bg-white px-2.5 text-[13px] outline-none placeholder:text-muted focus:border-ink focus-visible:outline-none";
 
 /** First and last name, kept when a field is left. */
 function NameFields({ labelId }: { labelId: string }) {

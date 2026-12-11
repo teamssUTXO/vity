@@ -63,7 +63,7 @@ export function DatePicker({
             {...p}
             aria-label={value ? `${label}: ${formatDay(value, intl)}` : label}
             className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] transition-colors hover:bg-soft [&>svg]:size-[14px] ${
-              value ? "text-ink" : "text-faint hover:text-muted"
+              value ? "text-ink" : "text-muted hover:text-ink"
             }`}
           >
             <CalendarDays aria-hidden />

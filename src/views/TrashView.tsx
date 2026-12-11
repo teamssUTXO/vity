@@ -35,11 +35,11 @@ export function TrashView() {
             const title = p.title || t("common.untitled");
             return (
               <li key={p.id} className="group flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-soft">
-                <PageIcon className="text-faint" />
+                <PageIcon className="text-muted" />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className={`truncate ${p.title ? "" : "text-faint"}`}>{title}</span>
+                  <span className={`truncate ${p.title ? "" : "text-muted"}`}>{title}</span>
                   {p.deleted_at && (
-                    <span className="text-xs text-faint">{t("trash.deletedAgo", { ago: ago(p.deleted_at) })}</span>
+                    <span className="text-xs text-muted">{t("trash.deletedAgo", { ago: ago(p.deleted_at) })}</span>
                   )}
                 </span>
                 <Button

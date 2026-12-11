@@ -32,10 +32,10 @@ function Row({ session, onOpen }: { session: Session; onOpen: (s: Session) => vo
       <span aria-hidden className="mt-[7px] size-2 shrink-0 rounded-full" style={{ background: TINT[colorOf(s)].ink }} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
-          <span className={`truncate font-medium ${over || faded ? "text-faint" : ""} ${s.state === "done" ? "line-through" : ""}`}>
+          <span className={`truncate font-medium ${over || faded ? "text-muted" : ""} ${s.state === "done" ? "line-through" : ""}`}>
             {s.title}
           </span>
-          {s.repeat && <RepeatMark repeat={s.repeat} className="text-faint" />}
+          {s.repeat && <RepeatMark repeat={s.repeat} className="text-muted" />}
           {s.carried_from && s.state === "planned" && (
             <span title={t("session.carriedHint", { day: formatDay(s.carried_from, intl) })} className="flex shrink-0 items-center gap-1 text-xs text-warn">
               <CornerDownRight aria-hidden className="size-3" />
@@ -52,7 +52,7 @@ function Row({ session, onOpen }: { session: Session; onOpen: (s: Session) => vo
         )}
       </span>
       {s.state !== "planned" && (
-        <span className={`flex shrink-0 items-center gap-1 pt-px text-[12px] ${s.state === "done" ? "text-ok" : s.state === "running" ? "text-ok" : "text-faint"}`}>
+        <span className={`flex shrink-0 items-center gap-1 pt-px text-[12px] ${s.state === "done" ? "text-ok" : s.state === "running" ? "text-ok" : "text-muted"}`}>
           {s.state === "done" && <Check aria-hidden className="size-3" strokeWidth={3} />}
           {worked >= 60 ? formatDuration(t, worked) : t(`session.state.${s.state}`)}
         </span>

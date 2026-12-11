@@ -70,7 +70,7 @@ function NavButton({
 }
 
 const Count = ({ n }: { n: number }) =>
-  n > 0 ? <span className="text-xs text-faint tabular-nums">{n}</span> : null;
+  n > 0 ? <span className="text-xs text-muted tabular-nums">{n}</span> : null;
 
 /** Inline text field used to create or rename a space. */
 function NameInput({
@@ -92,7 +92,7 @@ function NameInput({
   const done = () => (value.trim() && value.trim() !== initial ? onSubmit(value.trim()) : onCancel());
   return (
     <div className="flex items-center gap-2.5 rounded-lg bg-white px-2.5 py-1 ring-1 ring-line">
-      <Hash aria-hidden className="size-[15px] shrink-0 text-faint" />
+      <Hash aria-hidden className="size-[15px] shrink-0 text-muted" />
       <input
         ref={ref}
         value={value}
@@ -108,7 +108,7 @@ function NameInput({
             onCancel();
           }
         }}
-        className="min-w-0 flex-1 bg-transparent py-0.5 text-[13.5px] outline-none placeholder:text-faint"
+        className="min-w-0 flex-1 bg-transparent py-0.5 text-[13.5px] outline-none placeholder:text-muted"
       />
     </div>
   );
@@ -123,7 +123,7 @@ function PinnedItem({ page, active }: { page: PageSummary; active: boolean }) {
   return (
     <div data-pinned={page.id} className="group/pin relative">
       <NavButton
-        icon={<PageIcon className="text-faint" />}
+        icon={<PageIcon className="text-muted" />}
         label={title}
         active={active}
         onClick={() => go({ view: "page", id: page.id, place: page.space_id ?? "inbox" })}
@@ -245,7 +245,7 @@ export function Sidebar({
         onClick={onSearch}
         data-search
         aria-keyshortcuts={ariaKeys("search")}
-        className="mb-2 flex items-center gap-2.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-left text-[13px] text-faint transition-colors hover:border-faint hover:text-muted"
+        className="mb-2 flex items-center gap-2.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-left text-[13px] text-muted transition-colors hover:border-faint hover:text-ink"
       >
         <Search aria-hidden className="size-[14px]" />
         <span className="flex-1">{t("nav.search")}</span>
@@ -269,7 +269,7 @@ export function Sidebar({
       <div className="-mx-1 mt-5 flex min-h-0 flex-1 flex-col overflow-y-auto px-1">
         {pinned.length > 0 && (
           <>
-            <span className="mb-1 flex h-6 items-center pl-2.5 text-xs font-medium text-faint">{t("nav.pinned")}</span>
+            <span className="mb-1 flex h-6 items-center pl-2.5 text-xs font-medium text-muted">{t("nav.pinned")}</span>
             <nav aria-label={t("nav.pinned")} className="mb-4 flex flex-col gap-0.5">
               {pinned.map((p) => (
                 <PinnedItem key={p.id} page={p} active={p.id === openPage} />
@@ -278,14 +278,14 @@ export function Sidebar({
           </>
         )}
         <div className="mb-1 flex items-center justify-between pr-1 pl-2.5">
-          <span className="text-xs font-medium text-faint">{t("nav.spaces")}</span>
+          <span className="text-xs font-medium text-muted">{t("nav.spaces")}</span>
           <button
             type="button"
             onClick={() => setCreating(true)}
             data-space-add
             aria-label={t("nav.newSpace")}
             title={t("nav.newSpace")}
-            className="grid size-6 place-items-center rounded-md text-faint hover:bg-soft-2 hover:text-ink"
+            className="grid size-6 place-items-center rounded-md text-muted hover:bg-soft-2 hover:text-ink"
           >
             <Plus className="size-[14px]" />
           </button>
@@ -320,7 +320,7 @@ export function Sidebar({
             </div>
           )}
           {!creating && spaces.length === 0 && (
-            <p className="px-2.5 pt-1 text-[13px] leading-snug text-faint">{t("nav.spacesEmpty")}</p>
+            <p className="px-2.5 pt-1 text-[13px] leading-snug text-muted">{t("nav.spacesEmpty")}</p>
           )}
         </nav>
       </div>

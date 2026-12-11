@@ -42,7 +42,7 @@ function Card({ title, aside, children, className = "" }: { title: string; aside
     <section className={`flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-white p-5 ${className}`}>
       <header className="flex items-baseline justify-between gap-3">
         <h2 className="text-[13px] font-medium text-muted">{title}</h2>
-        {aside && <span className="text-[12px] text-faint tabular-nums">{aside}</span>}
+        {aside && <span className="text-[12px] text-muted tabular-nums">{aside}</span>}
       </header>
       {children}
     </section>
@@ -67,7 +67,7 @@ function Tile({ label, value, sub, loading }: { label: string; value: ReactNode;
 function Change({ now, before, period }: { now: number; before: number; period: Period }) {
   const { t } = useI18n();
   const delta = now - before;
-  if (Math.abs(delta) < 60) return <span className="text-faint">{t(period === "week" ? "review.sameWeek" : "review.sameMonth")}</span>;
+  if (Math.abs(delta) < 60) return <span className="text-muted">{t(period === "week" ? "review.sameWeek" : "review.sameMonth")}</span>;
   const Arrow = delta > 0 ? ArrowUpRight : ArrowDownRight;
   return (
     <span className="inline-flex items-center gap-1">
@@ -105,7 +105,7 @@ function ByProject({ projects, total }: { projects: Project[]; total: number }) 
               </span>
               <span className="shrink-0 text-muted tabular-nums">
                 {formatDuration(t, p.secs)}
-                <span className="ml-1.5 text-faint">{share} %</span>
+                <span className="ml-1.5 text-muted">{share} %</span>
               </span>
             </span>
             <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-soft">
@@ -189,7 +189,7 @@ function ByDay({ days, secs, today }: { days: string[]; secs: number[]; today: s
           </span>
         )}
       </div>
-      <div className="flex gap-[3px] text-[10.5px] text-faint capitalize">
+      <div className="flex gap-[3px] text-[10.5px] text-muted capitalize">
         {days.map((d, i) => (
           <span key={d} className={`flex-1 text-center ${d === today ? "font-semibold text-ink" : ""}`}>
             {week || i % 5 === 0 || d === today ? label(d) : ""}
@@ -271,7 +271,7 @@ function History({ list, spaces }: { list: Session[]; spaces: { id: number; colo
         <div key={day} className="border-t border-line first:border-0">
           <div className="flex items-baseline justify-between bg-side/60 px-5 py-1.5 text-[12px]">
             <span className="font-medium text-muted first-letter:uppercase">{dayName(day)}</span>
-            <span className="text-faint tabular-nums">{workedIn(items) >= 60 ? formatDuration(t, workedIn(items)) : ""}</span>
+            <span className="text-muted tabular-nums">{workedIn(items) >= 60 ? formatDuration(t, workedIn(items)) : ""}</span>
           </div>
           <ul>
             {items.map((s) => {
@@ -451,7 +451,7 @@ export function ReviewView() {
 
       {!loading && past.length === 0 ? (
         <div data-review-empty className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line px-6 py-16 text-center">
-          <ChartNoAxesColumn aria-hidden className="size-6 text-faint" strokeWidth={1.75} />
+          <ChartNoAxesColumn aria-hidden className="size-6 text-muted" strokeWidth={1.75} />
           <p className="font-medium">{t(period === "week" ? "review.emptyWeek" : "review.emptyMonth")}</p>
           <p className="max-w-[380px] text-[13px] text-muted">{t("review.emptyHint")}</p>
           <Button className="mt-2" onClick={() => go({ view: "calendar" })}>
@@ -467,7 +467,7 @@ export function ReviewView() {
                 <ByDay days={days} secs={byDay} today={today} />
               </Card>
               <Card title={t("review.byProject")} aside={byProject.length > 0 ? String(byProject.length) : undefined}>
-                {byProject.length ? <ByProject projects={byProject} total={worked} /> : <p className="text-[13px] text-faint">{t("review.empty")}</p>}
+                {byProject.length ? <ByProject projects={byProject} total={worked} /> : <p className="text-[13px] text-muted">{t("review.empty")}</p>}
               </Card>
             </div>
 

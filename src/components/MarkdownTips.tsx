@@ -49,7 +49,7 @@ function Group({ title, tips }: { title: string; tips: Tip[] }) {
       <dl className="grid grid-cols-2 gap-x-2">
         {tips.map((tip) => (
           <div key={tip.key} className="flex h-8 min-w-0 items-center gap-2.5 px-3 text-[13px]">
-            <span aria-hidden className="grid size-4 shrink-0 place-items-center text-faint [&>svg]:size-[15px]">
+            <span aria-hidden className="grid size-4 shrink-0 place-items-center text-muted [&>svg]:size-[15px]">
               {tip.icon}
             </span>
             <dt className="min-w-0 flex-1 truncate text-muted">{t(tip.key)}</dt>
@@ -77,7 +77,7 @@ export function MarkdownTips() {
             title={t("tips.open")}
             {...p}
             className={`grid size-9 place-items-center rounded-full border border-line bg-white shadow-[0_2px_8px_rgba(0,0,0,0.06)] transition-colors hover:text-ink ${
-              p["aria-expanded"] ? "text-ink" : "text-faint"
+              p["aria-expanded"] ? "text-ink" : "text-muted"
             }`}
           >
             <Lightbulb aria-hidden className="size-4" />

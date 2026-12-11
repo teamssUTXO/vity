@@ -75,7 +75,7 @@ function Ghost({ item, at }: { item: Dragged; at: number | null }) {
   return (
     <div className="flex h-11 w-[300px] cursor-grabbing items-center gap-3 rounded-xl border border-line bg-white px-3 shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
       {"page" in item ? (
-        <PageIcon className="text-faint" />
+        <PageIcon className="text-muted" />
       ) : (
         <span className="size-2 shrink-0 rounded-full" style={{ background: TINT[colorOf(item.session)].ink }} />
       )}

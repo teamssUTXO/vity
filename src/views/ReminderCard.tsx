@@ -64,9 +64,9 @@ export function ReminderCard() {
         <span className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.04em] text-muted uppercase">
           <Bell aria-hidden className="size-3" />
           {t("call.reminder")}
-          <span className="text-faint">·</span>
+          <span className="text-muted">·</span>
           <span className="tabular-nums">{nextTime(current).slice(11, 16)}</span>
-          {list.length > 1 && <span className="ml-auto font-medium text-faint normal-case">{t("call.more", { n: list.length - 1 })}</span>}
+          {list.length > 1 && <span className="ml-auto font-medium text-muted normal-case">{t("call.more", { n: list.length - 1 })}</span>}
         </span>
         <div className="flex min-w-0 flex-col gap-1">
           <b className="font-head text-[18px] leading-tight font-semibold tracking-[-0.015em] break-words">{current.message}</b>

@@ -92,7 +92,7 @@ function RepeatMenu({ value, onChange }: { value: Recurrence | null; onChange: (
         >
           <Repeat aria-hidden className="size-[14px] text-muted" />
           {t(REPEAT_LABEL[value ?? "none"])}
-          <ChevronDown aria-hidden className="size-3 text-faint" />
+          <ChevronDown aria-hidden className="size-3 text-muted" />
         </button>
       )}
     />
@@ -162,7 +162,7 @@ function Composer({ draft, setDraft, onClose }: { draft: Draft; setDraft: Dispat
       }}
     >
       <div className="flex items-center gap-3 px-4 pt-3 pb-1.5">
-        <Bell aria-hidden className="size-4 shrink-0 text-faint" />
+        <Bell aria-hidden className="size-4 shrink-0 text-muted" />
         <input
           value={draft.message}
           autoFocus={editing}
@@ -170,7 +170,7 @@ function Composer({ draft, setDraft, onClose }: { draft: Draft; setDraft: Dispat
           onChange={(e) => setDraft((d) => ({ ...d, message: e.target.value }))}
           placeholder={t("alerts.messagePlaceholder")}
           aria-label={t("alerts.message")}
-          className="h-9 min-w-0 flex-1 bg-transparent text-[15px] font-medium outline-none placeholder:font-normal placeholder:text-faint"
+          className="h-9 min-w-0 flex-1 bg-transparent text-[15px] font-medium outline-none placeholder:font-normal placeholder:text-muted"
         />
       </div>
       <div className="flex flex-wrap items-center gap-1 px-3 pb-3">
@@ -255,7 +255,7 @@ function Row({ alert, next, onEdit }: { alert: Alert; next: boolean; onEdit: () 
           </span>
         )}
       </span>
-      <span className={`shrink-0 text-[13px] tabular-nums ${next ? "font-medium text-ink" : "text-faint"}`}>
+      <span className={`shrink-0 text-[13px] tabular-nums ${next ? "font-medium text-ink" : "text-muted"}`}>
         {next && <span className="sr-only">{t("alerts.next")}: </span>}
         {countdown(when)}
       </span>
@@ -285,7 +285,7 @@ function Upcoming({ list, edit, setEdit }: { list: Alert[]; edit: Draft | null; 
   return (
     <div className="flex flex-col gap-6">
       {[...groups].map(([day, items]) => (
-        <Section key={day} title={dayLabel(day)} aside={<span className="text-xs text-faint tabular-nums">{items.length}</span>}>
+        <Section key={day} title={dayLabel(day)} aside={<span className="text-xs text-muted tabular-nums">{items.length}</span>}>
           <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
             {items.map((a) => (
               <li key={a.id} data-alert-row={a.id}>
@@ -338,7 +338,7 @@ function Recent({ list }: { list: AlertLogEntry[] }) {
                 </span>
                 <span className="min-w-0 flex-1 truncate text-ink">{e.message}</span>
                 <span className="shrink-0 text-xs text-muted">{t(look.label)}</span>
-                <span className="w-32 shrink-0 text-right text-xs whitespace-nowrap text-faint tabular-nums">{fmt.format(new Date(e.at))}</span>
+                <span className="w-32 shrink-0 text-right text-xs whitespace-nowrap text-muted tabular-nums">{fmt.format(new Date(e.at))}</span>
               </li>
             );
           })}
@@ -373,7 +373,7 @@ export function AlertsView() {
       {list && list.length === 0 ? (
         <Section title={t("alerts.upcoming")}>
           <div className="flex flex-col items-center gap-1 rounded-2xl border border-line px-6 py-9 text-center">
-            <Bell aria-hidden className="mb-1.5 size-5 text-faint" />
+            <Bell aria-hidden className="mb-1.5 size-5 text-muted" />
             <span className="text-[14px] font-medium">{t("alerts.emptyTitle")}</span>
             <span className="max-w-[360px] text-[13px] text-muted">{t("alerts.empty")}</span>
           </div>

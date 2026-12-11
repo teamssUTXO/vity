@@ -338,7 +338,7 @@ export function CalendarView() {
         data-cal-chip={s.id}
         title={s.title}
         className={`vity-chip ${over ? "is-over" : ""} ${s.state === "done" ? "is-done" : ""}`}
-        style={{ "--chip": TINT[colorOf(s)].ink, "--chip-bg": TINT[colorOf(s)].bg } as React.CSSProperties}
+        style={{ "--chip": TINT[colorOf(s)].ink, "--chip-bg": TINT[colorOf(s)].bg, "--chip-text": TINT[colorOf(s)].text } as React.CSSProperties}
       >
         {s.start && <span className="vity-chip-time">{s.start}</span>}
         <span className="vity-chip-title">{s.title}</span>

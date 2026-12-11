@@ -97,7 +97,7 @@ function Clock() {
       className="ml-1 text-xs text-muted tabular-nums"
     >
       <span className="inline-block first-letter:uppercase">{date}</span>
-      <span className="px-1.5 text-faint">·</span>
+      <span className="px-1.5 text-muted">·</span>
       {time}
     </time>
   );

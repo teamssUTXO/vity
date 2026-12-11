@@ -8,17 +8,21 @@ import { call } from "./call";
 export const COLORS = ["indigo", "amber", "teal", "rose", "sky", "orange", "green", "violet"] as const;
 export type Color = (typeof COLORS)[number];
 
-/** Ink and tint of each colour, grey included: soft enough for a calm agenda. */
-export const TINT: Record<Color | "gray", { ink: string; bg: string }> = {
-  indigo: { ink: "#4f46e5", bg: "#eef0ff" },
-  amber: { ink: "#ca8a04", bg: "#fdf6dc" },
-  teal: { ink: "#0d9488", bg: "#e2f5f2" },
-  rose: { ink: "#e11d48", bg: "#fdebee" },
-  sky: { ink: "#0284c7", bg: "#e6f4fd" },
-  orange: { ink: "#ea580c", bg: "#fdeee3" },
-  green: { ink: "#16a34a", bg: "#e7f7ec" },
-  violet: { ink: "#9333ea", bg: "#f4ebfe" },
-  gray: { ink: "#737373", bg: "#f2f2f2" },
+/**
+ * Each colour, grey included: `ink` for marks (a dot, a bar, an icon: 3:1 on white
+ * at least), `bg` for a soft tint, `text` for words set on that tint (4.5:1 on it).
+ * A colour never writes words straight on white: they stay ink.
+ */
+export const TINT: Record<Color | "gray", { ink: string; bg: string; text: string }> = {
+  indigo: { ink: "#4f46e5", bg: "#eef0ff", text: "#4338ca" },
+  amber: { ink: "#d97706", bg: "#fdf6dc", text: "#a16207" },
+  teal: { ink: "#0d9488", bg: "#e2f5f2", text: "#0f766e" },
+  rose: { ink: "#e11d48", bg: "#fdebee", text: "#be123c" },
+  sky: { ink: "#0284c7", bg: "#e6f4fd", text: "#0369a1" },
+  orange: { ink: "#ea580c", bg: "#fdeee3", text: "#c2410c" },
+  green: { ink: "#16a34a", bg: "#e7f7ec", text: "#15803d" },
+  violet: { ink: "#9333ea", bg: "#f4ebfe", text: "#7e22ce" },
+  gray: { ink: "#737373", bg: "#f2f2f2", text: "#525252" },
 };
 
 export type SessionState = "planned" | "running" | "paused" | "done" | "stopped" | "skipped" | "missed";

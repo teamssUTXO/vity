@@ -74,7 +74,7 @@ function Ring({
       disabled={disabled}
       onClick={() => onChange(!on)}
       className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[12px] whitespace-nowrap transition-colors disabled:opacity-40 [&>svg]:size-[13px] ${
-        on && !disabled ? "border-line-strong bg-white text-ink" : "border-dashed border-line text-faint hover:text-muted"
+        on && !disabled ? "border-line-strong bg-white text-ink" : "border-dashed border-line text-muted hover:text-ink"
       }`}
     >
       <Icon aria-hidden />
@@ -130,7 +130,7 @@ export function SessionEditor({
             aria-label={t("session.title")}
             placeholder={d.pages[0]?.title || t("session.titlePlaceholder")}
             onChange={(e) => d.set({ title: e.target.value })}
-            className="w-full bg-transparent font-head text-[20px] font-semibold tracking-[-0.015em] outline-none placeholder:text-faint focus-visible:outline-none"
+            className="w-full bg-transparent font-head text-[20px] font-semibold tracking-[-0.015em] outline-none placeholder:text-muted focus-visible:outline-none"
           />
 
           <Section label={t("session.when")}>

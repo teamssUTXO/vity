@@ -151,7 +151,7 @@ function Frame({
               {t("guide.back")}
             </Button>
           ) : (
-            note && <p className="max-w-[320px] text-[12.5px] leading-snug text-faint">{note}</p>
+            note && <p className="max-w-[320px] text-[12.5px] leading-snug text-muted">{note}</p>
           )}
           <span className="flex-1" />
           {skip && (
@@ -254,7 +254,7 @@ function Welcome({ guide, next }: { guide: Guide; next: () => void }) {
 }
 
 const FIELD =
-  "h-11 w-full rounded-xl border border-line bg-soft px-3.5 text-[15px] outline-none transition-colors placeholder:text-faint focus:border-ink focus:bg-white focus-visible:outline-none";
+  "h-11 w-full rounded-xl border border-line bg-soft px-3.5 text-[15px] outline-none transition-colors placeholder:text-muted focus:border-ink focus:bg-white focus-visible:outline-none";
 
 function Name({ guide, next }: { guide: Guide; next: () => void }) {
   const { t } = useI18n();
@@ -280,7 +280,7 @@ function Name({ guide, next }: { guide: Guide; next: () => void }) {
     <label className="flex flex-col gap-1.5">
       <span className="text-[13px] font-medium">
         {label}
-        {optional && <span className="font-normal text-faint"> · {t("guide.optional")}</span>}
+        {optional && <span className="font-normal text-muted"> · {t("guide.optional")}</span>}
       </span>
       <input
         value={draft[key]}

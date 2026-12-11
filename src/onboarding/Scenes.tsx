@@ -77,7 +77,7 @@ export function WelcomeScene() {
                 <span className="truncate">{label}</span>
               </span>
             ))}
-            <span className="mt-2 px-1.5 text-[9.5px] font-medium text-faint">{t("nav.spaces")}</span>
+            <span className="mt-2 px-1.5 text-[9.5px] font-medium text-muted">{t("nav.spaces")}</span>
             <span className="flex items-center gap-1.5 px-1.5 py-1 text-muted [&>svg]:size-3">
               <Inbox />
               <span className="truncate">{t("nav.inbox")}</span>
@@ -89,7 +89,7 @@ export function WelcomeScene() {
           </div>
           <div className="relative flex-1">
             {["9:00", "10:00", "11:00", "12:00"].map((h, i) => (
-              <span key={h} className="absolute right-0 left-0 border-t border-line text-[9px] text-faint tabular-nums" style={{ top: 12 + i * 56 }}>
+              <span key={h} className="absolute right-0 left-0 border-t border-line text-[9px] text-muted tabular-nums" style={{ top: 12 + i * 56 }}>
                 <span className="ml-1.5">{h}</span>
               </span>
             ))}
@@ -127,7 +127,7 @@ export function NameScene({ first }: { first: string }) {
           <span className="vity-caret ml-px h-4 w-px bg-ink" />
         </span>
         <span className="font-head text-[26px] font-semibold tracking-[-0.02em]">{t("today.title")}</span>
-        <span className="text-[12px] text-faint first-letter:uppercase">{date}</span>
+        <span className="text-[12px] text-muted first-letter:uppercase">{date}</span>
         <div className="mt-5 flex flex-col gap-2">
           <Row color="indigo" title={t("guide.sampleSession")} time="9:00" />
           <Row color="teal" title={t("guide.sampleSession2")} time="18:30" />
@@ -192,7 +192,7 @@ export function HotkeyScene({ accelerator, done }: { accelerator: string; done: 
             <span className="ml-3 h-3.5 flex-1 rounded-full bg-soft" />
           </div>
           <div className="flex flex-col gap-2 p-5">
-            <span className="text-[11px] font-medium text-faint">{t("guide.sampleOtherApp")}</span>
+            <span className="text-[11px] font-medium text-muted">{t("guide.sampleOtherApp")}</span>
             <span className="h-2 w-4/5 rounded-full bg-soft-2" />
             <span className="h-2 w-3/5 rounded-full bg-soft-2" />
             <span className="h-2 w-2/3 rounded-full bg-soft-2" />
@@ -256,7 +256,7 @@ export function HabitsScene({ autostart, carryOver, bar }: { autostart: boolean;
       {/* Yesterday, today: what was not done comes along. */}
       <div key={`carry-${carryOver}`} className="animate-pop relative grid flex-1 grid-cols-2 gap-3 px-5">
         <Day label={t("guide.sceneYesterday")}>
-          <span className="flex items-center gap-1.5 rounded-lg bg-white/70 px-2.5 py-1.5 text-[11.5px] text-faint line-through">
+          <span className="flex items-center gap-1.5 rounded-lg bg-white/70 px-2.5 py-1.5 text-[11.5px] text-muted line-through">
             <Check aria-hidden className="size-3" strokeWidth={2.4} />
             {t("guide.sampleDone")}
           </span>
@@ -331,7 +331,7 @@ export function RemindersScene({ tried }: { tried: "normal" | "important" | null
 function Day({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-side p-2.5">
-      <span className="h-4 text-[10.5px] font-medium text-faint">{label}</span>
+      <span className="h-4 text-[10.5px] font-medium text-muted">{label}</span>
       {children}
     </div>
   );
@@ -381,7 +381,7 @@ export function PracticeScene({ accelerator }: { accelerator: string }) {
             <li key={label} className="flex items-center gap-3 border-b border-line/60 py-3 last:border-0">
               <span className="text-muted [&>svg]:size-4">{icon}</span>
               <span className="flex flex-1 flex-col leading-tight">
-                <span className="text-[11px] text-faint">{label}</span>
+                <span className="text-[11px] text-muted">{label}</span>
                 <span className="text-[13px] font-medium">{value}</span>
               </span>
               <span

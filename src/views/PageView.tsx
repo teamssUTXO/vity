@@ -69,14 +69,14 @@ function SaveIndicator({ state }: { state: SaveState }) {
   if (typeof state === "object")
     return <span className="text-xs text-danger">{t("page.saveFailed", { error: state.error })}</span>;
   return (
-    <span className="text-xs text-faint" aria-live="polite">
+    <span className="text-xs text-muted" aria-live="polite">
       {state === "saving" ? t("page.saving") : t("page.saved")}
     </span>
   );
 }
 
 const ghost =
-  "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-faint transition-colors hover:bg-soft hover:text-muted [&>svg]:size-[14px]";
+  "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted transition-colors hover:bg-soft hover:text-ink [&>svg]:size-[14px]";
 
 function TagsInput({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
   const { t } = useI18n();
@@ -101,7 +101,7 @@ function TagsInput({ tags, onChange }: { tags: string[]; onChange: (tags: string
           </button>
         </span>
       ))}
-      <label className="flex h-7 items-center gap-1 rounded-md px-2 text-faint focus-within:bg-soft hover:bg-soft">
+      <label className="flex h-7 items-center gap-1 rounded-md px-2 text-muted focus-within:bg-soft hover:bg-soft">
         <Hash aria-hidden className="size-[13px] shrink-0" />
         <input
           value={draft}
@@ -118,7 +118,7 @@ function TagsInput({ tags, onChange }: { tags: string[]; onChange: (tags: string
             }
           }}
           style={{ width: `${Math.max(draft.length, t("page.addTag").length) + 1}ch` }}
-          className="bg-transparent text-[13px] text-ink outline-none placeholder:text-faint focus-visible:outline-none"
+          className="bg-transparent text-[13px] text-ink outline-none placeholder:text-muted focus-visible:outline-none"
         />
       </label>
     </div>
@@ -142,7 +142,7 @@ function StatusPicker({ status, onChange }: { status: Status | null; onChange: (
             className="inline-flex h-7 items-center gap-1 rounded-md border border-line pr-1.5 pl-2 transition-colors hover:bg-soft"
           >
             <StatusMark status={status} className="text-[13px] text-ink" />
-            <ChevronDown aria-hidden className="size-3 text-faint" />
+            <ChevronDown aria-hidden className="size-3 text-muted" />
           </button>
         ) : (
           <button type="button" {...p} className={ghost}>
@@ -273,7 +273,7 @@ function PageEditor({ page }: { page: Page }) {
         >
           {placeName}
         </button>
-        <ChevronRight aria-hidden className="size-3.5 shrink-0 text-faint" />
+        <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted" />
         <span aria-current="page" className="min-w-0 flex-1 truncate px-1 text-[13px]">{title || t("common.untitled")}</span>
         <SaveIndicator state={state} />
         <IconButton
@@ -342,7 +342,7 @@ function PageEditor({ page }: { page: Page }) {
               }
             }
           }}
-          className="resize-none overflow-hidden bg-transparent font-head text-[30px] leading-tight font-semibold tracking-[-0.02em] outline-none placeholder:text-faint"
+          className="resize-none overflow-hidden bg-transparent font-head text-[30px] leading-tight font-semibold tracking-[-0.02em] outline-none placeholder:text-muted"
         />
         {/* Status, tags and sessions: the line between the title and the writing. */}
         <Properties
@@ -363,7 +363,7 @@ function PageGone() {
   const { back } = useRoute();
   return (
     <div className="mx-auto flex max-w-[420px] flex-col items-center gap-3 px-10 py-24 text-center">
-      <FileX2 aria-hidden className="size-8 text-faint" strokeWidth={1.5} />
+      <FileX2 aria-hidden className="size-8 text-muted" strokeWidth={1.5} />
       <p className="font-medium">{t("page.notFound")}</p>
       <Button onClick={back}>
         <ArrowLeft aria-hidden className="size-[14px]" />

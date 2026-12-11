@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
-/* vity design tokens: light only, monochrome, color reserved for state. */
+/* vity design tokens: light only, monochrome. Ink acts (text, selection, the one main
+   button); a space's colour places things (marks only, see TINT); state colours warn
+   (green now/done, amber late, red delete/important), always with a word or an icon.
+   Faint is for lines and decoration, never words: it is 2.5:1 on white. */
 @theme {
   --color-ink: #0a0a0a;
   --color-ink-hover: #262626;
@@ -13,7 +16,7 @@
   --color-side: #fafafa;
   --color-ok: #15803d;
   --color-ok-bg: #dcfce7;
-  --color-warn: #a16207;
+  --color-warn: #92400e;
   --color-warn-bg: #fef3c7;
   --color-danger: #b91c1c;
   --color-danger-bg: #fee2e2;
@@ -126,7 +129,7 @@ kbd {
   height: 14px;
 }
 .prose-vity ul[data-type="taskList"] li[data-checked="true"] > div {
-  color: var(--color-faint);
+  color: var(--color-muted);
   text-decoration: line-through;
 }
 .prose-vity blockquote {
@@ -164,7 +167,7 @@ kbd {
 }
 .prose-vity p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
-  color: var(--color-faint);
+  color: var(--color-muted);
   float: left;
   height: 0;
   pointer-events: none;
@@ -226,7 +229,7 @@ mark {
 .vity-calendar .rdp-weekday {
   font-size: 11px;
   font-weight: 500;
-  color: var(--color-faint);
+  color: var(--color-muted);
   text-transform: capitalize;
 }
 .vity-calendar .rdp-day_button {
@@ -236,7 +239,7 @@ mark {
   background: var(--color-soft);
 }
 .vity-calendar .rdp-outside .rdp-day_button {
-  color: var(--color-faint);
+  color: var(--color-muted);
 }
 .vity-calendar .rdp-today:not(.rdp-outside) .rdp-day_button {
   position: relative;
@@ -310,7 +313,7 @@ mark {
   padding: 6px 8px;
   font-size: 12px;
   font-weight: 400;
-  color: var(--color-faint);
+  color: var(--color-muted);
   text-transform: capitalize;
 }
 .vity-cal-body .fc-daygrid-day {
@@ -386,7 +389,7 @@ mark {
 }
 .vity-chip-time {
   flex-shrink: 0;
-  color: var(--color-muted);
+  color: var(--chip-text);
   font-variant-numeric: tabular-nums;
 }
 .vity-chip-title {
@@ -403,7 +406,7 @@ mark {
   background: var(--color-line-strong);
 }
 .vity-chip.is-over .vity-chip-title {
-  color: var(--color-faint);
+  color: var(--color-muted);
   font-weight: 400;
 }
 .vity-chip.is-done .vity-chip-title {
@@ -430,7 +433,7 @@ mark {
   color: var(--color-ink);
 }
 .vity-cal-body .fc-day-other .fc-daygrid-day-number {
-  color: var(--color-faint);
+  color: var(--color-muted);
 }
 .vity-day-num {
   display: grid;

@@ -8,7 +8,7 @@ import { SessionEditor } from "./SessionEditor";
 import { newInput, type EditorOpen, type NoteRef } from "./sessionDraft";
 
 const ghost =
-  "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-faint transition-colors hover:bg-soft hover:text-muted [&>svg]:size-[14px]";
+  "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted transition-colors hover:bg-soft hover:text-ink [&>svg]:size-[14px]";
 
 /**
  * A note's sessions, among its properties: its next session (opens it) or "plan a

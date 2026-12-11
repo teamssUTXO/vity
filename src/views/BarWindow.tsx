@@ -149,7 +149,7 @@ export function BarWindow() {
             tabIndex={open ? 0 : -1}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={() => act(paused ? sessions.resume(session.id) : sessions.pause(session.id))}
-            className="grid size-6 place-items-center rounded-full text-faint transition-colors hover:bg-soft hover:text-ink"
+            className="grid size-6 place-items-center rounded-full text-muted transition-colors hover:bg-soft hover:text-ink"
           >
             {paused ? <Play className="size-3" fill="currentColor" /> : <Pause className="size-3" fill="currentColor" />}
           </button>
@@ -161,7 +161,7 @@ export function BarWindow() {
             tabIndex={open ? 0 : -1}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={() => act(sessions.finish(session.id, true))}
-            className="grid size-6 place-items-center rounded-full text-faint transition-colors hover:bg-ok-bg hover:text-ok"
+            className="grid size-6 place-items-center rounded-full text-muted transition-colors hover:bg-ok-bg hover:text-ok"
           >
             <Check className="size-3.5" strokeWidth={2.4} />
           </button>

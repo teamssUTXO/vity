@@ -162,7 +162,7 @@ function NowSlide({ session, ref }: { session: Session; ref?: Ref<HTMLDivElement
                 : t("now.title")}
           </span>
           {session.start && end !== null && (
-            <span className="font-normal text-faint tabular-nums">
+            <span className="font-normal text-muted tabular-nums">
               {session.start} → {fromMin(end)}
             </span>
           )}
@@ -234,9 +234,9 @@ function NextSlide({ session, ref }: { session: Session; ref?: Ref<HTMLDivElemen
         <>
           <span className="size-2 rounded-full" style={{ background: TINT[colorOf(session)].ink }} />
           <span className="text-muted">{t("card.next")}</span>
-          <span className="text-faint">·</span>
+          <span className="text-muted">·</span>
           <span className="text-muted tabular-nums">{session.start}</span>
-          <span className="font-normal text-faint">{countdown(at)}</span>
+          <span className="font-normal text-muted">{countdown(at)}</span>
         </>
       }
       title={session.title}

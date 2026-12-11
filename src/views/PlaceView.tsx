@@ -34,10 +34,10 @@ function PageRow({ page }: { page: PageSummary }) {
         onClick={() => go({ view: "page", id: page.id, place: page.space_id ?? "inbox" })}
         className="flex min-w-0 flex-1 items-start gap-3 py-2.5 pl-3 text-left"
       >
-        <PageIcon className="mt-[3px] text-faint" />
+        <PageIcon className="mt-[3px] text-muted" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2.5">
-            <span className={`truncate font-medium ${page.title ? "" : "text-faint"}`}>{title}</span>
+            <span className={`truncate font-medium ${page.title ? "" : "text-muted"}`}>{title}</span>
             {page.status && <StatusMark status={page.status} />}
           </span>
           {page.excerpt && <span className="truncate text-[13px] text-muted">{page.excerpt}</span>}
@@ -60,7 +60,7 @@ function PageRow({ page }: { page: PageSummary }) {
             title={t("list.nextSession", { day: formatDay(page.next_session, intl) })}
             className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px] text-muted tabular-nums"
           >
-            <CalendarClock aria-hidden className="size-3.5 text-faint" />
+            <CalendarClock aria-hidden className="size-3.5 text-muted" />
             {formatDay(page.next_session, intl)}
           </span>
         )}
@@ -131,7 +131,7 @@ function SpaceDescription({ space }: { space: Space }) {
           e.currentTarget.blur();
         }
       }}
-      className="-mx-1.5 resize-none overflow-hidden rounded-md bg-transparent px-1.5 py-0.5 text-[14px] leading-relaxed text-muted outline-none placeholder:text-faint hover:bg-soft focus:bg-soft focus:text-ink focus-visible:outline-none"
+      className="-mx-1.5 resize-none overflow-hidden rounded-md bg-transparent px-1.5 py-0.5 text-[14px] leading-relaxed text-muted outline-none placeholder:text-muted hover:bg-soft focus:bg-soft focus:text-ink focus-visible:outline-none"
     />
   );
 }
@@ -158,7 +158,7 @@ function ListSearch({ query, onQuery }: { query: string; onQuery: (q: string) =>
       data-place-search
       className="flex h-8 w-60 items-center gap-2 rounded-lg border border-line bg-white px-2.5 text-[13px] focus-within:border-ink/30"
     >
-      <Search aria-hidden className="size-[14px] shrink-0 text-faint" />
+      <Search aria-hidden className="size-[14px] shrink-0 text-muted" />
       <input
         autoFocus
         value={query}
@@ -171,9 +171,9 @@ function ListSearch({ query, onQuery }: { query: string; onQuery: (q: string) =>
           if (query) onQuery("");
           else setOpen(false);
         }}
-        className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-faint"
+        className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted"
       />
-      <button type="button" aria-label={t("list.clearSearch")} title={t("list.clearSearch")} onClick={close} className="text-faint hover:text-ink">
+      <button type="button" aria-label={t("list.clearSearch")} title={t("list.clearSearch")} onClick={close} className="text-muted hover:text-ink">
         <X aria-hidden className="size-[13px]" />
       </button>
     </label>

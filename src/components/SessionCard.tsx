@@ -69,7 +69,7 @@ export function SessionCard({
             aria-label={t("session.title")}
             placeholder={d.pages[0]?.title || t("session.titlePlaceholder")}
             onChange={(e) => d.set({ title: e.target.value })}
-            className="min-w-0 flex-1 bg-transparent font-head text-[18px] font-semibold tracking-[-0.01em] outline-none placeholder:text-faint focus-visible:outline-none"
+            className="min-w-0 flex-1 bg-transparent font-head text-[18px] font-semibold tracking-[-0.01em] outline-none placeholder:text-muted focus-visible:outline-none"
           />
           <IconButton label={t("common.close")} data-session-close onClick={onClose}>
             <X />

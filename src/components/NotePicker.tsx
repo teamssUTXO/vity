@@ -66,7 +66,7 @@ export function NotePicker({
                 type="button"
                 aria-label={t("session.removeNote", { title: p.title || t("common.untitled") })}
                 onClick={() => onChange(pages.filter((x) => x.id !== p.id))}
-                className="grid size-5 place-items-center rounded text-faint hover:bg-soft-2 hover:text-ink"
+                className="grid size-5 place-items-center rounded text-muted hover:bg-soft-2 hover:text-ink"
               >
                 <X className="size-3" />
               </button>
@@ -75,7 +75,7 @@ export function NotePicker({
         </ul>
       )}
       <div ref={field} className="relative">
-        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2 size-[14px] -translate-y-1/2 text-faint" />
+        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2 size-[14px] -translate-y-1/2 text-muted" />
         <input
           value={query}
           role="combobox"
@@ -100,7 +100,7 @@ export function NotePicker({
               add(hits[active]);
             }
           }}
-          className="h-8 w-full rounded-lg bg-soft pr-2 pl-7 text-[13px] outline-none placeholder:text-faint focus:bg-soft-2"
+          className="h-8 w-full rounded-lg bg-soft pr-2 pl-7 text-[13px] outline-none placeholder:text-muted focus:bg-soft-2"
         />
         {shown && (
           <ul

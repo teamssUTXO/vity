@@ -138,7 +138,7 @@ function FitList({
               stopAdding();
             }
           }}
-          className="h-10 shrink-0 rounded-xl border border-line-strong bg-white px-3 text-[13.5px] outline-none placeholder:text-faint focus:border-ink focus-visible:outline-none"
+          className="h-10 shrink-0 rounded-xl border border-line-strong bg-white px-3 text-[13.5px] outline-none placeholder:text-muted focus:border-ink focus-visible:outline-none"
         />
       )}
       {list.length === 0 && !adding && (

@@ -76,7 +76,7 @@ const PRIMARY_BTN =
 const QUIET_BTN =
   "flex h-12 items-center gap-2 rounded-xl border border-line bg-white px-5 text-[15px] text-ink transition-colors hover:border-line-strong disabled:opacity-60";
 const LINK =
-  "rounded-md px-2 py-1 text-[13px] text-faint underline-offset-4 transition-colors hover:text-muted hover:underline disabled:opacity-60";
+  "rounded-md px-2 py-1 text-[13px] text-muted underline-offset-4 transition-colors hover:text-ink hover:underline disabled:opacity-60";
 
 /** Its colour dot and title; its notes as plain words (nothing to click away to). */
 function Title({ session, size = "big" }: { session: Session; size?: "big" | "small" }) {
@@ -253,7 +253,7 @@ export function AlertOverlay() {
           <Ring icon={back ? <Coffee className="size-5" strokeWidth={1.8} /> : <Bell className="size-5" strokeWidth={1.8} />} />
           <Caption session={start}>
             {back ? t("call.backToWork") : t("call.itsTime")}
-            <span className="text-faint">·</span>
+            <span className="text-muted">·</span>
             <span className="tabular-nums">{slot(start)}</span>
           </Caption>
         </div>
@@ -300,7 +300,7 @@ export function AlertOverlay() {
           <Ring warm={stop || final} icon={<Check className="size-5" strokeWidth={2} />} />
           <Caption session={ending}>
             {final ? t("call.anHourOver") : stop ? t("call.timeToStop") : t("call.plannedEnd")}
-            <span className="text-faint">·</span>
+            <span className="text-muted">·</span>
             <span className="tabular-nums">{t("call.worked", { dur: formatDuration(t, workedSecs(ending)) })}</span>
           </Caption>
         </div>
@@ -373,7 +373,7 @@ export function AlertOverlay() {
           <Ring warm icon={<Coffee className="size-5" strokeWidth={1.8} />} />
           <Caption session={paused}>
             {t("call.onBreakFor", { dur: formatDuration(t, since) })}
-            <span className="text-faint">·</span>
+            <span className="text-muted">·</span>
             {paused.title}
           </Caption>
         </div>
@@ -416,7 +416,7 @@ export function AlertOverlay() {
           <Ring icon={<Bell className="size-5" strokeWidth={1.8} />} />
           <Caption>
             {t("call.importantReminder")}
-            <span className="text-faint">·</span>
+            <span className="text-muted">·</span>
             <span className="tabular-nums">{nextTime(important).slice(11, 16)}</span>
           </Caption>
         </div>
@@ -488,7 +488,7 @@ function Screen({
               <Bell aria-hidden className="size-3.5 shrink-0 text-muted" />
               <span className="shrink-0 text-muted tabular-nums">{nextTime(r).slice(11, 16)}</span>
               <span className="min-w-0 flex-1 truncate font-medium">{r.message}</span>
-              <button type="button" disabled={busy} onClick={act(() => alerts.snooze(r.id, LATER))} className="rounded-md px-2 py-1 text-[13px] text-faint hover:bg-soft hover:text-ink">
+              <button type="button" disabled={busy} onClick={act(() => alerts.snooze(r.id, LATER))} className="rounded-md px-2 py-1 text-[13px] text-muted hover:bg-soft hover:text-ink">
                 {t("call.later", { n: LATER })}
               </button>
               <button

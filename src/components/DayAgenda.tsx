@@ -389,7 +389,7 @@ export function AgendaColumn({
                   {s.repeat && <RepeatMark repeat={s.repeat} className="text-muted" />}
                 </span>
                 {/* Lines this tall keep both inside an hour, its dashed border (missed, skipped) included. */}
-                <span className="truncate text-[11px] leading-[14px] text-muted tabular-nums">
+                <span className="truncate text-[11px] leading-[14px] text-muted tabular-nums" style={{ color: faded ? undefined : tint.text }}>
                   {fromMin(a)} – {fromMin(b)}
                   {!short && s.state !== "planned" && ` · ${t(`session.state.${s.state}`)}`}
                 </span>
@@ -483,7 +483,7 @@ function HourGutter() {
   return (
     <div aria-hidden className="relative">
       {Array.from({ length: 24 }, (_, h) => (
-        <span key={h} className="absolute right-3 -translate-y-1/2 text-[11px] text-faint tabular-nums" style={{ top: px(h * 60) }}>
+        <span key={h} className="absolute right-3 -translate-y-1/2 text-[11px] text-muted tabular-nums" style={{ top: px(h * 60) }}>
           {fromMin(h * 60)}
         </span>
       ))}
@@ -573,7 +573,7 @@ function UntimedChip({ session: s, onOpen }: { session: Session; onOpen: (s: Ses
       data-week-untimed={s.id}
       onClick={() => onOpen(s)}
       // The same chip as the month's.
-      style={{ "--chip": TINT[colorOf(s)].ink, "--chip-bg": TINT[colorOf(s)].bg } as CSSProperties}
+      style={{ "--chip": TINT[colorOf(s)].ink, "--chip-bg": TINT[colorOf(s)].bg, "--chip-text": TINT[colorOf(s)].text } as CSSProperties}
       className={`vity-chip relative z-10 cursor-grab text-left ${s.state === "done" || s.state === "stopped" || s.state === "missed" ? "is-over" : ""} ${
         s.state === "done" ? "is-done" : ""
       } ${isDragging ? "opacity-40" : ""}`}

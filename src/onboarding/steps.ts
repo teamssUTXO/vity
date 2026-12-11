@@ -6,8 +6,8 @@ import type { Route } from "../lib/route";
  * words in the dictionaries), nothing else to wire.
  *
  * - `screen` steps take the whole window (see Setup): the pitch, the name, the
- *   shortcut tried for real, the habits, both kinds of reminders tried, the move
- *   to the app, and the end.
+ *   shortcut tried for real, the habits, both kinds of reminders tried, and the
+ *   end.
  * - `coach` steps leave the app in front and point at a part of it (see Coach):
  *   the user does the thing for real; seen done (`task`), the guide goes on.
  */
@@ -26,7 +26,7 @@ export type Task = { label: MessageKey; done: (now: Watch, then: Watch) => boole
 
 export type Chapter = "basics" | "more";
 
-export type ScreenStep = { id: "welcome" | "name" | "hotkey" | "habits" | "reminders" | "practice" | "ready"; kind: "screen" };
+export type ScreenStep = { id: "welcome" | "name" | "hotkey" | "habits" | "reminders" | "ready"; kind: "screen" };
 
 export type CoachStep = {
   id: "space" | "session" | "note" | "write" | "places" | "assistant";
@@ -60,7 +60,6 @@ export const STEPS: Step[] = [
   { id: "hotkey", kind: "screen" },
   { id: "habits", kind: "screen" },
   { id: "reminders", kind: "screen" },
-  { id: "practice", kind: "screen" },
   {
     id: "space",
     kind: "coach",

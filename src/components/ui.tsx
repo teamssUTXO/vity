@@ -135,11 +135,9 @@ export function Row({
   );
 }
 
-type Variant = "primary" | "go" | "secondary" | "ghost" | "danger";
+type Variant = "primary" | "secondary" | "ghost" | "danger";
 const variants: Record<Variant, string> = {
   primary: "bg-ink text-white hover:bg-ink-hover",
-  /** A step to take with a smile: green. */
-  go: "bg-ok text-white hover:bg-ok/90",
   secondary: "border border-line bg-white text-ink hover:bg-soft",
   ghost: "text-muted hover:bg-soft hover:text-ink",
   danger: "bg-danger text-white hover:opacity-90",

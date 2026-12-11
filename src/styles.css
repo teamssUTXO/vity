@@ -745,25 +745,6 @@ html[data-vt="guide-welcome"]::view-transition-old(guide-outro) { animation: vt-
   to { transform: none; opacity: 1; }
 }
 .vity-done svg path { stroke-dasharray: 24; animation: vity-draw 360ms calc(var(--d, 0ms) + 160ms) ease-out both; }
-/* A ring going out of it, once. */
-.vity-burst::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  border: 2px solid var(--color-ok);
-  animation: vity-burst 700ms calc(var(--d, 0ms) + 120ms) ease-out both;
-}
-@keyframes vity-burst {
-  from { transform: scale(1); opacity: 0.7; }
-  to { transform: scale(1.9); opacity: 0; }
-}
-/* A green step, pressed: it glows out once. */
-.vity-go { animation: vity-go 420ms ease-out; }
-@keyframes vity-go {
-  from { box-shadow: 0 0 0 0 rgba(21, 128, 61, 0.45); }
-  to { box-shadow: 0 0 0 12px rgba(21, 128, 61, 0); }
-}
 @keyframes vity-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
 .vity-beat { transform-origin: left; animation: vity-beat linear both; }
 @keyframes vity-beat { from { transform: scaleX(0); } to { transform: scaleX(1); } }

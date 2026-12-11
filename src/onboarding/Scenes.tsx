@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   Bell,
   CalendarDays,
@@ -8,13 +7,10 @@ import {
   CornerDownRight,
   Hash,
   Inbox,
-  Keyboard,
   Laptop,
   Lightbulb,
   Lock,
-  SlidersHorizontal,
   Sun,
-  UserRound,
   UserX,
 } from "lucide-react";
 import { Keys } from "../components/ShortcutField";
@@ -23,8 +19,7 @@ import { useI18n } from "../i18n";
 import { useData } from "../lib/data";
 import { todayIso } from "../lib/dates";
 import { notes } from "../lib/notes";
-import { greeting, onboarding } from "../lib/onboarding";
-import { useAutostart, useBarEnabled, useCarryOver } from "../lib/settings";
+import { greeting } from "../lib/onboarding";
 import { TINT, sessions } from "../lib/sessions";
 
 /**
@@ -231,28 +226,15 @@ export function HotkeyScene({ accelerator, done }: { accelerator: string; done: 
 }
 
 /**
- * What each habit does, played as it is set: the bar counting the time worked,
- * yesterday's session moving to today, vity coming up with Windows. Off, each
- * stands still and grey; flipped, it says so with a small pop.
+ * What each habit does, played as it is set: yesterday's session moving to
+ * today, vity coming up with Windows. Off, each stands still and grey; flipped,
+ * it says so with a small pop.
  */
-export function HabitsScene({ autostart, carryOver, bar }: { autostart: boolean; carryOver: boolean; bar: boolean }) {
+export function HabitsScene({ autostart, carryOver }: { autostart: boolean; carryOver: boolean }) {
   const { t } = useI18n();
   const off = "opacity-40 grayscale";
-  const elapsed = useTicking(25 * 60 + 13, bar);
   return (
-    <div className={`relative flex h-[300px] w-[400px] flex-col overflow-hidden ${CARD}`}>
-      {/* The bar, at the top of the screen. */}
-      <div className="flex h-12 items-start justify-center">
-        <div
-          key={`bar-${bar}`}
-          className={`animate-pop mt-2.5 flex h-7 items-center gap-2.5 rounded-full border border-line bg-white pr-3.5 pl-2.5 shadow-[0_3px_10px_-4px_rgba(0,0,0,0.18)] ${bar ? "" : off}`}
-        >
-          <span className={`size-1.5 rounded-full bg-[#22c55e] ${bar ? "animate-pulse" : ""}`} />
-          <span className="text-[11px] font-medium text-[#16a34a] tabular-nums">{clock(elapsed)}</span>
-          <span className="text-[11.5px] font-medium">{t("guide.sampleSession")}</span>
-        </div>
-      </div>
-
+    <div className={`relative flex h-[256px] w-[400px] flex-col overflow-hidden pt-5 ${CARD}`}>
       {/* Yesterday, today: what was not done comes along. */}
       <div key={`carry-${carryOver}`} className="animate-pop relative grid flex-1 grid-cols-2 gap-3 px-5">
         <Day label={t("guide.sceneYesterday")}>
@@ -337,72 +319,11 @@ function Day({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Seconds counted from `from`, one by one while `on`. */
-function useTicking(from: number, on: boolean) {
-  const [s, setS] = useState(from);
-  useEffect(() => {
-    if (!on) return;
-    const timer = setInterval(() => setS((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, [on]);
-  return s;
-}
-
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-
 const WindowsMark = () => (
   <svg viewBox="0 0 16 16" className="size-3.5" fill="currentColor" aria-hidden>
     <path d="M0 0h7.5v7.5H0zM8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zM8.5 8.5H16V16H8.5z" />
   </svg>
 );
-
-/**
- * All that was set, ticked one after the other, then the whole of it: the
- * guide's screens are done, the app comes next.
- */
-export function PracticeScene({ accelerator }: { accelerator: string }) {
-  const { t } = useI18n();
-  const { data: profile } = useData(onboarding.profile, []);
-  const habits = [useAutostart()[0], useCarryOver()[0], useBarEnabled()[0]].filter(Boolean).length;
-  const rows: [ReactNode, string, ReactNode][] = [
-    [<UserRound />, t("guide.firstName"), profile?.first_name || "—"],
-    [<Keyboard />, t("guide.sceneShortcut"), <Keys accelerator={accelerator} />],
-    [<SlidersHorizontal />, t("guide.sceneHabits"), t("guide.sceneHabitsOn", { n: habits })],
-  ];
-  return (
-    <div className="relative px-10 py-14">
-      <div className={`flex w-[340px] flex-col ${CARD}`}>
-        <div className="flex items-center gap-2 border-b border-line px-5 py-3.5 text-[13px] font-semibold">
-          <Logo size={14} />
-          {t("guide.sceneSetUp")}
-        </div>
-        <ul className="flex flex-col px-5 py-2">
-          {rows.map(([icon, label, value], i) => (
-            <li key={label} className="flex items-center gap-3 border-b border-line/60 py-3 last:border-0">
-              <span className="text-muted [&>svg]:size-4">{icon}</span>
-              <span className="flex flex-1 flex-col leading-tight">
-                <span className="text-[11px] text-muted">{label}</span>
-                <span className="text-[13px] font-medium">{value}</span>
-              </span>
-              <span
-                className="vity-done grid size-5 place-items-center rounded-full bg-ok text-white"
-                style={{ "--d": `${300 + i * 280}ms` } as CSSProperties}
-              >
-                <Check className="size-3" strokeWidth={3} />
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <span
-        className="vity-done vity-burst absolute right-4 bottom-6 grid size-12 place-items-center rounded-full bg-ok text-white shadow-[0_10px_24px_-8px_rgba(21,128,61,0.6)]"
-        style={{ "--d": "1200ms" } as CSSProperties}
-      >
-        <Check className="size-6" strokeWidth={3} />
-      </span>
-    </div>
-  );
-}
 
 /**
  * What the user made on the way, around vity: their space, their session of

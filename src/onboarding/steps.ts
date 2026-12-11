@@ -1,5 +1,6 @@
 import type { MessageKey } from "../i18n/en";
 import type { Route } from "../lib/route";
+import type { Session } from "../lib/sessions";
 
 /**
  * The getting-started guide, as data: a new step is a new entry here (and its
@@ -16,7 +17,10 @@ import type { Route } from "../lib/route";
 export type Watch = {
   route: Route;
   spaces: number;
-  sessionsToday: number;
+  /** The sessions of the note open (none elsewhere). */
+  noteSessions: number;
+  /** The session running or paused, if any. */
+  active: number | null;
   /** A page's title typed, and left for its text (or anywhere else). */
   titled: boolean;
 };
@@ -29,13 +33,17 @@ export type Chapter = "basics" | "more";
 export type ScreenStep = { id: "welcome" | "name" | "hotkey" | "habits" | "reminders" | "ready"; kind: "screen" };
 
 export type CoachStep = {
-  id: "space" | "session" | "note" | "write" | "places" | "assistant";
+  id: "space" | "note" | "write" | "plan" | "start" | "places" | "assistant";
   kind: "coach";
   chapter: Chapter;
   title: MessageKey;
   body: MessageKey;
-  /** The part of the app it points at (CSS selectors, all ringed together); none, it waits in a corner. */
-  target?: string;
+  /**
+   * The part of the app it points at: the first of these CSS selectors found on
+   * screen, all its matches ringed together (or how to find them in today's
+   * sessions). None found, it waits in a corner.
+   */
+  target?: string[] | ((today: Session[]) => string[]);
   /** Where the app goes for it, from where it is (`undefined`: it stays). */
   route?: (now: Route, lastSpace: number | undefined) => Route | undefined;
   /** Something to do there; without one, the step only shows. */
@@ -51,8 +59,8 @@ export const CHAPTERS: { id: Chapter; label: MessageKey }[] = [
 ];
 
 /*
- * The note comes after the session: the next steps keep the app where it is,
- * so a title being typed is never taken away.
+ * An idea, then its session, then the work: the note is planned from its own
+ * page, and the session planned last is the one to start.
  */
 export const STEPS: Step[] = [
   { id: "welcome", kind: "screen" },
@@ -67,18 +75,8 @@ export const STEPS: Step[] = [
     title: "guide.spaceTitle",
     body: "guide.spaceBody",
     // The + and, once clicked, the name being typed.
-    target: "[data-space-add], [data-space-new]",
+    target: ["[data-space-add], [data-space-new]"],
     task: { label: "guide.spaceTask", done: (now, then) => now.spaces > then.spaces },
-  },
-  {
-    id: "session",
-    kind: "coach",
-    chapter: "basics",
-    title: "guide.sessionTitle",
-    body: "guide.sessionBody",
-    target: "[data-agenda]",
-    route: () => ({ view: "today" }),
-    task: { label: "guide.sessionTask", done: (now, then) => now.sessionsToday > then.sessionsToday },
   },
   {
     id: "note",
@@ -86,7 +84,7 @@ export const STEPS: Step[] = [
     chapter: "basics",
     title: "guide.noteTitle",
     body: "guide.noteBody",
-    target: "[data-new-page]",
+    target: ["[data-new-page]"],
     // A list of notes, where the button is: the space just made, or the inbox.
     route: (now, lastSpace) => (now.view === "place" ? undefined : { view: "place", place: lastSpace ?? "inbox" }),
     task: {
@@ -100,11 +98,40 @@ export const STEPS: Step[] = [
     chapter: "basics",
     title: "guide.writeTitle",
     body: "guide.writeBody",
-    target: "[data-page-title]",
+    target: ["[data-page-title]"],
     task: { label: "guide.writeTask", done: (now) => now.titled },
   },
-  { id: "places", kind: "coach", chapter: "more", title: "guide.placesTitle", body: "guide.placesBody", target: "[data-nav-main]" },
-  { id: "assistant", kind: "coach", chapter: "more", title: "guide.assistantTitle", body: "guide.assistantBody", target: "[data-nav=mcp]" },
+  {
+    id: "plan",
+    kind: "coach",
+    chapter: "basics",
+    title: "guide.planTitle",
+    body: "guide.planBody",
+    // The button, then the editor it opens (the coach beside it, out of its way).
+    target: ["[data-session-editor]", "[data-note-plan], [data-note-next-session]"],
+    task: {
+      label: "guide.planTask",
+      done: (now, then) =>
+        now.route.view === "page" && JSON.stringify(now.route) === JSON.stringify(then.route) && now.noteSessions > then.noteSessions,
+    },
+  },
+  {
+    id: "start",
+    kind: "coach",
+    chapter: "basics",
+    title: "guide.startTitle",
+    body: "guide.startBody",
+    // The session planned last: in "To fit in" or on the day's card, and its ▶ menu once open.
+    target: (today) => {
+      const last = today.filter((s) => s.state === "planned").sort((a, b) => b.id - a.id)[0];
+      const row = last ? `[data-fit="${last.id}"], [data-now="${last.id}"]` : "[data-fit], [data-now]";
+      return [`${row}, [role=dialog]:has([data-play-go])`];
+    },
+    route: () => ({ view: "today" }),
+    task: { label: "guide.startTask", done: (now, then) => now.active !== null && now.active !== then.active },
+  },
+  { id: "places", kind: "coach", chapter: "more", title: "guide.placesTitle", body: "guide.placesBody", target: ["[data-nav-main]"] },
+  { id: "assistant", kind: "coach", chapter: "more", title: "guide.assistantTitle", body: "guide.assistantBody", target: ["[data-nav=mcp]"] },
   { id: "ready", kind: "screen" },
 ];
 

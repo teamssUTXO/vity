@@ -8,7 +8,7 @@ import { useData } from "../lib/data";
 import { todayIso } from "../lib/dates";
 import { notes } from "../lib/notes";
 import { useRoute, type Route } from "../lib/route";
-import { sessions } from "../lib/sessions";
+import { isActive, sessions } from "../lib/sessions";
 import type { Guide } from "./Guide";
 import { CHAPTERS, STEPS, type CoachStep, type StepId, type Watch } from "./steps";
 
@@ -33,16 +33,16 @@ function around(boxes: DOMRect[]): Box | undefined {
  * and places the coach beside them (or in the bottom corner for a region, or
  * nothing to show).
  */
-function usePlacement(target: string | undefined, card: React.RefObject<HTMLElement | null>) {
+function usePlacement(targets: string[], card: React.RefObject<HTMLElement | null>) {
   const [spot, setSpot] = useState<Box | null>(null);
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   useLayoutEffect(() => {
     let frame = 0;
     let last = "";
     const place = () => {
-      const seen = target
-        ? around([...document.querySelectorAll(target)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0))
-        : undefined;
+      const seen = targets
+        .map((t) => around([...document.querySelectorAll(t)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)))
+        .find(Boolean);
       const h = card.current?.offsetHeight ?? 0;
       const w = Math.min(WIDTH, innerWidth - 2 * EDGE);
       let top = innerHeight - EDGE - h;
@@ -62,7 +62,9 @@ function usePlacement(target: string | undefined, card: React.RefObject<HTMLElem
     };
     place();
     return () => cancelAnimationFrame(frame);
-  }, [target, card]);
+    // The selectors by their text: a new list of the same ones is the same target.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targets.join("\n"), card]);
   return { spot, at };
 }
 
@@ -145,8 +147,13 @@ export function Coach({ guide }: { guide: Guide }) {
   const today = todayIso();
   const { data: spaces } = useData(notes.spaces, []);
   const { data: day } = useData(() => sessions.list(today, today), [today]);
+  const page = route.view === "page" ? route.id : null;
+  const { data: planned } = useData(() => (page === null ? Promise.resolve([]) : sessions.forPage(page)), [page]);
   const titled = useTitled();
-  const watch: Watch | null = spaces && day ? { route, spaces: spaces.length, sessionsToday: day.length, titled } : null;
+  const watch: Watch | null =
+    spaces && day && planned
+      ? { route, spaces: spaces.length, noteSessions: planned.length, active: day.find(isActive)?.id ?? null, titled }
+      : null;
 
   // What the app was when the step began, and the tasks seen done (kept when coming back).
   const [base, setBase] = useState<{ id: StepId; watch: Watch } | null>(null);
@@ -189,7 +196,8 @@ export function Coach({ guide }: { guide: Guide }) {
     auto.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step.id]);
-  const { spot, at } = usePlacement(step.target, card);
+  const targets = typeof step.target === "function" ? step.target(day ?? []) : (step.target ?? []);
+  const { spot, at } = usePlacement(targets, card);
 
   const chapter = CHAPTERS.find((c) => c.id === step.chapter);
   const mine = STEPS.filter((s) => s.kind === "coach" && s.chapter === step.chapter);

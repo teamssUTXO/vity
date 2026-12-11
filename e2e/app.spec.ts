@@ -1218,6 +1218,10 @@ test("the days a note stays in the trash are set in Settings and told in the tra
 test("the getting-started guide runs again from the settings, keeps its place and goes on when a task is done", async ({ app }) => {
   // The whole guide, with the beats it waits for between its steps.
   test.setTimeout(120_000);
+  // The guide starts a session, which would end one of yours.
+  const active = await invoke<Session | null>(app, "session_active");
+  test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");
+  test.skip(new Date().getHours() === 23 && new Date().getMinutes() >= 29, "Too late in the day to start a 30 minute session.");
   type Profile = { first_name: string; last_name: string };
   const profile = await invoke<Profile>(app, "profile_get");
   const step = () => invoke<string | null>(app, "onboarding_get");
@@ -1233,6 +1237,9 @@ test("the getting-started guide runs again from the settings, keeps its place an
   ];
   const remindersBefore = new Set(await reminders());
   restore.push(async () => {
+    // The session started in the guide: stopped, then removed with the rest.
+    const running = await invoke<Session | null>(app, "session_active");
+    if (running?.title.startsWith("e2e")) await invoke(app, "session_finish", { id: running.id, done: false });
     // The reminders tried in the guide.
     for (const id of new Set(await reminders())) if (id !== null && !remindersBefore.has(id)) await invoke(app, "alert_delete", { id });
     await invoke(app, "profile_set", { profile });
@@ -1289,13 +1296,6 @@ test("the getting-started guide runs again from the settings, keeps its place an
   await app.keyboard.press("Enter");
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
 
-  // Planning: the step brings Today; a session made there is seen done.
-  await expect(coach).toHaveAttribute("data-coach", "session");
-  await expect(app.locator("[data-agenda]")).toBeVisible();
-  await invoke(app, "session_create", {
-    input: { title: "e2e guide session", day: day(0), start: null, end: null, color: null, page_ids: [], alert_start: false, alert_end: false },
-  });
-
   // The note: its button, in the space just made, then its title written.
   await expect(coach).toHaveAttribute("data-coach", "note");
   const spaces = await invoke<{ id: number; name: string }[]>(app, "spaces_list");
@@ -1318,11 +1318,29 @@ test("the getting-started guide runs again from the settings, keeps its place an
   await expect.poll(async () => (await made())[0].title).toBe("e2e guide note");
 
   // Back on a step done: it waits for Continue.
-  await expect(coach).toHaveAttribute("data-coach", "places");
+  await expect(coach).toHaveAttribute("data-coach", "plan");
   await coach.locator("[data-guide-back]").click();
   await expect(coach).toHaveAttribute("data-coach", "write");
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
   await coach.locator("[data-guide-next]").click();
+
+  // The note planned from its own page: the session is born linked to it.
+  await expect(coach).toHaveAttribute("data-coach", "plan");
+  await expect(app.locator("html[data-vt]")).toHaveCount(0);
+  await app.locator("[data-note-plan]").click();
+  await app.locator("[data-session-editor] [data-session-save]").click();
+  await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+  const planned = await invoke<Session[]>(app, "sessions_for_page", { pageId: (await made())[0].id });
+  expect(planned.map((x) => x.title)).toEqual(["e2e guide note"]);
+
+  // Then started from Today: ▶, a length, and it runs.
+  await expect(coach).toHaveAttribute("data-coach", "start");
+  await expect(app.locator("[data-nav=today]")).toHaveAttribute("aria-current", "page");
+  await expect(app.locator("html[data-vt]")).toHaveCount(0);
+  await app.locator(`[data-fit="${planned[0].id}"] [data-session-play]`).click();
+  await app.locator("[data-play-go]").click();
+  await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+  await expect(app.locator(`[data-now="${planned[0].id}"]`)).toHaveAttribute("data-state", "running");
 
   // The other places open from the coach.
   await expect(coach).toHaveAttribute("data-coach", "places");

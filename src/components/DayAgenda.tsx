@@ -1,6 +1,6 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type React from "react";
-import type { CSSProperties, PointerEvent, ReactNode, Ref } from "react";
+import type { CSSProperties, PointerEvent, ReactNode } from "react";
 import { Bell, Check } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Alert } from "../lib/alerts";
@@ -73,11 +73,6 @@ type Drag =
   | { kind: "move"; id: number; grab: number; start: number; len: number; moved: boolean; to: string; dx: number }
   | { kind: "resize"; id: number; start: number; end: number };
 
-export type AgendaHandle = {
-  /** The time under a screen point, when it is over the day; for drops from outside. */
-  minuteAt: (x: number, y: number) => number | null;
-};
-
 /** Re-renders every half minute, for the line of the current time. */
 function useNow(active: boolean) {
   const [now, setNow] = useState(() => nowMin());
@@ -90,7 +85,6 @@ function useNow(active: boolean) {
 }
 
 type ColumnProps = {
-  ref?: Ref<AgendaHandle>;
   day: string;
   isToday: boolean;
   list: Session[];
@@ -109,10 +103,9 @@ type ColumnProps = {
  * One day, hour by hour. Sessions are blocks in their colour; reminders are small
  * bells at their time. Drag on an empty part to plan a session (a click plans an
  * hour); drag a planned block to move it, its bottom edge to change its end.
- * `ghost` previews something dragged in from outside (see `minuteAt`).
+ * `ghost` shows the times typed in a session's card or editor.
  */
 export function AgendaColumn({
-  ref,
   day,
   isToday,
   list,
@@ -187,13 +180,6 @@ export function AgendaColumn({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
-  useImperativeHandle(ref, () => ({
-    minuteAt: (x, y) => {
-      const box = track.current?.getBoundingClientRect();
-      if (!box || x < box.left || x > box.right || y < box.top || y > box.bottom) return null;
-      return minuteAt(y);
-    },
-  }));
 
   const onTrackDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -574,7 +560,7 @@ export function WeekAgenda({
   ghost,
   ready = true,
   ...rest
-}: Omit<ColumnProps, "day" | "isToday" | "list" | "ref" | "ghost" | "reminders"> & {
+}: Omit<ColumnProps, "day" | "isToday" | "list" | "ghost" | "reminders"> & {
   /** As a day's `ghost`, on its day: the session held in the editor is drawn there, not on its own day. */
   ghost?: (NonNullable<ColumnProps["ghost"]> & { day: string }) | null;
   ready?: boolean;

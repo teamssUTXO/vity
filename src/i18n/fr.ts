@@ -344,7 +344,7 @@ export const fr: Messages = {
   "today.agenda": "Journée",
   "today.fit": "À caser",
   "today.fitAdd": "Ajouter",
-  "today.fitEmpty": "Rien en attente. Les sessions sans heure arrivent ici. Glisse-en une sur la journée pour la caler.",
+  "today.fitEmpty": "Rien en attente. Les sessions sans heure arrivent ici. Clique sur l'une d'elles pour lui donner une heure.",
   "today.fitAddPlaceholder": "Tu programmes quoi ?",
   "today.reminder": "Rappel à {time}",
   "calendar.addSession": "Ajouter une session ce jour-là",

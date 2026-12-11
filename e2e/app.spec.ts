@@ -505,6 +505,35 @@ test("Today: a session planned from its card moves one note or more forward", as
     .toEqual(notes.map((n) => n.id).sort((a, b) => a - b));
 });
 
+test("Today: a session to fit in is given a time from its card, not by dragging it onto the day", async ({ app }) => {
+  const s = await invoke<Session>(app, "session_create", {
+    input: { title: "e2e fit by click", day: day(0), start: null, end: null, color: "teal", page_ids: [], alert_start: false, alert_end: false },
+  });
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-nav=today]").click();
+  const row = app.locator(`[data-fit="${s.id}"]`);
+  await expect(row).toBeVisible();
+
+  // Dragged onto the day, it stays to fit in.
+  const r = (await row.boundingBox())!;
+  const day0 = (await app.locator("[data-agenda] [data-agenda-track]").boundingBox())!;
+  await drag(app, { x: r.x + 40, y: r.y + r.height / 2 }, { x: day0.x + day0.width / 2, y: day0.y + day0.height / 2 });
+  await app.waitForTimeout(300);
+  expect((await plannedAs(app, "e2e fit by click"))?.start).toBeNull();
+  await expect(row).toBeVisible();
+  await expect(app.locator(`[data-session-block="${s.id}"]`)).toHaveCount(0);
+
+  // A click opens its card: at set times, it leaves "to fit in" for the day.
+  await row.click({ position: { x: 40, y: 12 } });
+  const card = app.locator(`[data-session-card="${s.id}"]`);
+  await expect(card).toBeVisible();
+  await card.locator("[data-session-timed=true]").click();
+  await app.keyboard.press("Enter");
+  await expect.poll(async () => (await plannedAs(app, "e2e fit by click"))?.start).not.toBeNull();
+  await expect(row).toHaveCount(0);
+  await expect(app.locator(`[data-session-block="${s.id}"]`)).toBeVisible();
+});
+
 test("Today: dragging on the day plans a session there", async ({ app }) => {
   await app.locator("[data-nav=today]").click();
   const scroller = app.locator("[data-agenda]");

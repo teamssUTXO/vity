@@ -267,7 +267,13 @@ export function PlaceView({ place }: { place: Place }) {
             {needle ? t("list.found", { shown: shown.length, total: pageCount(pages.length) }) : pageCount(pages.length)}
           </span>
         )}
-        <span aria-hidden className="h-px flex-1 bg-line" />
+        {/* In the space's colour, softened: a line, not a mark to read. */}
+        <span
+          aria-hidden
+          data-place-line
+          className="h-px flex-1 bg-line"
+          style={space?.color ? { background: TINT[space.color].ink, opacity: 0.35 } : undefined}
+        />
         <ListSearch key={String(place)} query={query} onQuery={setQuery} />
         {used.length > 0 && <Segmented label={t("list.filter")} value={activeFilter} options={filters} onChange={setFilter} />}
       </div>

@@ -1103,9 +1103,10 @@ test("a space takes an icon and a colour from its page; its notes show their nex
   await expect
     .poll(async () => (await invoke<{ id: number; icon: string | null; color: string }[]>(app, "spaces_list")).find((s) => s.id === space.id))
     .toMatchObject({ icon: "rocket", color: "rose" });
-  // Its colour marks it: its row in the sidebar while open, the icons of its notes.
+  // Its colour marks it: its row in the sidebar while open, the icons of its notes, the line by their count.
   await expect(app.locator(`[data-drop-place="${space.id}"]`)).toHaveCSS("background-color", rgb(TINT.rose.bg));
   await expect(app.locator(`[data-page-row="${page.id}"] svg`).first()).toHaveCSS("color", rgb(TINT.rose.ink));
+  await expect(app.locator("[data-place-line]")).toHaveCSS("background-color", rgb(TINT.rose.ink));
 });
 
 test("the keyboard goes everywhere: pages, the shortcuts help, the calendar, a new session or reminder", async ({ app }) => {

@@ -167,7 +167,7 @@ export function PlaceView({ place }: { place: Place }) {
 
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-10 py-10">
-      <header className="flex flex-col gap-2 border-b border-line pb-5">
+      <header className="flex flex-col gap-2 pb-1">
         <div className="flex items-center gap-2.5">
           {space ? (
             <Popover
@@ -205,12 +205,12 @@ export function PlaceView({ place }: { place: Place }) {
         {place === "inbox" && <p className="text-[14px] text-muted">{t("list.inboxHint")}</p>}
       </header>
 
-      {/* The list's own header: how many notes, and the status filters once some note has one. */}
+      {/* The list's own header: how many notes on the line that opens it, and the status
+          filters once some note has one. */}
       <div className="flex min-h-8 items-center gap-3">
-        {pages && <span data-place-count className="text-[13px] font-medium text-muted">{pageCount(pages.length)}</span>}
-        {used.length > 0 && (
-          <Segmented label={t("list.filter")} value={activeFilter} options={filters} onChange={setFilter} className="ml-auto" />
-        )}
+        {pages && <span data-place-count className="shrink-0 text-[13px] font-medium text-muted">{pageCount(pages.length)}</span>}
+        <span aria-hidden className="h-px flex-1 bg-line" />
+        {used.length > 0 && <Segmented label={t("list.filter")} value={activeFilter} options={filters} onChange={setFilter} />}
       </div>
 
       {!pages ? (

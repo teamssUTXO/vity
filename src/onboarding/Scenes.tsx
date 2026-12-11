@@ -317,9 +317,10 @@ export function RemindersScene({ tried }: { tried: "normal" | "important" | null
       <div className="flex flex-col gap-1.5">
         <span className="text-[11px] font-medium text-muted">{t("guide.sceneFull")}</span>
         <div key={`important-${tried === "important"}`} className={screen(tried === "important")}>
-          <div className="animate-pop flex flex-1 flex-col items-center justify-center gap-1 bg-ink text-white">
-            <span className="text-[10px] tracking-wide text-white/60 uppercase">{t("call.importantReminder")}</span>
-            <span className="font-head text-[16px] font-semibold">{t("guide.remindersImportantMessage")}</span>
+          {/* White, like the screen it shows: the whole screen is the reminder. */}
+          <div className="animate-pop flex flex-1 flex-col items-center justify-center gap-1 bg-white">
+            <span className="text-[10px] text-muted">{t("call.importantReminder")}</span>
+            <span className="font-head text-[17px] font-semibold tracking-[-0.02em]">{t("guide.remindersImportantMessage")}</span>
           </div>
         </div>
       </div>

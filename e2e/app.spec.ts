@@ -172,6 +172,55 @@ test("Today slides back the way time goes: from a later period leftwards, from a
   }
 });
 
+test("a drag past the hours shown scrolls them: a session moved down the week, a new one drawn up on Today", async ({ app }) => {
+  // Next week: the session is still to come, so it moves.
+  const s = await invoke<Session>(app, "session_create", {
+    input: { title: "e2e edge drag", day: day(7), start: "10:00", end: "11:00", color: "sky", page_ids: [], alert_start: false, alert_end: false },
+  });
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-view=week]").click();
+  await app.locator("[data-cal-today]").click();
+  await app.getByRole("button", { name: /^(Next|Suivant)$/ }).click();
+  // The slide over: until then its picture covers the page and takes the pointer.
+  await app.waitForFunction(() => !document.documentElement.dataset.vt);
+  const week = app.locator("[data-week]");
+  const block = app.locator(`[data-session-block="${s.id}"]`);
+  await expect(block).toBeVisible();
+  const b = (await block.boundingBox())!;
+  const view = (await week.boundingBox())!;
+  const top = await week.evaluate((e) => e.scrollTop);
+  await app.mouse.move(b.x + b.width / 2, b.y + 10);
+  await app.mouse.down();
+  for (let y = b.y + 10; y < view.y + view.height + 4; y += 8) await app.mouse.move(b.x + b.width / 2, y);
+  // Held there, the hours run on to the end of the day, the session with them.
+  await expect.poll(() => week.evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop)).toBeLessThan(1);
+  expect(await week.evaluate((e) => e.scrollTop)).toBeGreaterThan(top);
+  await app.mouse.up();
+  await expect.poll(async () => (await plannedAs(app, "e2e edge drag"))?.start).toBe("22:45");
+
+  // Today: drawn up past the top of the hours, the day scrolls up to its start. Escape plans nothing.
+  await app.locator("[data-nav=today]").click();
+  const agenda = app.locator("[data-agenda]");
+  const track = agenda.locator("[data-agenda-track]");
+  const head = (await agenda.locator("[data-agenda-head]").boundingBox())!;
+  const t = (await track.boundingBox())!;
+  const x = t.x + t.width / 2;
+  // A free spot just under the header, not on a session.
+  let y = head.y + head.height + 70;
+  while (await app.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest("[data-session-block]"), [x, y])) y += 12;
+  const from = await agenda.evaluate((e) => e.scrollTop);
+  expect(from).toBeGreaterThan(0);
+  await app.mouse.move(x, y);
+  await app.mouse.down();
+  for (let to = y; to > head.y + head.height - 4; to -= 8) await app.mouse.move(x, to);
+  await expect.poll(() => agenda.evaluate((e) => e.scrollTop)).toBe(0);
+  await expect(app.locator("[data-agenda-preview]")).toContainText("00:00");
+  await app.keyboard.press("Escape");
+  await app.mouse.up();
+  await expect(app.locator("[data-agenda-preview]")).toHaveCount(0);
+  await expect(app.locator("[data-session-card]")).toHaveCount(0);
+});
+
 const plannedAs = async (app: Page, title: string) =>
   (await invoke<Planned[]>(app, "sessions_list", { from: day(-1), to: day(10) })).find((s) => s.title === title);
 

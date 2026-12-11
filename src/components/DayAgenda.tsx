@@ -23,6 +23,9 @@ const PAD = 16;
 /** A day opens at 6:00 with this much of the night above, so the hours before show. */
 const OPEN_AT = 6 * 60;
 const PEEK = 20;
+/** A drag this close to the top or bottom of the hours scrolls them, up to this fast. */
+const SCROLL_ZONE = 48;
+const SCROLL_MAX = 8;
 
 const px = (min: number) => (min * HOUR) / 60;
 const snap = (min: number) => Math.round(min / SNAP) * SNAP;
@@ -178,6 +181,7 @@ export function AgendaColumn({
       if (e.key !== "Escape" || !press.current) return;
       e.preventDefault();
       press.current = null;
+      scrollWhileDragging(null);
       setDrag(null);
     };
     window.addEventListener("keydown", onKey, true);
@@ -214,12 +218,11 @@ export function AgendaColumn({
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
-  const onTrackMove = (e: PointerEvent<HTMLDivElement>) => {
-    const p = press.current;
-    if (!p) return;
-    if (!drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_START) return;
-    const at = minuteAt(e.clientY);
-    const d = p.target;
+  /** The drag follows the pointer at (x, y): what it plans, moves or resizes. */
+  const follow = (x: number, y: number) => {
+    const d = press.current?.target;
+    if (!d) return;
+    const at = minuteAt(y);
     if (d.kind === "create") {
       setDrag({ ...d, to: snap(at) });
     } else if (d.kind === "resize") {
@@ -230,15 +233,25 @@ export function AgendaColumn({
       // Its end stays within the day (23:59 at most): a block keeps its length.
       const last = Math.floor((DAY_END - 1 - d.len) / SNAP) * SNAP;
       const start = Math.max(0, Math.min(last, snap(at - d.grab)));
-      const col = columnAt(e.clientX);
+      const col = columnAt(x);
       const dx = col.getBoundingClientRect().left - track.current!.getBoundingClientRect().left;
       setDrag({ ...d, start, moved: true, to: col.dataset.agendaTrack!, dx });
     }
+  };
+  const scrollWhileDragging = useEdgeScroll(track, follow);
+
+  const onTrackMove = (e: PointerEvent<HTMLDivElement>) => {
+    const p = press.current;
+    if (!p) return;
+    if (!drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_START) return;
+    follow(e.clientX, e.clientY);
+    scrollWhileDragging({ x: e.clientX, y: e.clientY });
   };
 
   const onTrackUp = () => {
     const p = press.current;
     press.current = null;
+    scrollWhileDragging(null);
     const d = drag ?? p?.target;
     setDrag(null);
     if (!p || !d) return;
@@ -397,6 +410,47 @@ export function AgendaColumn({
           )}
         </div>
   );
+}
+
+/**
+ * While a drag is near the top or bottom of the hours (or past them), they scroll
+ * that way, faster the closer it gets, and the drag follows the hours passing
+ * under the pointer. Called with each pointer move, and with `null` once it ends.
+ */
+function useEdgeScroll(track: React.RefObject<HTMLDivElement | null>, follow: (x: number, y: number) => void) {
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const frame = useRef(0);
+  const latest = useRef(follow);
+  latest.current = follow;
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  const speed = (y: number) => {
+    const box = track.current?.closest<HTMLElement>("[data-agenda], [data-week]");
+    if (!box) return { box, by: 0 };
+    const view = box.getBoundingClientRect();
+    // The hours start under the box's sticky header.
+    const head = box.firstElementChild as HTMLElement | null;
+    const top = view.top + (head && getComputedStyle(head).position === "sticky" ? head.offsetHeight : 0);
+    const near = y < top + SCROLL_ZONE ? -(top + SCROLL_ZONE - y) : y > view.bottom - SCROLL_ZONE ? y - (view.bottom - SCROLL_ZONE) : 0;
+    const t = Math.min(1, Math.abs(near) / SCROLL_ZONE);
+    return { box, by: near && Math.sign(near) * Math.max(1, Math.round(SCROLL_MAX * t * t)) };
+  };
+  const tick = () => {
+    frame.current = 0;
+    const at = pointer.current;
+    if (!at) return;
+    const { box, by } = speed(at.y);
+    if (!box || !by) return;
+    const before = box.scrollTop;
+    box.scrollTop += by;
+    if (box.scrollTop === before) return; // At the very top or bottom of the day.
+    latest.current(at.x, at.y);
+    frame.current = requestAnimationFrame(tick);
+  };
+  return (at: { x: number; y: number } | null) => {
+    pointer.current = at;
+    if (at && !frame.current) frame.current = requestAnimationFrame(tick);
+  };
 }
 
 /** The hours along the left of a day or a week. */

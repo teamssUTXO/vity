@@ -256,7 +256,7 @@ mod tests {
         db::set_setting(&conn, "locale", "en").unwrap();
         notes::trash_page(&conn, id).unwrap();
         let again = finish(&conn).unwrap();
-        assert!(notes::get_page(&conn, again).unwrap().content.contains("Open vity with **Ctrl Shift K**"));
+        assert!(notes::get_page(&conn, again).unwrap().content.contains("**Ctrl Shift K** shows or hides vity"));
     }
 
     #[test]

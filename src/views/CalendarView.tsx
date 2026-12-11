@@ -307,20 +307,15 @@ export function CalendarView() {
   /**
    * Day cell: its number. In the year, on its corner, how many sessions it has
    * (those still to do, or all of them once done: then grey); the month shows them.
+   * Plain HTML, which FullCalendar draws itself: as React content, each of the
+   * year's 400 days would be a React portal, and a new year took a second to show.
    */
   const dayCell = (arg: DayCellContentArg) => {
-    if (arg.view.type !== "multiMonthYear") return <span className="vity-day-num">{arg.date.getDate()}</span>;
+    const n = arg.date.getDate();
+    if (arg.view.type !== "multiMonthYear") return { html: `<span class="vity-day-num">${n}</span>` };
     const c = counts.get(toIsoDay(arg.date));
-    return (
-      <span className="vity-mini-day">
-        {arg.date.getDate()}
-        {c && (
-          <i className={`vity-day-mark ${c.open ? "" : "is-done"}`} aria-hidden>
-            {c.open || c.total}
-          </i>
-        )}
-      </span>
-    );
+    const mark = c ? `<i class="vity-day-mark ${c.open ? "" : "is-done"}" aria-hidden="true">${c.open || c.total}</i>` : "";
+    return { html: `<span class="vity-mini-day">${n}${mark}</span>` };
   };
   /** A session in the month: its colour, its time, its title; faded once over. */
   const chip = (arg: EventContentArg) => {

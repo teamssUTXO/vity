@@ -119,6 +119,26 @@ test("the year: a day's session count steps aside when pointed at, so its date s
   await expect(mark).toHaveCSS("opacity", "1");
 });
 
+test("the year goes to the next and back, its days' session counts drawn again", async ({ app }) => {
+  await invoke(app, "session_create", {
+    input: { title: "e2e year counts", day: day(0), start: null, end: null, color: null, page_ids: [], alert_start: false, alert_end: false },
+  });
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-view=multiMonthYear]").click();
+  await app.locator("[data-cal-today]").click();
+  const title = app.locator(".vity-cal-title");
+  const year = (await title.textContent())!;
+  const mark = app.locator(`.fc-multimonth td[data-date="${day(0)}"] .vity-day-mark`);
+  await expect(mark).toHaveText(/^\d+$/);
+  const n = Number(await mark.textContent());
+  await app.getByRole("button", { name: /^(Next|Suivant)$/ }).click();
+  await expect(title).toHaveText(String(Number(year) + 1));
+  await expect(mark).toHaveCount(0);
+  await app.getByRole("button", { name: /^(Previous|Précédent)$/ }).click();
+  await expect(title).toHaveText(year);
+  await expect(mark).toHaveText(String(n));
+});
+
 test("the arrows to the previous and next period come first, before the title they change", async ({ app }) => {
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();

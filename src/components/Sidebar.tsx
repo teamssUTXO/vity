@@ -21,6 +21,7 @@ import { useBump, useData } from "../lib/data";
 import { notes, type PageSummary, type Place, type Space } from "../lib/notes";
 import { useRoute, type Route } from "../lib/route";
 import { ariaKeys, withKeys, type ShortcutId } from "../lib/shortcuts";
+import { TINT } from "../lib/sessions";
 import { SpaceIcon } from "./SpaceLook";
 import { ConfirmDialog, IconButton, Menu, PageIcon } from "./ui";
 
@@ -34,6 +35,7 @@ function NavButton({
   dropPlace,
   hint,
   keys,
+  tint,
 }: {
   icon: ReactNode;
   label: string;
@@ -48,6 +50,8 @@ function NavButton({
   hint?: string;
   /** Its shortcut, told on hover and to assistive tech. */
   keys?: ShortcutId;
+  /** A space's tint, behind it while it is open. */
+  tint?: string;
 }) {
   return (
     <button
@@ -58,6 +62,7 @@ function NavButton({
       title={keys ? withKeys(label, keys) : hint}
       aria-keyshortcuts={keys && ariaKeys(keys)}
       aria-current={active ? "page" : undefined}
+      style={active && tint ? { background: tint } : undefined}
       className={`group flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-colors ${
         active ? "bg-soft-2 text-ink" : "text-muted hover:bg-soft hover:text-ink"
       }`}
@@ -173,6 +178,7 @@ function SpaceItem({ space, active }: { space: Space; active: boolean }) {
         hint={space.description || undefined}
         dropPlace={String(space.id)}
         active={active}
+        tint={space.color ? TINT[space.color].bg : undefined}
         onClick={() => go({ view: "place", place: space.id })}
         trailing={
           <span className="group-hover/space:invisible group-focus-within/space:invisible">

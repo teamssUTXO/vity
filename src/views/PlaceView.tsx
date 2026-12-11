@@ -8,10 +8,12 @@ import { useBump, useData } from "../lib/data";
 import { formatDay } from "../lib/dates";
 import { notes, placeToScope, STATUSES, type PageSummary, type Place, type Space, type Status } from "../lib/notes";
 import { useRoute } from "../lib/route";
+import { TINT } from "../lib/sessions";
 
 type Filter = "all" | Status;
 
-function PageRow({ page }: { page: PageSummary }) {
+/** A note of the list; `mark` is its space's colour, on its icon. */
+function PageRow({ page, mark }: { page: PageSummary; mark?: string }) {
   const { t, intl } = useI18n();
   const { go } = useRoute();
   const bump = useBump();
@@ -34,7 +36,9 @@ function PageRow({ page }: { page: PageSummary }) {
         onClick={() => go({ view: "page", id: page.id, place: page.space_id ?? "inbox" })}
         className="flex min-w-0 flex-1 items-start gap-3 py-2.5 pl-3 text-left"
       >
-        <PageIcon className="mt-[3px] text-muted" />
+        <span className="mt-[3px] flex shrink-0 text-muted" style={mark ? { color: mark } : undefined}>
+          <PageIcon />
+        </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2.5">
             <span className={`truncate font-medium ${page.title ? "" : "text-muted"}`}>{title}</span>
@@ -292,7 +296,7 @@ export function PlaceView({ place }: { place: Place }) {
       ) : (
         <ul className="-mx-3 flex flex-col">
           {shown.map((p) => (
-            <PageRow key={p.id} page={p} />
+            <PageRow key={p.id} page={p} mark={space?.color ? TINT[space.color].ink : undefined} />
           ))}
         </ul>
       )}

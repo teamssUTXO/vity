@@ -119,6 +119,25 @@ test("the year: a day's session count steps aside when pointed at, so its date s
   await expect(mark).toHaveCSS("opacity", "1");
 });
 
+test("the arrows to the previous and next period come first, before the title they change", async ({ app }) => {
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-view=dayGridMonth]").click();
+  await app.locator("[data-cal-today]").click();
+  const prev = app.getByRole("button", { name: /^(Previous|Précédent)$/ });
+  const next = app.getByRole("button", { name: /^(Next|Suivant)$/ });
+  const title = app.locator(".vity-cal-title");
+  const [p, n, h] = [(await prev.boundingBox())!, (await next.boundingBox())!, (await title.boundingBox())!];
+  expect(p.x + p.width).toBeLessThanOrEqual(n.x);
+  expect(n.x + n.width).toBeLessThanOrEqual(h.x);
+  for (const b of [p, n]) expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(32);
+
+  const month = (await title.textContent())!;
+  await next.click();
+  await expect(title).not.toHaveText(month);
+  await prev.click();
+  await expect(title).toHaveText(month);
+});
+
 const plannedAs = async (app: Page, title: string) =>
   (await invoke<Planned[]>(app, "sessions_list", { from: day(-1), to: day(10) })).find((s) => s.title === title);
 

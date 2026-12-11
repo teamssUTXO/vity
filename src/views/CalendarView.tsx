@@ -12,7 +12,7 @@ import { SessionCard, type CardOpen } from "../components/SessionCard";
 import { SessionEditor } from "../components/SessionEditor";
 import { newInput, type EditorOpen } from "../components/sessionDraft";
 import { SessionList } from "../components/SessionList";
-import { Button, IconButton, Segmented } from "../components/ui";
+import { Button, Segmented } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { useBump, useData } from "../lib/data";
@@ -108,6 +108,23 @@ function useYearFit(body: React.RefObject<HTMLDivElement | null>) {
     };
   }, [body]);
   return fit;
+}
+
+/** The previous or next period: a square button, plain to see beside the title. */
+function PeriodArrow(props: { dir: 1 | -1; label: string; title: string; keys: string; onClick: () => void }) {
+  const Icon = props.dir < 0 ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      aria-label={props.label}
+      title={props.title}
+      aria-keyshortcuts={props.keys}
+      onClick={props.onClick}
+      className="grid size-9 place-items-center rounded-lg border border-line bg-white text-ink transition-colors hover:bg-soft"
+    >
+      <Icon aria-hidden className="size-5" strokeWidth={2.25} />
+    </button>
+  );
 }
 
 function useStoredView() {
@@ -360,6 +377,11 @@ export function CalendarView() {
   return (
     <div ref={root} className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-10 py-10">
       <div className="flex flex-wrap items-center gap-3">
+        {/* Before the period they change: < > 2026. */}
+        <div className="flex items-center gap-1">
+          <PeriodArrow dir={-1} label={t("calendar.prev")} title={withKeys(t("calendar.prev"), "calPrev")} keys={ariaKeys("calPrev")} onClick={() => move(-1)} />
+          <PeriodArrow dir={1} label={t("calendar.next")} title={withKeys(t("calendar.next"), "calNext")} keys={ariaKeys("calNext")} onClick={() => move(1)} />
+        </div>
         <h1 className="vity-cal-title font-head text-[28px] font-semibold tracking-[-0.02em] first-letter:uppercase">
           {view === "week" ? weekTitle : title}
         </h1>
@@ -374,28 +396,10 @@ export function CalendarView() {
             <Plus aria-hidden className="size-[14px]" />
             {t("session.new")}
           </Button>
-          <div className="flex items-center gap-1">
-            {/* Same view, another day: no animation. */}
-            <Button data-cal-today title={withKeys(t("calendar.today"), "calToday")} aria-keyshortcuts={ariaKeys("calToday")} onClick={goToday}>
-              {t("calendar.today")}
-            </Button>
-            <IconButton
-              label={t("calendar.prev")}
-              title={withKeys(t("calendar.prev"), "calPrev")}
-              aria-keyshortcuts={ariaKeys("calPrev")}
-              onClick={() => move(-1)}
-            >
-              <ChevronLeft />
-            </IconButton>
-            <IconButton
-              label={t("calendar.next")}
-              title={withKeys(t("calendar.next"), "calNext")}
-              aria-keyshortcuts={ariaKeys("calNext")}
-              onClick={() => move(1)}
-            >
-              <ChevronRight />
-            </IconButton>
-          </div>
+          {/* Same view, another day: no animation. */}
+          <Button data-cal-today title={withKeys(t("calendar.today"), "calToday")} aria-keyshortcuts={ariaKeys("calToday")} onClick={goToday}>
+            {t("calendar.today")}
+          </Button>
           <Segmented
             label={t("calendar.views")}
             title={t("calendar.zoomHint")}

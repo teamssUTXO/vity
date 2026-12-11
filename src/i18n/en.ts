@@ -97,6 +97,10 @@ export const en = {
   "settings.openFolder": "Open folder",
   "settings.openFolderFailed": "Could not open the folder: {error}",
   "settings.version": "Version",
+  "settings.trashDays": "Delete from the trash after",
+  "settings.trashDaysHint": "A note left in the trash longer than this is deleted for good.",
+  "settings.days": "{n} days",
+  "settings.trashNever": "Never",
 
   // Common
   "common.cancel": "Cancel",
@@ -218,6 +222,7 @@ export const en = {
 
   // Trash
   "trash.hint": "Notes stay here until you delete them for good.",
+  "trash.hintDays": "Notes stay here {n} days, then are deleted for good.",
   "trash.empty": "The trash is empty.",
   "trash.emptyAll": "Empty trash",
   "trash.emptyTitle": "Empty the trash?",

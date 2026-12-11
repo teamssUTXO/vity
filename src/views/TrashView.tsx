@@ -10,12 +10,13 @@ export function TrashView() {
   const { t, ago } = useI18n();
   const bump = useBump();
   const { data: pages } = useData(notes.trash, []);
+  const { data: days } = useData(notes.trashDays, []);
   const [confirm, setConfirm] = useState<PageSummary | "all" | null>(null);
 
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-10 py-10">
       <div className="flex items-end justify-between gap-4">
-        <PageHeader title={t("nav.trash")}>{t("trash.hint")}</PageHeader>
+        <PageHeader title={t("nav.trash")}>{days ? t("trash.hintDays", { n: days }) : t("trash.hint")}</PageHeader>
         {pages && pages.length > 0 && (
           <Button variant="danger" data-trash-empty onClick={() => setConfirm("all")}>
             <Trash2 aria-hidden className="size-[14px]" />

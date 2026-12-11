@@ -92,6 +92,10 @@ export const fr: Messages = {
   "settings.openFolder": "Ouvrir le dossier",
   "settings.openFolderFailed": "Impossible d'ouvrir le dossier : {error}",
   "settings.version": "Version",
+  "settings.trashDays": "Supprimer de la corbeille après",
+  "settings.trashDaysHint": "Une note restée plus longtemps dans la corbeille est supprimée pour de bon.",
+  "settings.days": "{n} jours",
+  "settings.trashNever": "Jamais",
 
   "common.cancel": "Annuler",
   "common.close": "Fermer",
@@ -204,6 +208,7 @@ export const fr: Messages = {
   "palette.hint": "{enter} ouvrir · {arrows} naviguer · {esc} fermer",
 
   "trash.hint": "Les notes restent ici jusqu'à ce que tu les supprimes pour de bon.",
+  "trash.hintDays": "Les notes restent ici {n} jours, puis sont supprimées pour de bon.",
   "trash.empty": "La corbeille est vide.",
   "trash.emptyAll": "Vider la corbeille",
   "trash.emptyTitle": "Vider la corbeille ?",

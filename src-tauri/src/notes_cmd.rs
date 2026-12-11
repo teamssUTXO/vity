@@ -99,3 +99,13 @@ pub fn trash_purge(db: State<Db>, id: Option<i64>) -> Result<()> {
 pub fn search(db: State<Db>, query: String, limit: Option<i64>) -> Result<Vec<SearchHit>> {
     with(&db, |c| notes::search(c, &query, limit.unwrap_or(20).clamp(1, 100)))
 }
+
+#[tauri::command]
+pub fn trash_days_get(db: State<Db>) -> Result<i64> {
+    with(&db, |c| Ok(notes::trash_days(c)))
+}
+
+#[tauri::command]
+pub fn trash_days_set(db: State<Db>, days: i64) -> Result<i64> {
+    with(&db, |c| notes::set_trash_days(c, days))
+}

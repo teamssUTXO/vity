@@ -95,6 +95,9 @@ export const notes = {
 
   trash: () => call<PageSummary[]>("trash_list"),
   purge: (id: number | null) => call<void>("trash_purge", { id }),
+  /** Days a note stays in the trash before it is deleted for good; 0 keeps it there. */
+  trashDays: () => call<number>("trash_days_get"),
+  setTrashDays: (days: number) => call<number>("trash_days_set", { days }),
 
   search: (query: string, limit = 20) => call<SearchHit[]>("search", { query, limit }),
 };

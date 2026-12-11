@@ -21,7 +21,7 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
-use crate::{Db, alerts, bar, bar_window, db, sessions, sessions_cmd};
+use crate::{Db, alerts, bar, bar_window, db, notes, sessions, sessions_cmd};
 
 /// Full-screen windows are labelled "alert-0" (primary screen, plays the sound), "alert-1"…
 pub const PREFIX: &str = "alert-";
@@ -94,6 +94,14 @@ fn read(app: &AppHandle) -> Option<Now> {
         }
         Ok(false) => {}
         Err(e) => eprintln!("[vity] sessions: {e}"),
+    }
+    // Once a day, from the first tick on: the pages left in the trash too long go for good.
+    match notes::sweep_trash(&conn, chrono::Utc::now()) {
+        Ok(0) => {}
+        Ok(_) => {
+            let _ = app.emit(sessions_cmd::CHANGED, ());
+        }
+        Err(e) => eprintln!("[vity] trash: {e}"),
     }
     if let Err(e) = alerts::fire_due(&conn, &now) {
         eprintln!("[vity] alerts: {e}");

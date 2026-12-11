@@ -1123,6 +1123,19 @@ test("the show / hide shortcut is changed by pressing the new keys", async ({ ap
   }
 });
 
+test("the days a note stays in the trash are set in Settings and told in the trash", async ({ app }) => {
+  const was = await invoke<number>(app, "trash_days_get");
+  restore.push(() => invoke(app, "trash_days_set", { days: was }));
+  await app.locator("[data-nav=settings]").click();
+  await app.locator("[data-trash-days]").click();
+  // Longer than the default: what the sweep may take is never more than usual.
+  await app.getByRole("menuitemradio", { name: /^(90 days|90 jours)$/ }).click();
+  await expect(app.locator("[data-trash-days]")).toContainText("90");
+  expect(await invoke<number>(app, "trash_days_get")).toBe(90);
+  await app.getByRole("button", { name: /^(Corbeille|Trash)$/ }).click();
+  await expect(app.locator("main header, main").first()).toContainText(/90 (days|jours)/);
+});
+
 test("the getting-started guide runs again from the settings, keeps its place and goes on when a task is done", async ({ app }) => {
   // The whole guide, with the beats it waits for between its steps.
   test.setTimeout(120_000);

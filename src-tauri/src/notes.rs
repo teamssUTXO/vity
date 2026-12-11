@@ -425,6 +425,50 @@ pub fn restore_page(conn: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// How many days a page stays in the trash before it is deleted for good; 0 keeps it there.
+pub const TRASH_DAYS_KEY: &str = "trash_days";
+const TRASH_DAYS_DEFAULT: i64 = 30;
+/// The day (UTC) the trash was last swept: once a day is enough.
+const TRASH_SWEPT_KEY: &str = "trash_swept_on";
+
+pub fn trash_days(conn: &Connection) -> i64 {
+    crate::db::get_setting(conn, TRASH_DAYS_KEY)
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(TRASH_DAYS_DEFAULT)
+}
+
+/// Sets the days kept; the next sweep runs at once, so fewer days apply today.
+pub fn set_trash_days(conn: &Connection, days: i64) -> Result<i64> {
+    if !(0..=365).contains(&days) {
+        return Err(format!("{days} days in the trash is out of range"));
+    }
+    crate::db::set_setting(conn, TRASH_DAYS_KEY, &days.to_string())?;
+    crate::db::set_setting(conn, TRASH_SWEPT_KEY, "")?;
+    Ok(days)
+}
+
+/// Deletes for good the pages in the trash for longer than `trash_days`, once a
+/// day: run again the same day, it does nothing. `now` is UTC, the trash's own
+/// time; the clock passes it, the tests too. Returns how many pages went.
+pub fn sweep_trash(conn: &Connection, now: chrono::DateTime<chrono::Utc>) -> Result<usize> {
+    let today = now.format("%Y-%m-%d").to_string();
+    if crate::db::get_setting(conn, TRASH_SWEPT_KEY)?.as_deref() == Some(today.as_str()) {
+        return Ok(0);
+    }
+    let days = trash_days(conn);
+    let gone = if days > 0 {
+        let before = (now - chrono::Duration::days(days)).format("%Y-%m-%dT%H:%M:%S").to_string();
+        conn.execute("DELETE FROM pages WHERE deleted_at IS NOT NULL AND deleted_at < ?1", params![before])
+            .map_err(|e| e.to_string())?
+    } else {
+        0
+    };
+    crate::db::set_setting(conn, TRASH_SWEPT_KEY, &today)?;
+    Ok(gone)
+}
+
 /// Permanently deletes one trashed page, or the whole trash when `id` is None.
 pub fn purge(conn: &Connection, id: Option<i64>) -> Result<()> {
     match id {
@@ -731,6 +775,61 @@ mod tests {
         update_page(&c, b.id, &PagePatch { content: Some("buy seeds".into()), ..Default::default() })
             .unwrap();
         assert_eq!(search(&c, "seeds", 10).unwrap()[0].id, b.id);
+    }
+
+    /// A page put in the trash at a given time (UTC, as the trash keeps it).
+    fn trashed_at(c: &Connection, title: &str, at: &str) -> i64 {
+        let p = create_page(c, None, title, "", "user").unwrap();
+        trash_page(c, p.id).unwrap();
+        c.execute("UPDATE pages SET deleted_at = ?1 WHERE id = ?2", params![at, p.id]).unwrap();
+        p.id
+    }
+
+    fn utc(s: &str) -> chrono::DateTime<chrono::Utc> {
+        chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M").unwrap().and_utc()
+    }
+
+    #[test]
+    fn the_trash_is_swept_once_a_day_of_the_notes_left_there_too_long() {
+        let c = db();
+        let live = create_page(&c, None, "live", "", "user").unwrap();
+        let old = trashed_at(&c, "old", "2026-11-01T08:00:00.000Z");
+        let recent = trashed_at(&c, "recent", "2026-11-25T08:00:00.000Z");
+        assert_eq!(trash_days(&c), 30, "a month by default");
+
+        // A month after "old" went in, it goes for good; "recent" stays.
+        assert_eq!(sweep_trash(&c, utc("2026-12-01T09:00")).unwrap(), 1);
+        assert!(list_trash(&c).unwrap().iter().all(|p| p.id != old));
+        assert!(list_trash(&c).unwrap().iter().any(|p| p.id == recent));
+
+        // Run again the same day, it does nothing, even with a note now too old.
+        c.execute("UPDATE pages SET deleted_at = '2026-10-01T08:00:00.000Z' WHERE id = ?1", params![recent]).unwrap();
+        assert_eq!(sweep_trash(&c, utc("2026-12-01T23:59")).unwrap(), 0);
+        assert_eq!(list_trash(&c).unwrap().len(), 1);
+
+        // The next day it runs again; then nothing is left to do.
+        assert_eq!(sweep_trash(&c, utc("2026-12-02T00:01")).unwrap(), 1);
+        assert_eq!(sweep_trash(&c, utc("2026-12-03T00:01")).unwrap(), 0);
+        assert!(list_trash(&c).unwrap().is_empty());
+        assert!(get_page(&c, live.id).is_ok(), "the notes out of the trash are never swept");
+    }
+
+    #[test]
+    fn the_days_kept_in_the_trash_change_today_and_never_is_never() {
+        let c = db();
+        let p = trashed_at(&c, "ten days", "2026-11-21T08:00:00.000Z");
+        assert_eq!(sweep_trash(&c, utc("2026-12-01T09:00")).unwrap(), 0);
+        // Fewer days: taken into account the same day.
+        set_trash_days(&c, 7).unwrap();
+        assert_eq!(sweep_trash(&c, utc("2026-12-01T10:00")).unwrap(), 1);
+
+        let q = trashed_at(&c, "kept", "2020-01-01T08:00:00.000Z");
+        set_trash_days(&c, 0).unwrap();
+        assert_eq!(sweep_trash(&c, utc("2026-12-02T09:00")).unwrap(), 0);
+        assert!(list_trash(&c).unwrap().iter().any(|x| x.id == q));
+        assert!(set_trash_days(&c, -1).is_err());
+        assert!(set_trash_days(&c, 366).is_err());
+        let _ = p;
     }
 
     #[test]

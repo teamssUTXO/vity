@@ -11,7 +11,7 @@ import { useBump, useData } from "../lib/data";
 import { claudeCodeCommand, claudeDesktopConfig, mcp } from "../lib/mcp";
 import { onboarding, type Profile } from "../lib/onboarding";
 import { useRoute } from "../lib/route";
-import { useAutostart, useBarEnabled, useBarPosition, useCarryOver, usePauseReminder } from "../lib/settings";
+import { useAutostart, useBarEnabled, useBarPosition, useCarryOver, usePauseReminder, useTrashDays } from "../lib/settings";
 
 type Tab = "general" | "ai";
 
@@ -59,6 +59,26 @@ function PauseReminderSelect({ labelId }: { labelId: string }) {
         </Button>
       )}
       items={PAUSE_CHOICES.map((n) => ({ label: label(n), checked: minutes === n, onSelect: () => void change(n) }))}
+    />
+  );
+}
+
+const TRASH_CHOICES = [7, 14, 30, 60, 90, 0];
+
+/** How long a note stays in the trash before it is deleted for good; or for ever. */
+function TrashDaysSelect({ labelId }: { labelId: string }) {
+  const { t } = useI18n();
+  const [days, change] = useTrashDays();
+  const label = (n: number) => (n ? t("settings.days", { n }) : t("settings.trashNever"));
+  return (
+    <Menu
+      trigger={(p) => (
+        <Button {...p} aria-labelledby={labelId} aria-haspopup="menu" disabled={days === null} className="min-w-[132px] justify-between" data-trash-days>
+          <span>{days === null ? "…" : label(days)}</span>
+          <ChevronDown aria-hidden className="size-3.5 text-muted" />
+        </Button>
+      )}
+      items={TRASH_CHOICES.map((n) => ({ label: label(n), checked: days === n, onSelect: () => void change(n) }))}
     />
   );
 }
@@ -242,6 +262,11 @@ function General({ status, onRestartGuide, onShortcuts }: { status: AppStatus | 
       </Section>
 
       <Section title={t("settings.sectionData")}>
+        <Row
+          label={t("settings.trashDays")}
+          hint={t("settings.trashDaysHint")}
+          control={({ labelId }) => <TrashDaysSelect labelId={labelId} />}
+        />
         <Row
           label={t("settings.dataFolder")}
           hint={

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { bar } from "./bar";
+import { notes } from "./notes";
 import { useBump } from "./data";
 import { sessions } from "./sessions";
 
@@ -43,3 +44,6 @@ export const useBarPosition = () => useSetting(bar.position, bar.setPosition);
 
 /** Minutes on a break before "still on a break?" rings; 0 never. */
 export const usePauseReminder = () => useSetting(sessions.pauseReminder, sessions.setPauseReminder);
+
+/** Days a note stays in the trash before it is deleted for good; 0 never. */
+export const useTrashDays = () => useSetting(notes.trashDays, notes.setTrashDays);

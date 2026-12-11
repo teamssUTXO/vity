@@ -250,6 +250,8 @@ pub fn run() {
             sessions_cmd::pause_reminder_get,
             sessions_cmd::pause_reminder_set,
             notes_cmd::spaces_list,
+            notes_cmd::trash_days_get,
+            notes_cmd::trash_days_set,
             notes_cmd::space_create,
             notes_cmd::space_rename,
             notes_cmd::space_set_color,

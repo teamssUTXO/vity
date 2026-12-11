@@ -7,8 +7,7 @@ import type { Session } from "../lib/sessions";
  * words in the dictionaries), nothing else to wire.
  *
  * - `screen` steps take the whole window (see Setup): the pitch, the name, the
- *   shortcut tried for real, the habits, both kinds of reminders tried, and the
- *   end.
+ *   shortcut tried for real, the habits, and the end.
  * - `coach` steps leave the app in front and point at a part of it (see Coach):
  *   the user does the thing for real; seen done (`task`), the guide goes on.
  */
@@ -23,6 +22,8 @@ export type Watch = {
   active: number | null;
   /** A page's title typed, and left for its text (or anywhere else). */
   titled: boolean;
+  /** The kinds of reminders tried from the guide. */
+  tried: number;
 };
 
 /** Done, from what the app is now and what it was when the step began. */
@@ -30,10 +31,10 @@ export type Task = { label: MessageKey; done: (now: Watch, then: Watch) => boole
 
 export type Chapter = "basics" | "more";
 
-export type ScreenStep = { id: "welcome" | "name" | "hotkey" | "habits" | "reminders" | "ready"; kind: "screen" };
+export type ScreenStep = { id: "welcome" | "name" | "hotkey" | "habits" | "ready"; kind: "screen" };
 
 export type CoachStep = {
-  id: "space" | "note" | "write" | "plan" | "start" | "places" | "assistant";
+  id: "space" | "note" | "write" | "plan" | "start" | "reminders" | "places" | "assistant";
   kind: "coach";
   chapter: Chapter;
   title: MessageKey;
@@ -44,6 +45,8 @@ export type CoachStep = {
    * sessions). None found, it waits in a corner.
    */
   target?: string[] | ((today: Session[]) => string[]);
+  /** Where it waits when what it shows is a region: the bottom corner, or the top one. */
+  corner?: "top";
   /** Where the app goes for it, from where it is (`undefined`: it stays). */
   route?: (now: Route, lastSpace: number | undefined) => Route | undefined;
   /** Something to do there; without one, the step only shows. */
@@ -67,7 +70,6 @@ export const STEPS: Step[] = [
   { id: "name", kind: "screen" },
   { id: "hotkey", kind: "screen" },
   { id: "habits", kind: "screen" },
-  { id: "reminders", kind: "screen" },
   {
     id: "space",
     kind: "coach",
@@ -129,6 +131,18 @@ export const STEPS: Step[] = [
     },
     route: () => ({ view: "today" }),
     task: { label: "guide.startTask", done: (now, then) => now.active !== null && now.active !== then.active },
+  },
+  {
+    id: "reminders",
+    kind: "coach",
+    chapter: "basics",
+    title: "guide.remindersTitle",
+    body: "guide.remindersBody",
+    target: ["[data-alert-form]"],
+    // A reminder tried shows its card in the bottom corner: the coach keeps out of its way.
+    corner: "top",
+    route: () => ({ view: "alerts" }),
+    task: { label: "guide.remindersTask", done: (now) => now.tried >= 2 },
   },
   { id: "places", kind: "coach", chapter: "more", title: "guide.placesTitle", body: "guide.placesBody", target: ["[data-nav-main]"] },
   { id: "assistant", kind: "coach", chapter: "more", title: "guide.assistantTitle", body: "guide.assistantBody", target: ["[data-nav=mcp]"] },

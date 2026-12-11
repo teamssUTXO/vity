@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Bell, CalendarDays, ChartNoAxesColumn, Check, Plug, X } from "lucide-react";
-import { Button, IconButton } from "../components/ui";
+import { Button, IconButton, ImportantMark } from "../components/ui";
 import { useI18n } from "../i18n";
+import { alerts } from "../lib/alerts";
 import type { MessageKey } from "../i18n/en";
 import { useData } from "../lib/data";
 import { todayIso } from "../lib/dates";
@@ -33,7 +34,7 @@ function around(boxes: DOMRect[]): Box | undefined {
  * and places the coach beside them (or in the bottom corner for a region, or
  * nothing to show).
  */
-function usePlacement(targets: string[], card: React.RefObject<HTMLElement | null>) {
+function usePlacement(targets: string[], corner: "top" | undefined, card: React.RefObject<HTMLElement | null>) {
   const [spot, setSpot] = useState<Box | null>(null);
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   useLayoutEffect(() => {
@@ -45,7 +46,7 @@ function usePlacement(targets: string[], card: React.RefObject<HTMLElement | nul
         .find(Boolean);
       const h = card.current?.offsetHeight ?? 0;
       const w = Math.min(WIDTH, innerWidth - 2 * EDGE);
-      let top = innerHeight - EDGE - h;
+      let top = corner === "top" ? 48 : innerHeight - EDGE - h;
       let left = innerWidth - EDGE - w;
       if (seen && seen.width <= REGION) {
         const right = seen.left + seen.width + GAP + w <= innerWidth - EDGE;
@@ -64,7 +65,7 @@ function usePlacement(targets: string[], card: React.RefObject<HTMLElement | nul
     return () => cancelAnimationFrame(frame);
     // The selectors by their text: a new list of the same ones is the same target.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targets.join("\n"), card]);
+  }, [targets.join("\n"), corner, card]);
   return { spot, at };
 }
 
@@ -76,10 +77,64 @@ const PLACES: { icon: typeof Bell; label: MessageKey; text: MessageKey; route: R
   { icon: ChartNoAxesColumn, label: "nav.review", text: "guide.placesReview", route: { view: "review" } },
 ];
 
-/** More for a step than its words: places to open, a way to connect. */
-function Extra({ step }: { step: CoachStep }) {
+type Kind = "normal" | "important";
+
+/** A reminder rung now, answered like any other: a card in the corner, or the whole screen. */
+function ring(message: string, important: boolean) {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return alerts.create({ message, fire_at: `${todayIso()}T${pad(d.getHours())}:${pad(d.getMinutes())}`, recurrence: null, page_id: null, important });
+}
+
+/** More for a step than its words: reminders to try, places to open, a way to connect. */
+function Extra({ step, onTried }: { step: CoachStep; onTried: (kind: Kind) => void }) {
   const { t } = useI18n();
   const { route, go } = useRoute();
+  if (step.id === "reminders") {
+    const kinds: { kind: Kind; icon: ReactNode; name: string; where: string; label: string; message: string }[] = [
+      {
+        kind: "normal",
+        icon: <Bell aria-hidden className="size-3.5" />,
+        name: t("call.reminder"),
+        where: t("guide.sceneCorner"),
+        label: t("guide.remindersTry"),
+        message: t("alerts.testMessage"),
+      },
+      {
+        kind: "important",
+        icon: <ImportantMark className="size-3.5" />,
+        name: t("alerts.important"),
+        where: t("guide.sceneFull"),
+        label: t("guide.remindersTryImportant"),
+        message: t("guide.remindersImportantMessage"),
+      },
+    ];
+    return (
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        {kinds.map((k) => (
+          <button
+            key={k.kind}
+            type="button"
+            data-guide-reminder={k.kind}
+            aria-label={k.label}
+            title={k.label}
+            onClick={() =>
+              void ring(k.message, k.kind === "important")
+                .then(() => onTried(k.kind))
+                .catch((e) => console.warn("[vity] guide", e))
+            }
+            className="flex flex-col items-start gap-0.5 rounded-xl border border-line bg-white px-3 py-2.5 text-left transition-colors hover:bg-soft"
+          >
+            <span className="flex items-center gap-1.5 text-[13px] font-medium">
+              {k.icon}
+              {k.name}
+            </span>
+            <span className="text-[12px] text-muted">{k.where}</span>
+          </button>
+        ))}
+      </div>
+    );
+  }
   if (step.id === "places") {
     return (
       <ul className="mt-3 flex flex-col gap-1">
@@ -150,9 +205,10 @@ export function Coach({ guide }: { guide: Guide }) {
   const page = route.view === "page" ? route.id : null;
   const { data: planned } = useData(() => (page === null ? Promise.resolve([]) : sessions.forPage(page)), [page]);
   const titled = useTitled();
+  const [tried, setTried] = useState<ReadonlySet<Kind>>(new Set());
   const watch: Watch | null =
     spaces && day && planned
-      ? { route, spaces: spaces.length, noteSessions: planned.length, active: day.find(isActive)?.id ?? null, titled }
+      ? { route, spaces: spaces.length, noteSessions: planned.length, active: day.find(isActive)?.id ?? null, titled, tried: tried.size }
       : null;
 
   // What the app was when the step began, and the tasks seen done (kept when coming back).
@@ -197,7 +253,7 @@ export function Coach({ guide }: { guide: Guide }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step.id]);
   const targets = typeof step.target === "function" ? step.target(day ?? []) : (step.target ?? []);
-  const { spot, at } = usePlacement(targets, card);
+  const { spot, at } = usePlacement(targets, step.corner, card);
 
   const chapter = CHAPTERS.find((c) => c.id === step.chapter);
   const mine = STEPS.filter((s) => s.kind === "coach" && s.chapter === step.chapter);
@@ -245,7 +301,7 @@ export function Coach({ guide }: { guide: Guide }) {
         <p id="coach-body" className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
           {rich(step.body, KEYS)}
         </p>
-        <Extra step={step} />
+        <Extra step={step} onTried={(kind) => setTried((k) => new Set(k).add(kind))} />
         {task && (
           <p
             aria-live="polite"

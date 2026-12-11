@@ -277,39 +277,6 @@ export function HabitsScene({ autostart, carryOver }: { autostart: boolean; carr
   );
 }
 
-/** A reminder in the corner, and an important one over the whole screen; the one just tried stands out. */
-export function RemindersScene({ tried }: { tried: "normal" | "important" | null }) {
-  const { t } = useI18n();
-  const screen = (on: boolean) => `relative flex h-[132px] flex-col overflow-hidden ${CARD} ${on ? "ring-2 ring-ink/80" : ""}`;
-  return (
-    <div className="flex w-[400px] flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-medium text-muted">{t("guide.sceneCorner")}</span>
-        <div key={`normal-${tried === "normal"}`} className={screen(tried === "normal")}>
-          <div className="flex-1 bg-side/60" />
-          <div className="animate-pop absolute right-3 bottom-3 flex w-[176px] flex-col gap-0.5 rounded-xl border border-line bg-white px-3 py-2 shadow-[0_8px_20px_-8px_rgba(0,0,0,0.25)]">
-            <span className="flex items-center gap-1.5 text-[10px] text-muted">
-              <Bell aria-hidden className="size-3" />
-              {t("call.reminder")}
-            </span>
-            <span className="text-[12px] font-medium">{t("alerts.testMessage")}</span>
-          </div>
-        </div>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-medium text-muted">{t("guide.sceneFull")}</span>
-        <div key={`important-${tried === "important"}`} className={screen(tried === "important")}>
-          {/* White, like the screen it shows: the whole screen is the reminder. */}
-          <div className="animate-pop flex flex-1 flex-col items-center justify-center gap-1 bg-white">
-            <span className="text-[10px] text-muted">{t("call.importantReminder")}</span>
-            <span className="font-head text-[17px] font-semibold tracking-[-0.02em]">{t("guide.remindersImportantMessage")}</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function Day({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-side p-2.5">

@@ -1268,23 +1268,6 @@ test("the getting-started guide runs again from the settings, keeps its place an
   await app.locator("[data-guide-skip]").click();
   await expect(app.locator("[data-guide=habits]")).toBeVisible();
   await app.locator("[data-guide-next]").click();
-  // Both kinds of reminders, tried for real: a card in the corner, then the whole screen, each answered.
-  await expect(app.locator("[data-guide=reminders]")).toBeVisible();
-  if (await screenIsFree(app)) {
-    await app.locator("[data-guide-reminder=normal]").click();
-    const cards = async () => (await shownWindows(app, "#reminder")).length;
-    await expect.poll(cards, { timeout: 10_000 }).toBe(1);
-    const card = (await shownWindows(app, "#reminder"))[0];
-    await takesClicks(card);
-    await card.locator("[data-reminder-done]").click();
-    await expect.poll(cards, { timeout: 10_000 }).toBe(0);
-    await app.locator("[data-guide-reminder=important]").click();
-    const screens = async () => (await shownWindows(app, "#alert")).length;
-    await expect.poll(screens, { timeout: 10_000 }).toBeGreaterThan(0);
-    await (await shownWindows(app, "#alert"))[0].keyboard.press("Enter");
-    await expect.poll(screens, { timeout: 10_000 }).toBe(0);
-  }
-  await app.locator("[data-guide-next]").click();
 
   // Over the app: a space made for real is seen done, and the guide goes on by itself.
   const coach = app.locator("[data-coach]");
@@ -1341,6 +1324,27 @@ test("the getting-started guide runs again from the settings, keeps its place an
   await app.locator("[data-play-go]").click();
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
   await expect(app.locator(`[data-now="${planned[0].id}"]`)).toHaveAttribute("data-state", "running");
+
+  // Both kinds of reminders, tried for real from the coach (out of the corner they show in), each answered.
+  await expect(coach).toHaveAttribute("data-coach", "reminders");
+  await expect(app.locator("[data-nav=alerts]")).toHaveAttribute("aria-current", "page");
+  const box = (await coach.boundingBox())!;
+  expect(box.y).toBeLessThan(100);
+  if (await screenIsFree(app)) {
+    await coach.locator("[data-guide-reminder=normal]").click();
+    const cards = async () => (await shownWindows(app, "#reminder")).length;
+    await expect.poll(cards, { timeout: 10_000 }).toBe(1);
+    const card = (await shownWindows(app, "#reminder"))[0];
+    await takesClicks(card);
+    await card.locator("[data-reminder-done]").click();
+    await expect.poll(cards, { timeout: 10_000 }).toBe(0);
+    await coach.locator("[data-guide-reminder=important]").click();
+    const screens = async () => (await shownWindows(app, "#alert")).length;
+    await expect.poll(screens, { timeout: 10_000 }).toBeGreaterThan(0);
+    await (await shownWindows(app, "#alert"))[0].keyboard.press("Enter");
+    await expect.poll(screens, { timeout: 10_000 }).toBe(0);
+    await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+  } else await coach.locator("[data-guide-skip]").click();
 
   // The other places open from the coach.
   await expect(coach).toHaveAttribute("data-coach", "places");

@@ -534,6 +534,50 @@ test("Today: a session to fit in is given a time from its card, not by dragging 
   await expect(app.locator(`[data-session-block="${s.id}"]`)).toBeVisible();
 });
 
+test("Today: a session of the day dropped on \"to fit in\" loses its time, and Undo gives it back", async ({ app }) => {
+  const hour = new Date().getHours();
+  test.skip(hour >= 22, "Too late in the day for a session still to come.");
+  const at = (h: number) => `${String(h).padStart(2, "0")}:00`;
+  const s = await invoke<Session>(app, "session_create", {
+    input: { title: "e2e back to fit", day: day(0), start: at(hour + 1), end: at(hour + 2), color: "violet", page_ids: [], alert_start: true, alert_end: false },
+  });
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-nav=today]").click();
+  const block = app.locator(`[data-agenda] [data-session-block="${s.id}"]`);
+  await block.scrollIntoViewIfNeeded();
+  const zone = app.locator("[data-fit-drop]");
+  const press = async () => {
+    const b = (await block.boundingBox())!;
+    const z = (await zone.boundingBox())!;
+    await app.mouse.move(b.x + b.width / 2, b.y + 10);
+    await app.mouse.down();
+    await app.mouse.move(b.x + b.width / 2 + 8, b.y + 18, { steps: 3 });
+    await app.mouse.move(z.x + z.width / 2, z.y + z.height / 2, { steps: 12 });
+  };
+
+  // Over the list, it lights up; Escape leaves the session where it was.
+  await press();
+  await expect(zone).toHaveAttribute("data-drop-over", "");
+  await app.keyboard.press("Escape");
+  await app.mouse.up();
+  await expect(zone).not.toHaveAttribute("data-drop-over");
+  expect((await plannedAs(app, "e2e back to fit"))?.start).toBe(at(hour + 1));
+
+  // Dropped there, it keeps its day and waits to be fitted in, its ring with its time gone.
+  await press();
+  await app.mouse.up();
+  await expect.poll(async () => {
+    const p = await plannedAs(app, "e2e back to fit");
+    return p && [p.day, p.start, p.end, p.alert_start];
+  }).toEqual([day(0), null, null, false]);
+  await expect(app.locator(`[data-fit="${s.id}"]`)).toBeVisible();
+  await expect(block).toHaveCount(0);
+
+  await app.locator("[data-toast-undo]").click();
+  await expect.poll(async () => (await plannedAs(app, "e2e back to fit"))?.start).toBe(at(hour + 1));
+  await expect(app.locator(`[data-fit="${s.id}"]`)).toHaveCount(0);
+});
+
 test("Today: dragging on the day plans a session there", async ({ app }) => {
   await app.locator("[data-nav=today]").click();
   const scroller = app.locator("[data-agenda]");

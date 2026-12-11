@@ -21,7 +21,8 @@ import { useMoveSession } from "../lib/useMoveSession";
 
 /**
  * "To fit in today": the day's sessions with no set time, waiting for one. A click
- * opens a session's card, where it is given a time.
+ * opens a session's card, where it is given a time; a block of the day dropped on
+ * it loses its time (`data-fit-drop`, see DayAgenda).
  */
 function FitList({ list, day, onOpen }: { list: Session[]; day: Session[]; onOpen: (s: Session) => void }) {
   const { t, intl } = useI18n();
@@ -42,7 +43,11 @@ function FitList({ list, day, onOpen }: { list: Session[]; day: Session[]; onOpe
   };
 
   return (
-    <aside className="flex min-h-0 min-w-0 flex-col gap-2.5" aria-labelledby="fit-title">
+    <aside
+      data-fit-drop
+      className="-m-2 flex min-h-0 min-w-0 flex-col gap-2.5 rounded-2xl p-2 outline-2 outline-transparent transition-[background-color,outline-color] outline-dashed data-[drop-over]:bg-info-bg/60 data-[drop-over]:outline-info/50"
+      aria-labelledby="fit-title"
+    >
       <div className="flex h-7 items-center gap-2">
         <h2 id="fit-title" className="flex-1 text-[13px] font-medium text-muted">
           {t("today.fit")}
@@ -215,6 +220,8 @@ export function Today({ status }: { status: AppStatus | null }) {
             onCreate={(day, start, end) => openCard({ input: newInput(day, start, end), pages: [], anchor: "[data-agenda-preview]" })}
             onOpen={(s) => open(s, `[data-agenda] [data-session-block="${s.id}"]`)}
             onChange={save}
+            // Dropped on "to fit in", a session keeps its day and loses its time.
+            onUnplan={(s) => void moveTo(s, today, null, null).catch((e) => console.warn("[vity] session", e))}
             action={
               <button
                 type="button"

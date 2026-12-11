@@ -70,7 +70,8 @@ function columns(list: Timed[], at: (s: Timed) => [number, number]) {
 type Drag =
   | { kind: "create"; from: number; to: number }
   /** `to`: the day it is over (a week's other column), `dx` how far that column is. */
-  | { kind: "move"; id: number; grab: number; start: number; len: number; moved: boolean; to: string; dx: number }
+  /** `unplan`: over the "to fit in" list (`[data-fit-drop]`), where it would lose its time. */
+  | { kind: "move"; id: number; grab: number; start: number; len: number; moved: boolean; to: string; dx: number; unplan: boolean }
   | { kind: "resize"; id: number; start: number; end: number };
 
 /** Re-renders every half minute, for the line of the current time. */
@@ -97,7 +98,21 @@ type ColumnProps = {
   onOpen: (s: Session) => void;
   /** A block moved (maybe to another day of the week) or resized; a promise that fails puts it back. */
   onChange: (s: Session, start: string, end: string, day: string) => Promise<unknown> | void;
+  /** Given, a block still to come dropped on the "to fit in" list (`[data-fit-drop]`) loses its time. */
+  onUnplan?: (s: Session) => void;
 };
+
+/** The "to fit in" list under a point, lit up while a block is over it. */
+const FIT_DROP = "[data-fit-drop]";
+function fitDropAt(x: number, y: number) {
+  const el = document.querySelector<HTMLElement>(FIT_DROP);
+  const box = el?.getBoundingClientRect();
+  return box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom ? el! : null;
+}
+function lightFitDrop(on: boolean) {
+  const el = document.querySelector<HTMLElement>(FIT_DROP);
+  if (el) el.toggleAttribute("data-drop-over", on);
+}
 
 /**
  * One day, hour by hour. Sessions are blocks in their colour; reminders are small
@@ -115,6 +130,7 @@ export function AgendaColumn({
   onCreate,
   onOpen,
   onChange,
+  onUnplan,
   compact = false,
 }: ColumnProps & { compact?: boolean }) {
   const { t } = useI18n();
@@ -175,6 +191,7 @@ export function AgendaColumn({
       e.preventDefault();
       press.current = null;
       scrollWhileDragging(null);
+      lightFitDrop(false);
       setDrag(null);
     };
     window.addEventListener("keydown", onKey, true);
@@ -194,7 +211,7 @@ export function AgendaColumn({
       if (box.bottom - y <= EDGE && (canMove(s) || s.state === "running" || s.state === "paused")) {
         target = { kind: "resize", id: s.id, start, end };
       } else {
-        target = { kind: "move", id: s.id, grab: minuteAt(y) - start, start, len: end - start, moved: false, to: day, dx: 0 };
+        target = { kind: "move", id: s.id, grab: minuteAt(y) - start, start, len: end - start, moved: false, to: day, dx: 0, unplan: false };
       }
     } else {
       const at = Math.floor(minuteAt(y) / SNAP) * SNAP;
@@ -216,12 +233,16 @@ export function AgendaColumn({
     } else {
       const s = timed.find((x) => x.id === d.id)!;
       if (!canMove(s)) return;
+      // Over "to fit in": it stays drawn where it was, the list lit up to take it.
+      const unplan = !!onUnplan && fitDropAt(x, y) !== null;
+      lightFitDrop(unplan);
+      if (unplan) return setDrag({ ...d, moved: true, unplan });
       // Its end stays within the day (23:59 at most): a block keeps its length.
       const last = Math.floor((DAY_END - 1 - d.len) / SNAP) * SNAP;
       const start = Math.max(0, Math.min(last, snap(at - d.grab)));
       const col = columnAt(x);
       const dx = col.getBoundingClientRect().left - track.current!.getBoundingClientRect().left;
-      setDrag({ ...d, start, moved: true, to: col.dataset.agendaTrack!, dx });
+      setDrag({ ...d, start, moved: true, to: col.dataset.agendaTrack!, dx, unplan });
     }
   };
   const scrollWhileDragging = useEdgeScroll(track, follow);
@@ -231,13 +252,15 @@ export function AgendaColumn({
     if (!p) return;
     if (!drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_START) return;
     follow(e.clientX, e.clientY);
-    scrollWhileDragging({ x: e.clientX, y: e.clientY });
+    // Over "to fit in", the hours stay put.
+    scrollWhileDragging(onUnplan && fitDropAt(e.clientX, e.clientY) ? null : { x: e.clientX, y: e.clientY });
   };
 
   const onTrackUp = () => {
     const p = press.current;
     press.current = null;
     scrollWhileDragging(null);
+    lightFitDrop(false);
     const d = drag ?? p?.target;
     setDrag(null);
     if (!p || !d) return;
@@ -251,6 +274,8 @@ export function AgendaColumn({
     if (!s) return;
     if (d.kind === "resize") {
       if (d.end !== place(s)[1]) land(s, fromMin(d.start), fromMin(d.end));
+    } else if (d.unplan) {
+      onUnplan?.(s);
     } else if (d.moved && d.to !== day) {
       setAway(s.id);
       Promise.resolve(onChange(s, fromMin(d.start), fromMin(d.start + d.len), d.to)).catch((e) => {

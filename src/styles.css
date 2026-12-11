@@ -440,6 +440,35 @@ mark {
   padding: 0 4px;
   border-radius: 999px;
 }
+/* The month's "+": on the day's right, shown while the day is hovered or it has focus.
+   Placed against the whole day, not its number (FullCalendar positions the number). */
+.fc-dayGridMonth-view .fc-daygrid-day-number {
+  position: static;
+}
+.vity-day-add {
+  position: absolute;
+  z-index: 4;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 17px;
+  line-height: 1;
+  color: var(--color-muted);
+  opacity: 0;
+  transition: opacity 0.12s, background-color 0.12s;
+}
+.fc-daygrid-day:hover .vity-day-add,
+.vity-day-add:focus-visible {
+  opacity: 1;
+}
+.vity-day-add:hover {
+  background: var(--color-soft-2);
+  color: var(--color-ink);
+}
 .fc-day-today .vity-day-num {
   background: var(--color-ink);
   color: #fff;

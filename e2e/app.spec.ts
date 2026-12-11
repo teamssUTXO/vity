@@ -23,9 +23,13 @@ test("a day's card plans a session there; dragged onto another day, it opens in 
   const other = day(2);
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
-  await app.locator(`td[data-date="${today}"] .fc-daygrid-day-top`).click();
-
-  // A press on the day opens a card beside it, ready to type in; Enter plans.
+  // A press on the day only picks it; its "+", shown on hover, opens a card beside it,
+  // ready to type in; Enter plans.
+  const cell = app.locator(`td[data-date="${today}"]`);
+  await cell.locator(".fc-daygrid-day-top").click();
+  await expect(app.locator("[data-session-card]")).toHaveCount(0);
+  await cell.hover();
+  await cell.locator(".vity-day-add").click();
   const card = app.locator("[data-session-card]");
   await expect(card).toHaveAttribute("data-session-card", "new");
   await expect(app.locator("[data-session-title]")).toBeFocused();
@@ -271,9 +275,8 @@ test("the month: a day's list and the New session button plan by a card; a chip 
   const card = app.locator("[data-session-card]");
   const title = app.locator("[data-session-title]");
 
-  // A day picked (its card left with Escape), its list plans one more, at set times.
+  // A day picked, its list plans one more, at set times.
   await app.locator(`td[data-date="${first}"] .fc-daygrid-day-top`).click();
-  await app.keyboard.press("Escape");
   await app.locator("[data-day-add]").click();
   await title.fill("e2e month planned");
   await card.locator("[data-session-timed=true]").click();
@@ -369,10 +372,9 @@ test("a session repeats every day; changed from one on, then deleted with the ne
   });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
-  // Its day picked (the card it opens left with Escape), then the session's row: its card.
+  // Its day picked, then the session's row: its card.
   const open = async (offset: number, title: string) => {
     await app.locator(`td[data-date="${day(offset)}"] .fc-daygrid-day-top`).click();
-    await app.keyboard.press("Escape");
     await app.locator("main section [data-day-session]", { hasText: title }).click();
     await expect(app.locator("[data-session-title]")).toHaveValue(title);
   };

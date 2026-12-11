@@ -305,14 +305,18 @@ export function CalendarView() {
   };
 
   /**
-   * Day cell: its number. In the year, on its corner, how many sessions it has
+   * Day cell: its number, and in the month a "+" (shown on hover, on its right so the
+   * number stays visible) to plan there. In the year, on its corner, how many sessions it has
    * (those still to do, or all of them once done: then grey); the month shows them.
    * Plain HTML, which FullCalendar draws itself: as React content, each of the
    * year's 400 days would be a React portal, and a new year took a second to show.
    */
   const dayCell = (arg: DayCellContentArg) => {
     const n = arg.date.getDate();
-    if (arg.view.type !== "multiMonthYear") return { html: `<span class="vity-day-num">${n}</span>` };
+    if (arg.view.type !== "multiMonthYear")
+      return {
+        html: `<span class="vity-day-num">${n}</span><button type="button" class="vity-day-add" aria-label="${t("session.new")}" title="${t("session.new")}">+</button>`,
+      };
     const c = counts.get(toIsoDay(arg.date));
     const mark = c ? `<i class="vity-day-mark ${c.open ? "" : "is-done"}" aria-hidden="true">${c.open || c.total}</i>` : "";
     return { html: `<span class="vity-mini-day">${n}${mark}</span>` };
@@ -475,10 +479,10 @@ export function CalendarView() {
                     dayHeaderFormat: { weekday: "narrow" },
                   },
                 }}
-                // A day of the month: a card to plan there. In the year, it is only picked.
+                // A day is picked: its sessions show beside. Its "+" plans a session there.
                 dateClick={(arg) => {
                   const day = toIsoDay(arg.date);
-                  if (arg.view.type === "dayGridMonth") plan(`.vity-cal-body td[data-date="${day}"]`, day);
+                  if ((arg.jsEvent.target as Element).closest(".vity-day-add")) plan(`.vity-cal-body td[data-date="${day}"] .vity-day-add`, day);
                   else setSelected(day);
                 }}
                 events={view === "dayGridMonth" ? events : []}

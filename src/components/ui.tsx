@@ -469,3 +469,12 @@ export function Snippet({ text }: { text: string }) {
     </>
   );
 }
+
+/** The mark of an important reminder: an exclamation mark, as tall as an icon. */
+export function ImportantMark({ className = "size-3" }: { className?: string }) {
+  return (
+    <span aria-hidden data-important-mark className={`grid shrink-0 place-items-center text-[1.1em] leading-none font-bold ${className}`}>
+      !
+    </span>
+  );
+}

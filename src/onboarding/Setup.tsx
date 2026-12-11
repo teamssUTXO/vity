@@ -3,17 +3,19 @@ import type { ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Lightbulb, ShieldCheck } from "lucide-react";
 import { DEFAULT_SHORTCUT, Keys } from "../components/ShortcutField";
 import { Logo } from "../components/TitleBar";
-import { Button, Row, Switch } from "../components/ui";
+import { Button, ImportantMark, Row, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import type { HotkeyStatus } from "../lib/api";
+import { alerts } from "../lib/alerts";
 import { useBump, useData } from "../lib/data";
+import { todayIso } from "../lib/dates";
 import { onboarding, type Profile } from "../lib/onboarding";
 import { useAutostart, useBarEnabled, useCarryOver } from "../lib/settings";
 import { FLAGS } from "./Flags";
 import type { Guide } from "./Guide";
 import { Progress } from "./Guide";
 import { HotkeyPicker } from "./HotkeyPicker";
-import { HabitsScene, HotkeyScene, NameScene, PracticeScene, ReadyScene, WelcomeScene, type HotkeyPhase } from "./Scenes";
+import { HabitsScene, HotkeyScene, NameScene, PracticeScene, ReadyScene, RemindersScene, WelcomeScene, type HotkeyPhase } from "./Scenes";
 import { STEPS, type CoachStep } from "./steps";
 
 /** `go`: green, and once pressed it shows its check a beat before going on. */
@@ -390,6 +392,47 @@ function Habits({ guide, next }: { guide: Guide; next: () => void }) {
   );
 }
 
+/**
+ * Both kinds of reminders, tried for real: each button rings one now, a card in
+ * the corner or the whole screen, to be answered like any other.
+ */
+function Reminders({ guide, next }: { guide: Guide; next: () => void }) {
+  const { t } = useI18n();
+  const [tried, setTried] = useState<"normal" | "important" | null>(null);
+  const ring = async (important: boolean) => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    await alerts.create({
+      message: t(important ? "guide.remindersImportantMessage" : "alerts.testMessage"),
+      fire_at: `${todayIso()}T${pad(d.getHours())}:${pad(d.getMinutes())}`,
+      recurrence: null,
+      page_id: null,
+      important,
+    });
+    setTried(important ? "important" : "normal");
+  };
+  return (
+    <Frame
+      guide={guide}
+      title={t("guide.remindersTitle")}
+      lead={t("guide.remindersLead")}
+      scene={<RemindersScene tried={tried} />}
+      primary={{ label: t("guide.next"), run: next }}
+    >
+      <div className="flex flex-wrap gap-2">
+        <Button data-guide-reminder="normal" onClick={() => void ring(false)}>
+          <Bell aria-hidden className="size-3.5" />
+          {t("guide.remindersTry")}
+        </Button>
+        <Button data-guide-reminder="important" onClick={() => void ring(true)}>
+          <ImportantMark className="size-3.5" />
+          {t("guide.remindersTryImportant")}
+        </Button>
+      </div>
+    </Frame>
+  );
+}
+
 /** What the guide shows next, in the app itself. */
 const PRACTICE = STEPS.filter((s): s is CoachStep => s.kind === "coach" && s.chapter === "basics");
 
@@ -463,6 +506,8 @@ export function Setup({ guide, hotkey }: { guide: Guide; hotkey: HotkeyStatus | 
       return <Hotkey guide={guide} next={next} hotkey={hotkey} />;
     case "habits":
       return <Habits guide={guide} next={next} />;
+    case "reminders":
+      return <Reminders guide={guide} next={next} />;
     case "practice":
       return <Practice guide={guide} next={next} hotkey={hotkey} />;
     case "ready":

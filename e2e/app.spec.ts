@@ -1134,7 +1134,15 @@ test("the getting-started guide runs again from the settings, keeps its place an
   const untitled = async () => (await all()).filter((p) => !p.title).map((p) => p.id);
   const before = new Set(await untitled());
   const existing = new Set((await all()).map((p) => p.id));
+  type Reminder = { id: number; message: string };
+  const reminders = async () => [
+    ...(await invoke<Reminder[]>(app, "alerts_list")).map((a) => a.id),
+    ...(await invoke<{ alert_id: number | null }[]>(app, "alerts_recent", { limit: 50 })).map((a) => a.alert_id),
+  ];
+  const remindersBefore = new Set(await reminders());
   restore.push(async () => {
+    // The reminders tried in the guide.
+    for (const id of new Set(await reminders())) if (id !== null && !remindersBefore.has(id)) await invoke(app, "alert_delete", { id });
     await invoke(app, "profile_set", { profile });
     if ((await step()) !== null) await invoke(app, "onboarding_finish");
     // A note made by the test but not named yet (it stopped before): named for the clean-up.
@@ -1160,6 +1168,23 @@ test("the getting-started guide runs again from the settings, keeps its place an
   await app.locator("[data-guide-skip]").click();
   await app.locator("[data-guide-skip]").click();
   await expect(app.locator("[data-guide=habits]")).toBeVisible();
+  await app.locator("[data-guide-next]").click();
+  // Both kinds of reminders, tried for real: a card in the corner, then the whole screen, each answered.
+  await expect(app.locator("[data-guide=reminders]")).toBeVisible();
+  if (await screenIsFree(app)) {
+    await app.locator("[data-guide-reminder=normal]").click();
+    const cards = async () => (await shownWindows(app, "#reminder")).length;
+    await expect.poll(cards, { timeout: 10_000 }).toBe(1);
+    const card = (await shownWindows(app, "#reminder"))[0];
+    await takesClicks(card);
+    await card.locator("[data-reminder-done]").click();
+    await expect.poll(cards, { timeout: 10_000 }).toBe(0);
+    await app.locator("[data-guide-reminder=important]").click();
+    const screens = async () => (await shownWindows(app, "#alert")).length;
+    await expect.poll(screens, { timeout: 10_000 }).toBeGreaterThan(0);
+    await (await shownWindows(app, "#alert"))[0].keyboard.press("Enter");
+    await expect.poll(screens, { timeout: 10_000 }).toBe(0);
+  }
   await app.locator("[data-guide-next]").click();
   // All set: the move to the app, with what is set ticked.
   await expect(app.locator("[data-guide=practice]")).toContainText("e2e Ada");

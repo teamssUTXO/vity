@@ -4,7 +4,7 @@ import { Bell, Check, ChevronDown, ChevronRight, Clock, Repeat, Trash2 } from "l
 import { DatePicker } from "../components/DatePicker";
 import { NoteLink } from "../components/NoteLink";
 import { TimePicker } from "../components/TimePicker";
-import { Button, IconButton, Menu } from "../components/ui";
+import { Button, IconButton, ImportantMark, Menu } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { alerts as api, nextTime, RECURRENCES, type Alert, type AlertAction, type AlertLogEntry, type Recurrence } from "../lib/alerts";
@@ -194,7 +194,7 @@ function Composer({ draft, setDraft, onClose }: { draft: Draft; setDraft: Dispat
             draft.important ? "bg-ink text-white" : "text-muted hover:bg-soft hover:text-ink"
           }`}
         >
-          <Bang className="size-3.5" />
+          <ImportantMark className="size-3.5" />
           {t("alerts.important")}
         </button>
         <div className="ml-auto flex gap-1.5">
@@ -214,15 +214,6 @@ function Composer({ draft, setDraft, onClose }: { draft: Draft; setDraft: Dispat
 }
 
 /** What else a reminder carries, as quiet tags under its words. */
-/** The mark of an important reminder: an exclamation mark, as tall as an icon. */
-function Bang({ className = "size-3" }: { className?: string }) {
-  return (
-    <span aria-hidden data-important-mark className={`grid shrink-0 place-items-center text-[1.1em] leading-none font-bold ${className}`}>
-      !
-    </span>
-  );
-}
-
 function Tag({ icon, children, className = "text-muted" }: { icon: ReactNode; children: ReactNode; className?: string }) {
   return <span className={`inline-flex items-center gap-1 [&>svg]:size-3 ${className}`}>{icon}{children}</span>;
 }
@@ -255,7 +246,7 @@ function Row({ alert, next, onEdit }: { alert: Alert; next: boolean; onEdit: () 
               </Tag>
             )}
             {alert.recurrence && <Tag icon={<Repeat aria-hidden />}>{t(REPEAT_LABEL[alert.recurrence])}</Tag>}
-            {alert.important && <Tag icon={<Bang />}>{t("alerts.important")}</Tag>}
+            {alert.important && <Tag icon={<ImportantMark />}>{t("alerts.important")}</Tag>}
             {alert.page_id && alert.page_title !== null && (
               <span className="relative z-10 min-w-0 text-muted">
                 <NoteLink note={{ id: alert.page_id, title: alert.page_title, space_id: null }} />
@@ -360,7 +351,6 @@ function Recent({ list }: { list: AlertLogEntry[] }) {
 /** Reminders: write one, see what is coming day by day, and what was answered lately. */
 export function AlertsView() {
   const { t } = useI18n();
-  const bump = useBump();
   useMinuteTick();
   // N: straight to writing a new one.
   useShortcuts({ add: () => document.querySelector<HTMLElement>("[data-alert-form=new] [data-alert-message]")?.focus() });
@@ -374,26 +364,9 @@ export function AlertsView() {
   /** The reminder open in its row, being changed. */
   const [edit, setEdit] = useState<Draft | null>(null);
 
-  const test = async () => {
-    const d = new Date();
-    await api.create({
-      message: t("alerts.testMessage"),
-      fire_at: `${todayIso()}T${pad(d.getHours())}:${pad(d.getMinutes())}`,
-      recurrence: null,
-      page_id: null,
-    });
-    bump();
-  };
-
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-10 py-10">
-      <div className="flex items-center justify-between gap-6">
-        <PageHeader title={t("nav.alerts")} />
-        <Button onClick={test} data-alert-test className="shrink-0 whitespace-nowrap">
-          <Bell className="size-3.5" />
-          {t("alerts.test")}
-        </Button>
-      </div>
+      <PageHeader title={t("nav.alerts")} />
 
       <Composer draft={draft} setDraft={setDraft} />
 

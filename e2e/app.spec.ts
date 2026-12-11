@@ -1,6 +1,10 @@
 import { spawnSync } from "node:child_process";
 import type { Page } from "@playwright/test";
 import { at, cleanup, day, expect, invoke, shownWindows, takesClicks, test, windows } from "./fixtures";
+import { TINT } from "../src/lib/sessions";
+
+/** "#e11d48" as computed styles give it, "rgb(225, 29, 72)". */
+const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
 
 type Session = { id: number; title: string; state: string };
 
@@ -1093,6 +1097,9 @@ test("a space takes an icon and a colour from its page; its notes show their nex
   await expect
     .poll(async () => (await invoke<{ id: number; icon: string | null; color: string }[]>(app, "spaces_list")).find((s) => s.id === space.id))
     .toMatchObject({ icon: "rocket", color: "rose" });
+  // Its colour marks it: its row in the sidebar while open, the icons of its notes.
+  await expect(app.locator(`[data-drop-place="${space.id}"]`)).toHaveCSS("background-color", rgb(TINT.rose.bg));
+  await expect(app.locator(`[data-page-row="${page.id}"] svg`).first()).toHaveCSS("color", rgb(TINT.rose.ink));
 });
 
 test("the keyboard goes everywhere: pages, the shortcuts help, the calendar, a new session or reminder", async ({ app }) => {

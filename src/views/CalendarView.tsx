@@ -350,9 +350,22 @@ export function CalendarView() {
     fromIsoDay(week[0]),
     fromIsoDay(week[6]),
   );
+  /** Back to today: sliding the way the arrows would, when today is in another period. */
   const goToday = () => {
-    api()?.today();
-    setSelected(today);
+    const back = () => {
+      api()?.today();
+      setSelected(today);
+    };
+    const shown = api()?.view;
+    const now = fromIsoDay(today);
+    const dir =
+      view === "week" ? Math.sign(weekOf(today)[0].localeCompare(week[0]))
+      : !shown ? 0
+      : now < shown.currentStart ? -1
+      : now >= shown.currentEnd ? 1
+      : 0;
+    if (dir === 0) back();
+    else animate(dir > 0 ? "next" : "prev", back);
   };
   useShortcuts({
     calToday: goToday,
@@ -396,7 +409,6 @@ export function CalendarView() {
             <Plus aria-hidden className="size-[14px]" />
             {t("session.new")}
           </Button>
-          {/* Same view, another day: no animation. */}
           <Button data-cal-today title={withKeys(t("calendar.today"), "calToday")} aria-keyshortcuts={ariaKeys("calToday")} onClick={goToday}>
             {t("calendar.today")}
           </Button>

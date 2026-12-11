@@ -138,6 +138,40 @@ test("the arrows to the previous and next period come first, before the title th
   await expect(title).toHaveText(month);
 });
 
+test("Today slides back the way time goes: from a later period leftwards, from an earlier one rightwards", async ({ app }) => {
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-view=dayGridMonth]").click();
+  await app.locator("[data-cal-today]").click();
+  const title = app.locator(".vity-cal-title");
+  const next = app.getByRole("button", { name: /^(Next|Suivant)$/ });
+  const prev = app.getByRole("button", { name: /^(Previous|Précédent)$/ });
+  // The slide a press on Today starts, read as it starts.
+  const pressToday = () =>
+    app.evaluate(() => {
+      document.querySelector<HTMLElement>("[data-cal-today]")!.click();
+      return document.documentElement.dataset.vt ?? "none";
+    });
+  const shown = async () => {
+    await app.waitForFunction(() => !document.documentElement.dataset.vt);
+    return title.textContent();
+  };
+
+  for (const view of ["dayGridMonth", "week"]) {
+    await app.locator(`[data-view=${view}]`).click();
+    const now = await shown();
+    expect(await pressToday()).toBe("none");
+    await next.click();
+    await next.click();
+    await shown();
+    expect(await pressToday()).toBe("prev");
+    expect(await shown()).toBe(now);
+    await prev.click();
+    await shown();
+    expect(await pressToday()).toBe("next");
+    expect(await shown()).toBe(now);
+  }
+});
+
 const plannedAs = async (app: Page, title: string) =>
   (await invoke<Planned[]>(app, "sessions_list", { from: day(-1), to: day(10) })).find((s) => s.title === title);
 

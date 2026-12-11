@@ -224,4 +224,19 @@ export function seedSessions(ctx: Ctx, notes: { review: number; printer: number;
   plan({ title: "", day: day(0), page_ids: [notes.dentist] });
   plan({ title: "Write the release notes", day: day(2), start: "10:00", end: "11:30", alert_start: true });
   plan({ title: "Team lunch", day: day(5) });
+  // The days before, gone by, for the review to show; each coloured by a note of its space when there is one.
+  const noteIn = (color: Color) => ctx.notes().find((n) => n.space_id !== null && ctx.spaceColor(n.space_id) === color)?.id;
+  const was = (ago: number, start: string, end: string, title: string, color: Color, state: Session["state"], worked = toMin(end) - toMin(start)) => {
+    const note = noteIn(color);
+    const made = plan({ title, day: day(-ago), start, end, color: note ? null : color, page_ids: note ? [note] : [] });
+    const r = rows.find((x) => x.id === made.id)!;
+    r.state = state;
+    if (worked) r.runs.push({ from: `${day(-ago)}T${start}:00`, to: `${day(-ago)}T${fromMin(toMin(start) + worked)}:00` });
+  };
+  for (const ago of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+    was(ago, "08:30", ago % 3 ? "11:00" : "10:00", ago % 2 ? "Sync engine" : "Review redesign", "indigo", "done");
+    if (ago % 4 !== 3) was(ago, "14:00", "15:30", "Network course", "teal", ago % 5 ? "done" : "skipped");
+    if (ago % 2) was(ago, "18:00", "18:45", "Sport", "rose", ago === 5 ? "missed" : "done");
+    if (ago % 3 === 1) was(ago, "16:00", "17:00", "Vegetable garden", "green", "stopped", 35);
+  }
 }

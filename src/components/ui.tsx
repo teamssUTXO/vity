@@ -159,18 +159,21 @@ export function Button({
   );
 }
 
+/** `tone="danger"`: red, for what cannot be undone. */
 export function IconButton({
   label,
+  tone,
   className = "",
   ...props
-}: ComponentProps<"button"> & { label: string }) {
+}: ComponentProps<"button"> & { label: string; tone?: "danger" }) {
+  const color = tone === "danger" ? "text-danger hover:bg-danger/10" : "text-muted hover:bg-soft-2 hover:text-ink";
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
       {...props}
-      className={`grid size-7 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-soft-2 hover:text-ink [&>svg]:size-[15px] ${className}`}
+      className={`grid size-7 shrink-0 place-items-center rounded-md ${color} transition-colors [&>svg]:size-[15px] ${className}`}
     />
   );
 }

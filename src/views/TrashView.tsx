@@ -17,7 +17,7 @@ export function TrashView() {
       <div className="flex items-end justify-between gap-4">
         <PageHeader title={t("nav.trash")}>{t("trash.hint")}</PageHeader>
         {pages && pages.length > 0 && (
-          <Button onClick={() => setConfirm("all")}>
+          <Button variant="danger" data-trash-empty onClick={() => setConfirm("all")}>
             <Trash2 aria-hidden className="size-[14px]" />
             {t("trash.emptyAll")}
           </Button>
@@ -51,7 +51,7 @@ export function TrashView() {
                   <RotateCcw aria-hidden className="size-[14px]" />
                   {t("common.restore")}
                 </Button>
-                <IconButton label={t("trash.deleteForever")} onClick={() => setConfirm(p)}>
+                <IconButton label={t("trash.deleteForever")} tone="danger" data-trash-delete={p.id} onClick={() => setConfirm(p)}>
                   <Trash2 />
                 </IconButton>
               </li>

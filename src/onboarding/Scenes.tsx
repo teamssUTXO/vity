@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   Bell,
   CalendarDays,
+  FileText,
   Check,
   CloudOff,
   CornerDownRight,
@@ -10,6 +11,8 @@ import {
   Laptop,
   Lightbulb,
   Lock,
+  Plug,
+  Sparkles,
   Sun,
   UserX,
 } from "lucide-react";
@@ -291,6 +294,60 @@ const WindowsMark = () => (
     <path d="M0 0h7.5v7.5H0zM8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zM8.5 8.5H16V16H8.5z" />
   </svg>
 );
+
+/**
+ * An assistant asked to note an idea: not plugged in, it has nothing to answer;
+ * plugged in, it notes it in vity, and the note shows up.
+ */
+export function AssistantScene({ connected }: { connected: boolean }) {
+  const { t } = useI18n();
+  return (
+    <div className="flex w-[380px] flex-col gap-4">
+      <div className={`flex flex-col gap-4 p-5 ${CARD}`}>
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2 text-[13px] font-semibold">
+            <Sparkles aria-hidden className="size-4" />
+            Claude
+          </span>
+          <span
+            key={`pill-${connected}`}
+            className={`animate-pop inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] ${connected ? "bg-ok-bg font-medium text-ok" : "bg-soft text-muted"}`}
+          >
+            {connected ? <Check aria-hidden className="size-3" /> : <Plug aria-hidden className="size-3" />}
+            {t(connected ? "guide.sceneLinked" : "guide.sceneNotLinked")}
+          </span>
+        </div>
+        <p className="ml-auto max-w-[280px] rounded-2xl bg-soft px-3.5 py-2.5 text-[13px] leading-relaxed">{t("guide.sampleAsk")}</p>
+        {connected ? (
+          <div className="animate-pop flex flex-col gap-2">
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-md border border-line px-2 py-1 font-mono text-[11px] text-muted">
+              <Plug aria-hidden className="size-3" />
+              vity · create_note
+            </span>
+            <p className="text-[13px] leading-relaxed">{t("guide.sampleAnswer")}</p>
+          </div>
+        ) : (
+          <span className="flex gap-1 py-1.5" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="size-1.5 animate-pulse rounded-full bg-line-strong" style={{ animationDelay: `${i * 200}ms` }} />
+            ))}
+          </span>
+        )}
+      </div>
+      {connected && (
+        <div className={`animate-pop flex items-center gap-3 px-3.5 py-3 ${CARD}`}>
+          <FileText aria-hidden className="size-4" style={{ color: TINT.teal.ink }} />
+          <span className="flex flex-col">
+            <span className="text-[13.5px] font-medium">{t("guide.sampleNewIdea")}</span>
+            <span className="text-[12px] text-muted">
+              {t("guide.sampleSpace")} · {t("pageStatus.idea")}
+            </span>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /**
  * What the user made on the way, around vity: their space, their session of

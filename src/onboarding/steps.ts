@@ -7,7 +7,7 @@ import type { Session } from "../lib/sessions";
  * words in the dictionaries), nothing else to wire.
  *
  * - `screen` steps take the whole window (see Setup): the pitch, the name, the
- *   shortcut tried for real, the habits, and the end.
+ *   shortcut tried for real, the habits, an AI assistant plugged in, and the end.
  * - `coach` steps leave the app in front and point at a part of it (see Coach):
  *   the user does the thing for real; seen done (`task`), the guide goes on.
  */
@@ -31,10 +31,10 @@ export type Task = { label: MessageKey; done: (now: Watch, then: Watch) => boole
 
 export type Chapter = "basics" | "more";
 
-export type ScreenStep = { id: "welcome" | "name" | "hotkey" | "habits" | "ready"; kind: "screen" };
+export type ScreenStep = { id: "welcome" | "name" | "hotkey" | "habits" | "assistant" | "ready"; kind: "screen" };
 
 export type CoachStep = {
-  id: "space" | "note" | "write" | "plan" | "start" | "reminders" | "review" | "calendar" | "assistant";
+  id: "space" | "note" | "write" | "plan" | "start" | "reminders" | "review" | "calendar";
   kind: "coach";
   chapter: Chapter;
   title: MessageKey;
@@ -154,7 +154,7 @@ export const STEPS: Step[] = [
     route: () => ({ view: "review" }),
   },
   { id: "calendar", kind: "coach", chapter: "more", title: "guide.calendarTitle", body: "guide.calendarBody", route: () => ({ view: "calendar" }) },
-  { id: "assistant", kind: "coach", chapter: "more", title: "guide.assistantTitle", body: "guide.assistantBody", target: ["[data-nav=mcp]"] },
+  { id: "assistant", kind: "screen" },
   { id: "ready", kind: "screen" },
 ];
 

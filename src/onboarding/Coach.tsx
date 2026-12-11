@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Bell, Check, Plug, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, Check, X } from "lucide-react";
 import { Button, IconButton, ImportantMark } from "../components/ui";
 import { useI18n } from "../i18n";
 import { alerts } from "../lib/alerts";
@@ -79,10 +79,9 @@ function ring(message: string, important: boolean) {
   return alerts.create({ message, fire_at: `${todayIso()}T${pad(d.getHours())}:${pad(d.getMinutes())}`, recurrence: null, page_id: null, important });
 }
 
-/** More for a step than its words: reminders to try, a way to connect. */
+/** More for a step than its words: reminders to try. */
 function Extra({ step, onTried }: { step: CoachStep; onTried: (kind: Kind) => void }) {
   const { t } = useI18n();
-  const { go } = useRoute();
   if (step.id === "reminders") {
     const kinds: { kind: Kind; icon: ReactNode; name: string; where: string; label: string; message: string }[] = [
       {
@@ -126,14 +125,6 @@ function Extra({ step, onTried }: { step: CoachStep; onTried: (kind: Kind) => vo
           </button>
         ))}
       </div>
-    );
-  }
-  if (step.id === "assistant") {
-    return (
-      <Button className="mt-4" data-coach-connect onClick={() => go({ view: "settings", tab: "ai" })}>
-        <Plug aria-hidden className="size-[14px]" />
-        {t("guide.assistantConnect")}
-      </Button>
     );
   }
   return null;

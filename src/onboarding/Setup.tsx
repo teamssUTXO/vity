@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Bell, CalendarDays, Lightbulb, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Lightbulb, ShieldCheck } from "lucide-react";
+import { CopyBlock, useClients, type Client } from "../components/Connect";
 import { DEFAULT_SHORTCUT, Keys } from "../components/ShortcutField";
 import { Logo } from "../components/TitleBar";
-import { Button, Row, Switch } from "../components/ui";
+import { Button, Row, Segmented, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import type { HotkeyStatus } from "../lib/api";
 import { useBump, useData } from "../lib/data";
+import { mcp } from "../lib/mcp";
 import { onboarding, type Profile } from "../lib/onboarding";
 import { useAutostart, useCarryOver } from "../lib/settings";
 import { FLAGS } from "./Flags";
 import type { Guide } from "./Guide";
 import { Progress } from "./Guide";
 import { HotkeyPicker } from "./HotkeyPicker";
-import { HabitsScene, HotkeyScene, NameScene, ReadyScene, WelcomeScene, type HotkeyPhase } from "./Scenes";
+import { AssistantScene, HabitsScene, HotkeyScene, NameScene, ReadyScene, WelcomeScene, type HotkeyPhase } from "./Scenes";
 
 type Action = { label: string; run: () => void; disabled?: boolean };
 
@@ -363,6 +365,61 @@ function Habits({ guide, next }: { guide: Guide; next: () => void }) {
   );
 }
 
+/**
+ * An AI assistant plugged in for real: the way for the one picked, then the
+ * assistant seen connecting (a client newer than the one known as it showed).
+ */
+function Assistant({ guide, next }: { guide: Guide; next: () => void }) {
+  const { t } = useI18n();
+  const { data: server } = useData(mcp.status, []);
+  const clients = useClients(server ?? undefined);
+  const [pick, setPick] = useState<Client["id"]>("claude-code");
+  const client = clients.find((c) => c.id === pick) ?? clients[0];
+  const [known, setKnown] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (server && known === undefined) setKnown(server.client?.at ?? null);
+  }, [server, known]);
+  const fresh = known !== undefined && server?.client && server.client.at !== known ? server.client : null;
+  return (
+    <Frame
+      guide={guide}
+      title={t("guide.assistantTitle")}
+      lead={t("guide.assistantLead")}
+      scene={<AssistantScene connected={!!fresh} />}
+      primary={{ label: t("guide.next"), run: next }}
+      skip={fresh ? undefined : { label: t("guide.tryLater"), run: next }}
+    >
+      <div className="flex flex-col gap-3">
+        <Segmented
+          label={t("guide.assistantPick")}
+          value={client.id}
+          options={clients.map((c) => ({ value: c.id, label: c.title, "data-guide-client": c.id }))}
+          onChange={setPick}
+        />
+        <span className="text-[13px] text-muted">{client.hint}</span>
+        {client.text !== undefined && <CopyBlock text={client.text} label={client.label} />}
+      </div>
+      <p
+        aria-live="polite"
+        data-guide-assistant={fresh ? "connected" : "waiting"}
+        className={`flex items-center gap-2.5 rounded-xl px-3.5 py-3 text-[13.5px] ${fresh ? "bg-ok-bg font-medium text-ok" : "bg-soft text-ink"}`}
+      >
+        {fresh ? (
+          <span aria-hidden className="vity-done grid size-5 shrink-0 place-items-center rounded-full bg-ok text-white">
+            <Check className="size-3" strokeWidth={3} />
+          </span>
+        ) : (
+          <span aria-hidden className="relative flex size-2 shrink-0">
+            <span className="absolute inset-0 animate-ping rounded-full bg-ink/40" />
+            <span className="relative size-2 rounded-full bg-ink" />
+          </span>
+        )}
+        {fresh ? t("guide.assistantConnected", { name: fresh.name }) : t("guide.assistantWaiting")}
+      </p>
+    </Frame>
+  );
+}
+
 function Ready({ guide, hotkey }: { guide: Guide; hotkey: HotkeyStatus | undefined }) {
   const { t } = useI18n();
   const { data: profile } = useData(onboarding.profile, []);
@@ -408,6 +465,8 @@ export function Setup({ guide, hotkey }: { guide: Guide; hotkey: HotkeyStatus | 
       return <Hotkey guide={guide} next={next} hotkey={hotkey} />;
     case "habits":
       return <Habits guide={guide} next={next} />;
+    case "assistant":
+      return <Assistant guide={guide} next={next} />;
     case "ready":
       return <Ready guide={guide} hotkey={hotkey} />;
     default:

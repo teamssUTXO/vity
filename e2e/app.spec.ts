@@ -1355,8 +1355,17 @@ test("the getting-started guide runs again from the settings, keeps its place an
   await expect(coach).toHaveAttribute("data-coach", "calendar");
   await expect(app.locator("[data-nav=calendar]")).toHaveAttribute("aria-current", "page");
   await coach.locator("[data-guide-next]").click();
-  await expect(coach).toHaveAttribute("data-coach", "assistant");
-  await coach.locator("[data-guide-next]").click();
+
+  // An assistant plugged in for real: the way to connect for the one picked, then it is seen connecting.
+  await expect(app.locator("[data-guide=assistant]")).toBeVisible();
+  await expect(app.locator("[data-guide-assistant=waiting]")).toBeVisible();
+  await expect(app.locator("[data-guide=assistant] pre")).toContainText("claude mcp add --scope user vity");
+  await app.locator("[data-guide-client=claude-desktop]").click();
+  await expect(app.locator("[data-guide=assistant] pre")).toContainText('"mcpServers"');
+  const hello = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "e2e guide client" } } };
+  spawnSync("src-tauri/target/debug/vity.exe", ["--mcp"], { input: `${JSON.stringify(hello)}\n`, encoding: "utf8" });
+  await expect(app.locator("[data-guide-assistant=connected]")).toContainText("e2e guide client", { timeout: 15_000 });
+  await app.locator("[data-guide-next]").click();
 
   // Picked up where it was after a restart of the window.
   await expect(app.locator("[data-guide=ready]")).toBeVisible();

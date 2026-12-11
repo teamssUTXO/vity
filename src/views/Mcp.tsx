@@ -1,25 +1,87 @@
-import { useMemo, useState } from "react";
-import type { ReactNode } from "react";
-import { ArrowRight, BellPlus, CalendarPlus, ChevronDown, FolderTree, Lightbulb, RotateCw, Search, Sparkles } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { ArrowRight, BellPlus, CalendarPlus, Check, ChevronDown, FolderTree, Lightbulb, RotateCw, Search, Sparkles, User } from "lucide-react";
+import { Logo } from "../components/TitleBar";
 import { Button, Segmented } from "../components/ui";
 import { useI18n } from "../i18n";
+import type { MessageKey } from "../i18n/en";
 import { useBump, useData } from "../lib/data";
 import { fromIsoDay, todayIso, toIsoDay } from "../lib/dates";
 import { mcp, type McpMade, type McpStatus } from "../lib/mcp";
 import { notes } from "../lib/notes";
+import { TINT } from "../lib/sessions";
 import { useRoute, type Route } from "../lib/route";
 
 type Kind = McpMade["kind"];
 type Filter = "all" | Kind;
 
-/** What an assistant can do with vity's tools, in the user's words. */
-const ABILITIES = [
-  { id: "capture", icon: <Lightbulb /> },
-  { id: "find", icon: <Search /> },
-  { id: "organize", icon: <FolderTree /> },
-  { id: "plan", icon: <CalendarPlus /> },
-  { id: "remind", icon: <BellPlus /> },
-] as const;
+/**
+ * One thing to ask, played back: the request, the vity tools the assistant calls on it
+ * (with what it called them on), its answer, and what it made.
+ */
+type Use = {
+  id: "capture" | "plan" | "find" | "remind" | "organize";
+  icon: ReactNode;
+  tools: { name: string; arg?: MessageKey }[];
+  made: { kind: Kind; title: MessageKey; detail: MessageKey }[];
+};
+
+const USES: Use[] = [
+  {
+    id: "capture",
+    icon: <Lightbulb />,
+    tools: [{ name: "search_notes", arg: "mcp.use.capture.arg1" }, { name: "list_spaces" }, { name: "create_note", arg: "mcp.use.capture.arg3" }],
+    made: [{ kind: "note", title: "mcp.use.capture.made1", detail: "mcp.use.capture.made1Detail" }],
+  },
+  {
+    id: "plan",
+    icon: <CalendarPlus />,
+    tools: [{ name: "get_today" }, { name: "list_sessions", arg: "mcp.use.plan.arg2" }, { name: "plan_session", arg: "mcp.use.plan.arg3" }],
+    made: [{ kind: "session", title: "mcp.use.plan.made1", detail: "mcp.use.plan.made1Detail" }],
+  },
+  {
+    id: "find",
+    icon: <Search />,
+    tools: [{ name: "search_notes", arg: "mcp.use.find.arg1" }, { name: "read_note", arg: "mcp.use.find.arg2" }],
+    made: [],
+  },
+  {
+    id: "remind",
+    icon: <BellPlus />,
+    tools: [{ name: "get_today" }, { name: "create_reminder", arg: "mcp.use.remind.arg2" }, { name: "create_reminder", arg: "mcp.use.remind.arg3" }],
+    made: [
+      { kind: "reminder", title: "mcp.use.remind.made1", detail: "mcp.use.remind.made1Detail" },
+      { kind: "reminder", title: "mcp.use.remind.made2", detail: "mcp.use.remind.made2Detail" },
+    ],
+  },
+  {
+    id: "organize",
+    icon: <FolderTree />,
+    tools: [{ name: "search_notes", arg: "mcp.use.organize.arg1" }, { name: "create_space", arg: "mcp.use.organize.arg2" }, { name: "update_note", arg: "mcp.use.organize.arg3" }],
+    made: [
+      { kind: "note", title: "mcp.use.organize.made1", detail: "mcp.use.organize.madeDetail" },
+      { kind: "note", title: "mcp.use.organize.made2", detail: "mcp.use.organize.madeDetail" },
+    ],
+  },
+];
+
+/** A kind's colour as a mark: a dot, a beam. */
+const MARK: Record<Kind, string> = { note: "var(--color-info)", session: "var(--color-ok)", reminder: TINT.amber.ink };
+
+/** Where the assistant writes, at the end of the diagram's beams. */
+const FLOW_OUT: { id: "notes" | "spaces" | "sessions" | "reminders"; color: string }[] = [
+  { id: "notes", color: MARK.note },
+  { id: "spaces", color: "var(--color-ink)" },
+  { id: "sessions", color: MARK.session },
+  { id: "reminders", color: MARK.reminder },
+];
+
+/** More requests to try, by the kind of thing they touch. */
+const TRY: { kind: Kind; title: MessageKey; items: MessageKey[] }[] = [
+  { kind: "note", title: "mcp.try.notes", items: ["mcp.try.notes1", "mcp.try.notes2", "mcp.try.notes3"] },
+  { kind: "session", title: "mcp.try.days", items: ["mcp.try.days1", "mcp.try.days2", "mcp.try.days3"] },
+  { kind: "reminder", title: "mcp.try.reminders", items: ["mcp.try.reminders1", "mcp.try.reminders2", "mcp.try.reminders3"] },
+];
 
 const KINDS: Kind[] = ["note", "session", "reminder"];
 /** A busy day shows this many at first, the rest one click away. */
@@ -56,23 +118,298 @@ export function Mcp() {
         <ClientStatus status={status} />
       </header>
 
-      <PageSection id="mcp-can" title={t("mcp.sectionCan")}>
-        <ul className="grid grid-cols-1 gap-x-10 gap-y-6 @[560px]:grid-cols-2">
-          {ABILITIES.map(({ id, icon }) => (
-            <li key={id} className="flex items-start gap-3.5">
-              <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-soft text-ink [&>svg]:size-[17px]">
-                {icon}
-              </span>
-              <div className="flex min-w-0 flex-col gap-0.5 pt-0.5">
-                <span className="font-medium">{t(`mcp.can.${id}.title`)}</span>
-                <span className="text-[13px] leading-relaxed text-muted">{t(`mcp.can.${id}.desc`)}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
+      <PageSection
+        id="mcp-can"
+        title={t("mcp.sectionCan")}
+        action={<span className="text-[13px] text-muted">{t("mcp.canAside")}</span>}
+      >
+        <div className="flex flex-col gap-5">
+          <Flow assistant={status?.client?.name ?? t("mcp.flow.assistant")} />
+          <Uses chat={status?.client ? t("mcp.chat", { name: status.client.name }) : t("mcp.chatAny")} />
+          <Try />
+        </div>
       </PageSection>
 
       <Activity status={status} error={error} onRetry={bump} />
+    </div>
+  );
+}
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * How it works, drawn: you, your assistant, vity, then what vity writes, joined by
+ * lines a light runs along. The lines are measured from the boxes, so they follow
+ * the page's width.
+ */
+function Flow({ assistant }: { assistant: string }) {
+  const { t } = useI18n();
+  const box = useRef<HTMLDivElement>(null);
+  const you = useRef<HTMLSpanElement>(null);
+  const ai = useRef<HTMLSpanElement>(null);
+  const hub = useRef<HTMLSpanElement>(null);
+  const outs = useRef<(HTMLSpanElement | null)[]>([]);
+  const [paths, setPaths] = useState<{ d: string; color: string }[]>([]);
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const o = el.getBoundingClientRect();
+      const at = (n: Element | null) => {
+        const r = n!.getBoundingClientRect();
+        return { left: r.left - o.left, right: r.right - o.left, y: r.top - o.top + r.height / 2 };
+      };
+      const [a, b, h] = [at(you.current), at(ai.current), at(hub.current)];
+      setPaths([
+        { d: `M${a.right},${a.y} L${b.left},${b.y}`, color: "var(--color-ink)" },
+        { d: `M${b.right},${b.y} L${h.left},${h.y}`, color: "var(--color-ink)" },
+        ...FLOW_OUT.map(({ color }, i) => {
+          const end = at(outs.current[i]);
+          const mid = (h.right + end.left) / 2;
+          return { d: `M${h.right},${h.y} C${mid},${h.y} ${mid},${end.y} ${end.left},${end.y}`, color };
+        }),
+      ]);
+    };
+    measure();
+    // A box changing size (the page, or a label's font coming in) moves the ends.
+    const watch = new ResizeObserver(measure);
+    for (const n of [el, you.current, ai.current, hub.current, ...outs.current]) if (n) watch.observe(n);
+    return () => watch.disconnect();
+  }, [assistant]);
+
+  const node = "flex h-9 items-center gap-2 rounded-xl border border-line bg-white px-3 text-[13px] whitespace-nowrap shadow-[0_2px_12px_-8px_rgba(0,0,0,0.25)]";
+  return (
+    <div
+      ref={box}
+      role="img"
+      aria-label={t("mcp.flow")}
+      className="vity-rise relative grid h-[280px] grid-cols-[auto_minmax(20px,1fr)_auto_minmax(20px,1fr)_auto_minmax(32px,1.4fr)_auto] items-center overflow-hidden rounded-[20px] border border-line bg-[radial-gradient(circle_at_50%_50%,#fff_0,var(--color-side)_100%)] px-7"
+    >
+      <svg aria-hidden className="pointer-events-none absolute inset-0 size-full overflow-visible">
+        {paths.map((p, i) => (
+          <g key={i}>
+            <path d={p.d} fill="none" stroke="var(--color-line)" strokeWidth={1.5} />
+            <path
+              d={p.d}
+              pathLength={100}
+              fill="none"
+              stroke={p.color}
+              strokeWidth={2}
+              strokeLinecap="round"
+              className="mcp-beam"
+              style={{ animationDelay: `${i * 0.35}s` }}
+            />
+          </g>
+        ))}
+      </svg>
+      <span ref={you} className={node}>
+        <User aria-hidden className="size-[15px]" />
+        {t("mcp.flow.you")}
+      </span>
+      <span />
+      <span ref={ai} className={`${node} max-w-[160px]`}>
+        <Sparkles aria-hidden className="size-[15px] shrink-0" />
+        <span className="truncate">{assistant}</span>
+      </span>
+      <span />
+      <span ref={hub} className="grid place-items-center rounded-[14px] shadow-[0_6px_24px_-10px_rgba(0,0,0,0.5)]">
+        <Logo size={52} />
+      </span>
+      <span />
+      <span className="flex flex-col gap-2.5">
+        {FLOW_OUT.map(({ id, color }, i) => (
+          <span
+            key={id}
+            ref={(n) => void (outs.current[i] = n)}
+            className="grid grid-cols-[auto_1fr] items-center gap-x-2 rounded-xl border border-line bg-white px-3 py-1.5 text-[13px] whitespace-nowrap shadow-[0_2px_12px_-8px_rgba(0,0,0,0.25)]"
+          >
+            <span aria-hidden className="size-2 rounded-full" style={{ background: color }} />
+            <span className="font-medium">{t(`mcp.flow.${id}`)}</span>
+            <span className="col-start-2 text-[12px] text-muted">{t(`mcp.flow.${id}Do`)}</span>
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/** How long one example stays before the next takes its place. */
+const USE_MS = 10_000;
+
+/**
+ * The examples as tabs, each played back in a chat window: the request types itself,
+ * the tools it calls tick off, then the answer and what landed in vity. They follow
+ * one another until one is picked; hovering holds the current one.
+ */
+function Uses({ chat }: { chat: string }) {
+  const { t } = useI18n();
+  const [at, setAt] = useState(0);
+  const [auto, setAuto] = useState(true);
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const use = USES[at];
+  const ask = t(`mcp.use.${use.id}.ask`);
+  const shown = useReplay(use, ask);
+
+  const pick = (i: number) => {
+    setAt(i);
+    setAuto(false);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = (at + step + USES.length) % USES.length;
+    pick(next);
+    tabs.current[next]?.focus();
+  };
+
+  return (
+    <div className="mcp-uses grid gap-4 @[640px]:grid-cols-[236px_minmax(0,1fr)]">
+      <div role="tablist" aria-label={t("mcp.uses")} aria-orientation="vertical" onKeyDown={onKey} className="flex flex-col gap-1">
+        {USES.map((u, i) => {
+          const on = i === at;
+          return (
+            <button
+              key={u.id}
+              ref={(n) => void (tabs.current[i] = n)}
+              type="button"
+              role="tab"
+              id={`mcp-use-${u.id}`}
+              aria-selected={on}
+              aria-controls="mcp-use-panel"
+              tabIndex={on ? 0 : -1}
+              data-mcp-use={u.id}
+              onClick={() => pick(i)}
+              className={`relative flex items-start gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                on ? "border-line bg-white shadow-[0_4px_16px_-10px_rgba(0,0,0,0.2)]" : "border-transparent hover:bg-soft"
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`grid size-7 shrink-0 place-items-center rounded-lg transition-colors [&>svg]:size-[14px] ${on ? "bg-ink text-white" : "bg-soft text-ink"}`}
+              >
+                {u.icon}
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <span className="font-medium">{t(`mcp.use.${u.id}.title`)}</span>
+                <span className="text-[12.5px] leading-snug text-muted">{t(`mcp.use.${u.id}.desc`)}</span>
+              </span>
+              {on && auto && (
+                <span aria-hidden className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-soft-2">
+                  <span
+                    key={at}
+                    className="mcp-progress block h-full rounded-full bg-ink"
+                    style={{ animationDuration: `${USE_MS}ms` }}
+                    onAnimationEnd={() => setAt((i) => (i + 1) % USES.length)}
+                  />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        id="mcp-use-panel"
+        role="tabpanel"
+        aria-labelledby={`mcp-use-${use.id}`}
+        className="flex min-h-[472px] min-w-0 flex-col overflow-hidden rounded-[18px] border border-line bg-white"
+      >
+        <div className="flex items-center gap-2 border-b border-line bg-side px-4 py-2.5 text-[12.5px] text-muted">
+          <span aria-hidden className="flex gap-1.5">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="size-2.5 rounded-full bg-line-strong" />
+            ))}
+          </span>
+          <span className="ml-2 truncate">{chat}</span>
+        </div>
+        <p className="sr-only">
+          {ask} {t(`mcp.use.${use.id}.reply`)}
+        </p>
+        <div aria-hidden className="flex flex-1 flex-col gap-3.5 p-5">
+          <p className="max-w-[85%] self-end rounded-[16px_16px_4px_16px] bg-ink px-3.5 py-2.5 text-[14px] leading-relaxed text-white">
+            {ask.slice(0, shown.chars)}
+            {shown.chars < ask.length && <span className="mcp-caret" />}
+          </p>
+          {shown.tools > 0 && (
+            <ul className="flex flex-col gap-1 font-mono text-[12.5px] text-muted">
+              {use.tools.slice(0, shown.tools).map((tool, i) => (
+                <li key={i} className="animate-fade flex items-center gap-2">
+                  <Check className="size-[13px] shrink-0 text-ok" strokeWidth={2.5} />
+                  <span className="text-ink">{tool.name}</span>
+                  {tool.arg && <span className="truncate">{t(tool.arg)}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {shown.reply && (
+            <>
+              <p className="vity-rise text-[14px] leading-relaxed">{t(`mcp.use.${use.id}.reply`)}</p>
+              {use.made.map((m, i) => (
+                <div
+                  key={i}
+                  className="vity-rise flex items-center gap-3 rounded-xl border border-line px-3.5 py-3"
+                  style={{ animationDelay: `${(i + 1) * 120}ms` }}
+                >
+                  <span className={`shrink-0 rounded-full px-2 py-px text-[12px] font-medium ${BADGE[m.kind]}`}>{t(`mcp.kind.${m.kind}`)}</span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate font-head text-[15px] font-semibold tracking-[-0.01em]">{t(m.title)}</span>
+                    <span className="truncate text-[12.5px] text-muted">{t(m.detail)}</span>
+                  </span>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** How far an example's playback has got: letters typed, tools ticked, answer shown. */
+function useReplay(use: Use, ask: string) {
+  const [shown, setShown] = useState({ chars: 0, tools: 0, reply: false });
+  useEffect(() => {
+    if (reducedMotion()) {
+      setShown({ chars: ask.length, tools: use.tools.length, reply: true });
+      return;
+    }
+    setShown({ chars: 0, tools: 0, reply: false });
+    const timers: number[] = [];
+    const at = (ms: number, f: () => void) => timers.push(window.setTimeout(f, ms));
+    for (let c = 1; c <= ask.length; c++) at(200 + c * 22, () => setShown((s) => ({ ...s, chars: c })));
+    const toolsAt = 500 + ask.length * 22;
+    use.tools.forEach((_, i) => at(toolsAt + i * 380, () => setShown((s) => ({ ...s, tools: i + 1 }))));
+    at(toolsAt + use.tools.length * 380 + 120, () => setShown((s) => ({ ...s, reply: true })));
+    return () => timers.forEach(clearTimeout);
+  }, [use, ask]);
+  return shown;
+}
+
+/** More requests to try, by what they touch, to read at leisure. */
+function Try() {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-col gap-3 pt-3">
+      <h3 className="text-[13px] text-muted">{t("mcp.try")}</h3>
+      <div className="grid gap-x-7 gap-y-5 @[560px]:grid-cols-3">
+        {TRY.map((g) => (
+          <div key={g.kind} className="flex flex-col gap-1">
+            <h4 className="flex items-center gap-1.5 text-[12px] font-medium text-muted">
+              <span aria-hidden className="size-2 rounded-full" style={{ background: MARK[g.kind] }} />
+              {t(g.title)}
+            </h4>
+            <ul className="flex flex-col">
+              {g.items.map((k) => (
+                <li key={k} className="py-1 text-[13.5px] leading-snug">
+                  {t(k)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

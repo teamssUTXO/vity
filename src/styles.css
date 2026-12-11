@@ -782,6 +782,20 @@ html[data-vt="guide-welcome"]::view-transition-old(guide-outro) { animation: vt-
 .review-pop { animation: review-pop 350ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(450ms + var(--i, 0) * 30ms); }
 .review-fade { animation: vity-fade 400ms ease-out both; animation-delay: calc(600ms + var(--i, 0) * 50ms); }
 
+/* The MCP page: a light runs along the diagram's lines; the example on show fills its
+   bar, then gives way to the next; the request types itself behind a caret. */
+@keyframes mcp-beam { to { stroke-dashoffset: -100; } }
+.mcp-beam { stroke-dasharray: 12 88; animation: mcp-beam 3.2s linear infinite; }
+@keyframes mcp-progress { from { transform: scaleX(0); } }
+.mcp-progress { transform-origin: left; animation: mcp-progress linear both; }
+.mcp-uses:hover .mcp-progress,
+.mcp-uses:focus-within .mcp-progress { animation-play-state: paused; }
+@keyframes mcp-caret { 50% { opacity: 0; } }
+.mcp-caret { display: inline-block; width: 1.5px; height: 1.05em; margin-left: 1px; vertical-align: -2px; background: currentColor; animation: mcp-caret 1s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .mcp-beam { display: none; }
+}
+
 @keyframes vity-pop {
   from { opacity: 0; transform: translateY(-6px) scale(0.98); }
   to { opacity: 1; transform: none; }

@@ -14,6 +14,7 @@ import {
   isActive,
   nowMin,
   sessions,
+  shownNow,
   toMin,
   workedSecs,
   type Session,
@@ -264,11 +265,9 @@ function NextSlide({ session, ref }: { session: Session; ref?: Ref<HTMLDivElemen
 export function NowCard({ day }: { day: Session[] }) {
   useMinuteTick();
   const now = nowMin();
-  const current = day.find(isActive);
-  const next = day
-    .filter((s) => s.state === "planned" && s.end && toMin(s.end) > now)
-    .sort((a, b) => toMin(a.start!) - toMin(b.start!))[0];
-  const shown = current ?? next;
+  const shown = shownNow(day, now);
+  const current = shown && isActive(shown) ? shown : undefined;
+  const next = current ? undefined : shown;
   const key = shown ? `${current ? "now" : "next"}-${shown.id}` : null;
 
   return (

@@ -10,14 +10,16 @@ import { SessionCard, type CardOpen } from "../components/SessionCard";
 import { SessionEditor } from "../components/SessionEditor";
 import { newInput, type EditorOpen } from "../components/sessionDraft";
 import { useI18n } from "../i18n";
-import { alerts, nextTime } from "../lib/alerts";
+import { alerts, nextTime, type Alert } from "../lib/alerts";
+import { useMinuteTick } from "../lib/countdown";
 import type { AppStatus } from "../lib/api";
 import { useBump, useData } from "../lib/data";
-import { formatDay, todayIso } from "../lib/dates";
+import { formatDay, toIsoDay, todayIso } from "../lib/dates";
+import { dayLine, type Line } from "../lib/dayline";
 import { greeting, onboarding } from "../lib/onboarding";
 import { useRoute } from "../lib/route";
 import { useShortcuts } from "../lib/shortcuts";
-import { TINT, canMove, colorOf, formatDuration, fromMin, inputOf, sessions, toMin, workedSecs, type Session, type SessionInput } from "../lib/sessions";
+import { TINT, canMove, colorOf, formatDuration, fromMin, inputOf, nowMin, sessions, toMin, workedSecs, type Session, type SessionInput } from "../lib/sessions";
 import { useMoveSession } from "../lib/useMoveSession";
 
 const DRAG_START = 5;
@@ -193,6 +195,34 @@ function FitList({
   );
 }
 
+/** What the day holds, under the greeting (see dayLine); kept current as the minutes go by. */
+function DayLineText({ day, reminders }: { day: Session[]; reminders: Alert[] }) {
+  const { rich, intl } = useI18n();
+  useMinuteTick();
+  const now = new Date();
+  const today = toIsoDay(now);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  const wakeDay = toIsoDay(tomorrow);
+  const { data: wake = [] } = useData(() => sessions.list(wakeDay, wakeDay), [wakeDay]);
+  const { main, extra } = dayLine({ day, wake, reminders, now: { day: today, min: Math.floor(nowMin(now)) } });
+  if (!main && !extra) return null;
+  const say = ({ key, vars }: Line) =>
+    rich(key, {
+      ...vars,
+      title: <span className="font-medium text-ink">{vars.title}</span>,
+      message: <span className="font-medium text-ink">{vars.message}</span>,
+      day: vars.day && formatDay(vars.day, intl),
+    });
+  return (
+    <p data-today-line className="mt-1.5 max-w-[640px] text-[16px] text-muted">
+      {main && say(main)}
+      {main && extra && " "}
+      {extra && say(extra)}
+    </p>
+  );
+}
+
 export function Today({ status }: { status: AppStatus | null }) {
   const { t, rich, shortcut } = useI18n();
   const { go } = useRoute();
@@ -267,12 +297,11 @@ export function Today({ status }: { status: AppStatus | null }) {
     // As tall as the window: the day gets every hour it can show.
     <div className="@container mx-auto flex h-full min-h-[640px] w-full max-w-[1120px] flex-col gap-6 px-10 pt-10 pb-6">
       <header className="flex flex-col gap-1">
-        {profile?.first_name && (
-          <p data-today-hello className="text-[13px] text-muted">
-            {t(greeting(), { name: profile.first_name })}
-          </p>
-        )}
-        <h1 className="font-head text-[28px] font-semibold tracking-[-0.02em]">{t("today.title")}</h1>
+        {/* The greeting is the title; with no name to greet, the page keeps its own. */}
+        <h1 data-today-hello className="font-head text-[40px] leading-[1.1] font-semibold tracking-[-0.03em]">
+          {profile?.first_name ? `${t(greeting(), { name: profile.first_name })}.` : t("today.title")}
+        </h1>
+        <DayLineText day={day} reminders={reminders} />
         {counted > 0 && (
           <p data-today-recap className="text-[13px] text-muted">
             {worked >= 60

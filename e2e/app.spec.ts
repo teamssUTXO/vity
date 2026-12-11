@@ -463,6 +463,18 @@ test("a note planned in a session shows on its day, on Today and in the note", a
   await expect(app.locator("[data-note-next-session]")).toBeVisible();
 });
 
+test("Today greets by name as its title, with what the day holds said under it", async ({ app }) => {
+  const { first_name } = await invoke<{ first_name: string | null }>(app, "profile_get");
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-nav=today]").click();
+  const title = app.locator("main h1[data-today-hello]");
+  if (first_name) await expect(title).toHaveText(new RegExp(`^(Bonjour|Bonsoir|Good morning,|Good afternoon,|Good evening,) ${first_name}\\.$`));
+  else await expect(title).toHaveText(/^(Aujourd'hui|Today)$/);
+  // A few words say what the day holds, unless the day's card alone has it all; no date above the greeting.
+  await expect(app.locator("[data-today-line], [data-now-card]").first()).toBeVisible();
+  await expect(title.locator("xpath=preceding-sibling::*")).toHaveCount(0);
+});
+
 test("Today: a session to fit in starts with ▶, takes a break, ends done", async ({ app }) => {
   const active = await invoke<Session | null>(app, "session_active");
   test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");

@@ -150,6 +150,14 @@ export const colorOf = (s: Pick<Session, "color" | "space_color">): Color | "gra
 export const isActive = (s: Session) => s.state === "running" || s.state === "paused";
 export const isOver = (s: Session) => s.state === "done" || s.state === "stopped";
 
+/** What the day's card shows now: the session running or paused, else the next one with a time still to come. */
+export function shownNow(day: Session[], now: number): Session | undefined {
+  return (
+    day.find(isActive) ??
+    day.filter((s) => s.state === "planned" && s.end && toMin(s.end) > now).sort((a, b) => toMin(a.start!) - toMin(b.start!))[0]
+  );
+}
+
 /** `HH:MM` ↔ minutes since midnight. */
 export const toMin = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 export const fromMin = (min: number) => {

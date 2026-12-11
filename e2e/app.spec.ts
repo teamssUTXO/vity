@@ -77,10 +77,13 @@ test("the week shows each day's sessions by the hour, and those at no set time o
   const week = app.locator("[data-week]");
   await expect(week.locator(`[data-session-block="${timed.id}"]`)).toBeVisible();
   await expect(week.locator(`[data-week-untimed="${untimed.id}"]`)).toBeVisible();
-  // A day's name opens that day in the month, with its recap.
+  // A day's name opens that day alone, by the hour, with its recap; a button goes back to the week.
   await week.locator(`[data-week-day="${day(0)}"]`).click();
+  await expect(app.locator(`[data-agenda="${day(0)}"] [data-session-block="${timed.id}"]`)).toBeVisible();
   await expect(app.locator("[data-cal-recap]")).toBeVisible();
   await expect(app.locator("main section [data-day-session]", { hasText: "e2e week block" })).toBeVisible();
+  await app.locator("[data-cal-back]").click();
+  await expect(week.locator(`[data-session-block="${timed.id}"]`)).toBeVisible();
 });
 
 type Planned = Session & { day: string; start: string | null; end: string | null; alert_start: boolean; pages: { id: number }[] };

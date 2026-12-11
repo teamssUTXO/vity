@@ -6,8 +6,8 @@ import interactionPlugin from "@fullcalendar/interaction";
 import multiMonthPlugin from "@fullcalendar/multimonth";
 import frLocale from "@fullcalendar/core/locales/fr";
 import type { DatesSetArg, DayCellContentArg, EventContentArg, EventInput } from "@fullcalendar/core";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { WeekAgenda } from "../components/DayAgenda";
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { DayAgenda, WeekAgenda } from "../components/DayAgenda";
 import { SessionCard, type CardOpen } from "../components/SessionCard";
 import { SessionEditor } from "../components/SessionEditor";
 import { newInput, type EditorOpen } from "../components/sessionDraft";
@@ -156,6 +156,9 @@ export function CalendarView() {
   const yearFit = useYearFit(body);
   const [view, setView] = useStoredView();
   const [selected, setSelected] = useState(today);
+  /** The week zoomed on its picked day: that day alone, by the hour, and day by day. */
+  const [dayZoom, setDayZoom] = useState(false);
+  const inDay = view === "week" && dayZoom;
   const [title, setTitle] = useState("");
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
 
@@ -234,9 +237,14 @@ export function CalendarView() {
   );
 
   const changeView = (next: View, date = selected) => {
-    if (next === view) return;
+    // The week again, from its day.
+    if (next === view) {
+      if (dayZoom) animate("out", () => setDayZoom(false));
+      return;
+    }
     const motion: Motion = VIEWS.indexOf(next) > VIEWS.indexOf(view) ? "in" : "out";
     animate(motion, () => {
+      setDayZoom(false);
       // The week is ours; the month and the year are FullCalendar's (mounted back with the view).
       if (next !== "week") api()?.changeView(next, date);
       setView(next);
@@ -358,7 +366,8 @@ export function CalendarView() {
     const shown = api()?.view;
     const now = fromIsoDay(today);
     const dir =
-      view === "week" ? Math.sign(weekOf(today)[0].localeCompare(week[0]))
+      inDay ? Math.sign(today.localeCompare(selected))
+      : view === "week" ? Math.sign(weekOf(today)[0].localeCompare(week[0]))
       : !shown ? 0
       : now < shown.currentStart ? -1
       : now >= shown.currentEnd ? 1
@@ -377,7 +386,9 @@ export function CalendarView() {
     add: () => plan("[data-cal-new]", selected, null, null, true),
   });
   const move = (dir: 1 | -1) =>
-    animate(dir > 0 ? "next" : "prev", () => (view === "week" ? setSelected(shiftDays(selected, 7 * dir)) : dir > 0 ? api()?.next() : api()?.prev()));
+    animate(dir > 0 ? "next" : "prev", () =>
+      view === "week" ? setSelected(shiftDays(selected, (inDay ? 1 : 7) * dir)) : dir > 0 ? api()?.next() : api()?.prev(),
+    );
   /** The session open in the card or editor is drawn at the times typed there (a started one, its end). */
   const holder = (card ?? full)?.session;
   const ghost =
@@ -391,11 +402,23 @@ export function CalendarView() {
       <div className="flex flex-wrap items-center gap-3">
         {/* Before the period they change: < > 2026. */}
         <div className="flex items-center gap-1">
-          <PeriodArrow dir={-1} label={t("calendar.prev")} title={withKeys(t("calendar.prev"), "calPrev")} keys={ariaKeys("calPrev")} onClick={() => move(-1)} />
-          <PeriodArrow dir={1} label={t("calendar.next")} title={withKeys(t("calendar.next"), "calNext")} keys={ariaKeys("calNext")} onClick={() => move(1)} />
+          <PeriodArrow
+            dir={-1}
+            label={t(inDay ? "calendar.prevDay" : "calendar.prev")}
+            title={withKeys(t(inDay ? "calendar.prevDay" : "calendar.prev"), "calPrev")}
+            keys={ariaKeys("calPrev")}
+            onClick={() => move(-1)}
+          />
+          <PeriodArrow
+            dir={1}
+            label={t(inDay ? "calendar.nextDay" : "calendar.next")}
+            title={withKeys(t(inDay ? "calendar.nextDay" : "calendar.next"), "calNext")}
+            keys={ariaKeys("calNext")}
+            onClick={() => move(1)}
+          />
         </div>
         <h1 className="vity-cal-title font-head text-[28px] font-semibold tracking-[-0.02em] first-letter:uppercase">
-          {view === "week" ? weekTitle : title}
+          {inDay ? selectedLabel : view === "week" ? weekTitle : title}
         </h1>
         <div className="ml-auto flex items-center gap-3">
           <Button
@@ -408,28 +431,51 @@ export function CalendarView() {
             <Plus aria-hidden className="size-[14px]" />
             {t("session.new")}
           </Button>
-          <Button data-cal-today title={withKeys(t("calendar.today"), "calToday")} aria-keyshortcuts={ariaKeys("calToday")} onClick={goToday}>
-            {t("calendar.today")}
-          </Button>
-          <Segmented
-            label={t("calendar.views")}
-            title={t("calendar.zoomHint")}
-            value={view}
-            onChange={changeView}
-            options={VIEWS.map((v) => ({
-              value: v,
-              label: t(VIEW_LABEL[v]),
-              "data-view": v,
-              title: withKeys(t(VIEW_LABEL[v]), VIEW_SHORTCUT[v]),
-              "aria-keyshortcuts": ariaKeys(VIEW_SHORTCUT[v]),
-            }))}
-          />
+          {inDay ? (
+            <Button data-cal-back onClick={() => changeView("week")}>
+              <ArrowLeft aria-hidden className="size-[14px]" />
+              {t("calendar.backToWeek")}
+            </Button>
+          ) : (
+            <>
+              <Button data-cal-today title={withKeys(t("calendar.today"), "calToday")} aria-keyshortcuts={ariaKeys("calToday")} onClick={goToday}>
+                {t("calendar.today")}
+              </Button>
+              <Segmented
+                label={t("calendar.views")}
+                title={t("calendar.zoomHint")}
+                value={view}
+                onChange={changeView}
+                options={VIEWS.map((v) => ({
+                  value: v,
+                  label: t(VIEW_LABEL[v]),
+                  "data-view": v,
+                  title: withKeys(t(VIEW_LABEL[v]), VIEW_SHORTCUT[v]),
+                  "aria-keyshortcuts": ariaKeys(VIEW_SHORTCUT[v]),
+                }))}
+              />
+            </>
+          )}
         </div>
       </div>
 
       <div className="flex min-w-0 flex-wrap items-start gap-8">
         <div className="vity-cal-col">
-          {view === "week" ? (
+          {inDay ? (
+            <div className="vity-cal-body h-[clamp(420px,72vh,820px)]" data-cal-view="day">
+              <DayAgenda
+                day={selected}
+                isToday={selected === today}
+                ready={daySessions !== undefined}
+                list={dayList}
+                ghost={ghost?.day === selected ? ghost : null}
+                openId={holder?.id}
+                onCreate={(day, start, end) => plan("[data-agenda-preview]", day, start, end)}
+                onOpen={(s) => open(s, `[data-agenda] [data-session-block="${s.id}"]`)}
+                onChange={save}
+              />
+            </div>
+          ) : view === "week" ? (
             <div className="vity-cal-body" data-cal-view="week">
               <WeekAgenda
                 days={week}
@@ -437,10 +483,13 @@ export function CalendarView() {
                 list={weekSessions ?? []}
                 ready={weekSessions !== undefined}
                 intl={intl}
-                onPickDay={(d) => {
-                  setSelected(d);
-                  changeView("dayGridMonth", d);
-                }}
+                // A day's name: that day alone, the week a step away.
+                onPickDay={(d) =>
+                  animate("in", () => {
+                    setSelected(d);
+                    setDayZoom(true);
+                  })
+                }
                 onOpenUntimed={(s) => open(s, `[data-week-untimed="${s.id}"]`)}
                 // A slot picked on the hours, or the free space of a day's top row: a card there.
                 onCreate={(day, start, end) => plan("[data-agenda-preview]", day, start, end)}
@@ -522,13 +571,16 @@ export function CalendarView() {
           )}
         </div>
 
-        {/* The day, beside the month (under it when narrow). */}
-        {view !== "week" && (
+        {/* The day, beside the month or its own hours (under them when narrow). */}
+        {(view !== "week" || inDay) && (
           <section className="vity-cal-side">
             <div className="flex w-full flex-col gap-2" data-cal-day>
-              <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
-                {selectedLabel}
-              </h2>
+              {/* Zoomed on the day, its date is already the title. */}
+              {!inDay && (
+                <h2 className="px-3 font-head text-[20px] font-semibold tracking-[-0.01em] first-letter:uppercase">
+                  {selectedLabel}
+                </h2>
+              )}
               {dayCount > 0 && (
                 <p data-cal-recap className="px-3 text-[13px] text-muted">
                   {dayWorked >= 60

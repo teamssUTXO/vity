@@ -106,26 +106,32 @@ export const test = base.extend<{ app: Page }>({
   // The app's own window, reached over remote debugging (no new browser is launched).
   app: async ({}, use) => {
     const browser = await chromium.connectOverCDP(CDP);
-    const page = browser
-      .contexts()
-      .flatMap((c) => c.pages())
-      // The main window: alert and in-progress windows load the same page with a "#…".
-      .find((p) => p.url().startsWith(APP) && !p.url().includes("#"));
-    if (!page) throw new Error("vity window not found: start it with remote debugging (see README).");
-    // Tests use the sidebar: open it, and give the user back their choice afterwards.
-    const sidebar = await page.evaluate(() => {
-      const was = localStorage.getItem("vity.sidebarOpen");
-      localStorage.setItem("vity.sidebarOpen", "1");
-      return was;
-    });
-    await page.reload();
-    await page.locator("[data-nav=today]").waitFor();
-    await use(page);
-    await page.evaluate((was) => {
-      if (was === null) localStorage.removeItem("vity.sidebarOpen");
-      else localStorage.setItem("vity.sidebarOpen", was);
-    }, sidebar);
-    await page.reload();
+    // Closing only disconnects (the app keeps running) and removes the folder Playwright
+    // keeps in %TEMP% for this connection: left open, each test left half a gigabyte there.
+    try {
+      const page = browser
+        .contexts()
+        .flatMap((c) => c.pages())
+        // The main window: alert and in-progress windows load the same page with a "#…".
+        .find((p) => p.url().startsWith(APP) && !p.url().includes("#"));
+      if (!page) throw new Error("vity window not found: start it with remote debugging (see README).");
+      // Tests use the sidebar: open it, and give the user back their choice afterwards.
+      const sidebar = await page.evaluate(() => {
+        const was = localStorage.getItem("vity.sidebarOpen");
+        localStorage.setItem("vity.sidebarOpen", "1");
+        return was;
+      });
+      await page.reload();
+      await page.locator("[data-nav=today]").waitFor();
+      await use(page);
+      await page.evaluate((was) => {
+        if (was === null) localStorage.removeItem("vity.sidebarOpen");
+        else localStorage.setItem("vity.sidebarOpen", was);
+      }, sidebar);
+      await page.reload();
+    } finally {
+      await browser.close();
+    }
   },
 });
 

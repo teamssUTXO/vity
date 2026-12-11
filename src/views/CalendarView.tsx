@@ -454,7 +454,8 @@ export function CalendarView() {
                 firstDay={1}
                 height="auto"
                 views={{
-                  dayGridMonth: { fixedWeekCount: true },
+                  // As many rows as the month has weeks: none all in the next month.
+                  dayGridMonth: { fixedWeekCount: false },
                   // Year: the twelve months fit on one screen, four by three.
                   multiMonthYear: {
                     multiMonthMaxColumns: yearFit.cols,

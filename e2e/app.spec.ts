@@ -73,6 +73,36 @@ test("the week shows each day's sessions by the hour, and those at no set time o
 });
 
 type Planned = Session & { day: string; start: string | null; end: string | null; alert_start: boolean };
+/** 0 for a Monday … 6 for a Sunday. */
+const fromMonday = (iso: string) => (new Date(`${iso}T12:00`).getDay() + 6) % 7;
+
+test("the month has as many rows as weeks it touches, none all in another month", async ({ app }) => {
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-view=dayGridMonth]").click();
+  await app.locator("[data-cal-today]").click();
+  const next = app.getByRole("button", { name: /^(Next|Suivant)/ });
+  const counts = new Set<number>();
+  // A year of months: four, five and six weeks long.
+  for (let i = 0; i < 12; i++) {
+    const rows = app.locator(".vity-cal-body .fc-daygrid-body tr");
+    await expect(rows.first().locator("td[data-date]").last()).not.toHaveClass(/fc-day-other/);
+    const n = await rows.count();
+    for (let r = 0; r < n; r++) {
+      const days = rows.nth(r).locator("td[data-date]");
+      const inMonth = await days.evaluateAll((tds) => tds.filter((td) => !td.classList.contains("fc-day-other")).length);
+      expect(inMonth, `row ${r + 1} of month ${i + 1}`).toBeGreaterThan(0);
+    }
+    const daysInMonth = await rows.locator("td[data-date]:not(.fc-day-other)").count();
+    const firstDay = await rows.locator("td[data-date]:not(.fc-day-other)").first().getAttribute("data-date");
+    expect(n).toBe(Math.ceil((fromMonday(firstDay!) + daysInMonth) / 7));
+    counts.add(n);
+    const title = await app.locator(".vity-cal-title").textContent();
+    await next.click();
+    await expect(app.locator(".vity-cal-title")).not.toHaveText(title!);
+  }
+  expect(counts.size).toBeGreaterThan(1);
+});
+
 const plannedAs = async (app: Page, title: string) =>
   (await invoke<Planned[]>(app, "sessions_list", { from: day(-1), to: day(10) })).find((s) => s.title === title);
 
@@ -86,11 +116,13 @@ async function drag(app: Page, from: { x: number; y: number }, to: { x: number; 
 }
 
 test("the month: a day's list and the New session button plan by a card; a chip dragged goes back with Undo; a changed card stays", async ({ app }) => {
-  // Days to come, shown in this month's six weeks: a past one would carry over back to today.
-  const [first, second] = [day(2), day(3)];
+  // Days to come (a past one would carry over back to today), in one week so one month shows both.
+  const sameWeek = fromMonday(day(2)) < 6;
+  const [first, second] = sameWeek ? [day(2), day(3)] : [day(3), day(4)];
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
   await app.locator("[data-cal-today]").click();
+  if (!(await app.locator(`td[data-date="${first}"]`).count())) await app.getByRole("button", { name: /^(Next|Suivant)/ }).click();
   const card = app.locator("[data-session-card]");
   const title = app.locator("[data-session-title]");
 

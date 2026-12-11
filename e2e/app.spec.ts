@@ -422,7 +422,7 @@ test("the review shows how a series held", async ({ app }) => {
   await expect(app.locator(`[data-review-series="${s.series_id}"]`)).toContainText("e2e series review");
 });
 
-test("the review counts the sessions of the week, per project and in the history", async ({ app }) => {
+test("the review counts the sessions of the week, per project, per hour and in the history", async ({ app }) => {
   const active = await invoke<Session | null>(app, "session_active");
   test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");
   test.skip(at(0).slice(11) > "23:30", "Too late in the day for a session.");
@@ -436,7 +436,15 @@ test("the review counts the sessions of the week, per project and in the history
   await app.waitForTimeout(2_000);
   await invoke<Session>(app, "session_finish", { id: s.id, done: true });
   await app.locator("[data-nav=review]").click();
+  // The history and the days hour by hour come folded; opened, they hold the session.
+  const history = app.locator("[data-review-history]");
+  const days = app.locator("[data-review-days]");
+  await expect(history).not.toHaveAttribute("open");
+  await expect(days).not.toHaveAttribute("open");
+  await history.locator("summary").click();
   await expect(app.locator(`[data-review-session="${s.id}"]`)).toContainText("e2e review note");
+  await days.locator("summary").click();
+  await expect(app.locator(`[data-review-lane="${day(0)}"] [data-review-block="${s.id}"]`)).toBeVisible();
   await expect(app.locator(`[data-review-project="${space.id}"]`)).toHaveCount(1);
   // Today's column has a slice of that space's time, in its colour.
   const slice = app.locator(`[data-review-day="${day(0)}"] [data-review-slice="${space.id}"]`);

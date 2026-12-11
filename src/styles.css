@@ -769,6 +769,19 @@ html[data-vt="guide-welcome"]::view-transition-old(guide-outro) { animation: vt-
 .vity-rise {
   animation: vity-rise 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
+/* The review draws itself in: cards rise, bars grow, rings fill, marks pop, one
+   after the other by their place `--i`. */
+@keyframes review-grow-y { from { transform: scaleY(0); } }
+@keyframes review-grow-x { from { transform: scaleX(0); } }
+@keyframes review-sweep { from { stroke-dashoffset: var(--len); } }
+@keyframes review-pop { from { opacity: 0; transform: scale(0.4); } }
+.review-rise { animation: vity-rise 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 60ms); }
+.review-grow-y { transform-origin: bottom; animation: review-grow-y 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(250ms + var(--i, 0) * 50ms); }
+.review-grow-x { transform-origin: left; animation: review-grow-x 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(250ms + var(--i, 0) * 40ms); }
+.review-sweep { animation: review-sweep 1s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(200ms + var(--i, 0) * 80ms); }
+.review-pop { animation: review-pop 350ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(450ms + var(--i, 0) * 30ms); }
+.review-fade { animation: vity-fade 400ms ease-out both; animation-delay: calc(600ms + var(--i, 0) * 50ms); }
+
 @keyframes vity-pop {
   from { opacity: 0; transform: translateY(-6px) scale(0.98); }
   to { opacity: 1; transform: none; }

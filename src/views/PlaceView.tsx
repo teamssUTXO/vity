@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarClock, FilePlus2, Inbox, Pin, Trash2 } from "lucide-react";
+import { CalendarClock, FilePlus2, Inbox, Pin, Search, Trash2, X } from "lucide-react";
 import { useDraggableNote } from "../components/NoteDnd";
 import { SpaceIcon, SpaceLookPanel } from "../components/SpaceLook";
 import { Button, IconButton, PageIcon, Popover, Segmented, StatusMark } from "../components/ui";
@@ -136,11 +136,58 @@ function SpaceDescription({ space }: { space: Space }) {
   );
 }
 
+/**
+ * The search of a list: a magnifier on the count's line, that opens into a field.
+ * Escape clears it, then closes it; left empty, it closes too.
+ */
+function ListSearch({ query, onQuery }: { query: string; onQuery: (q: string) => void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  if (!open)
+    return (
+      <IconButton label={t("list.search")} title={t("list.search")} data-place-search-open onClick={() => setOpen(true)}>
+        <Search aria-hidden className="size-[15px]" />
+      </IconButton>
+    );
+  const close = () => {
+    onQuery("");
+    setOpen(false);
+  };
+  return (
+    <label
+      data-place-search
+      className="flex h-8 w-60 items-center gap-2 rounded-lg border border-line bg-white px-2.5 text-[13px] focus-within:border-ink/30"
+    >
+      <Search aria-hidden className="size-[14px] shrink-0 text-faint" />
+      <input
+        autoFocus
+        value={query}
+        aria-label={t("list.search")}
+        placeholder={t("list.search")}
+        onChange={(e) => onQuery(e.target.value)}
+        onBlur={() => query === "" && setOpen(false)}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          if (query) onQuery("");
+          else setOpen(false);
+        }}
+        className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-faint"
+      />
+      <button type="button" aria-label={t("list.clearSearch")} title={t("list.clearSearch")} onClick={close} className="text-faint hover:text-ink">
+        <X aria-hidden className="size-[13px]" />
+      </button>
+    </label>
+  );
+}
+
 export function PlaceView({ place }: { place: Place }) {
   const { t, rich, pageCount } = useI18n();
   const { go } = useRoute();
   const bump = useBump();
   const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  // Another place starts with no search (its field closes, see ListSearch's key).
+  useEffect(() => setQuery(""), [place]);
   const { data: spaces } = useData(notes.spaces, []);
   const { data: pages } = useData(() => notes.pages(placeToScope(place)), [place]);
 
@@ -161,7 +208,10 @@ export function PlaceView({ place }: { place: Place }) {
   ];
   // A filter whose status no longer exists in the list falls back to "all".
   const activeFilter = filter === "all" || used.includes(filter) ? filter : "all";
-  const shown = (pages ?? []).filter((p) => activeFilter === "all" || p.status === activeFilter);
+  const needle = query.trim().toLocaleLowerCase();
+  const shown = (pages ?? [])
+    .filter((p) => activeFilter === "all" || p.status === activeFilter)
+    .filter((p) => !needle || `${p.title}\n${p.excerpt}\n${p.tags.join(" ")}`.toLocaleLowerCase().includes(needle));
 
   const tile = "grid size-10 shrink-0 place-items-center rounded-lg [&>svg]:size-[26px]";
 
@@ -208,8 +258,13 @@ export function PlaceView({ place }: { place: Place }) {
       {/* The list's own header: how many notes on the line that opens it, and the status
           filters once some note has one. */}
       <div className="flex min-h-8 items-center gap-3">
-        {pages && <span data-place-count className="shrink-0 text-[13px] font-medium text-muted">{pageCount(pages.length)}</span>}
+        {pages && (
+          <span data-place-count className="shrink-0 text-[13px] font-medium text-muted">
+            {needle ? t("list.found", { shown: shown.length, total: pageCount(pages.length) }) : pageCount(pages.length)}
+          </span>
+        )}
         <span aria-hidden className="h-px flex-1 bg-line" />
+        <ListSearch key={String(place)} query={query} onQuery={setQuery} />
         {used.length > 0 && <Segmented label={t("list.filter")} value={activeFilter} options={filters} onChange={setFilter} />}
       </div>
 
@@ -225,6 +280,10 @@ export function PlaceView({ place }: { place: Place }) {
             </li>
           ))}
         </ul>
+      ) : shown.length === 0 && needle ? (
+        <p data-place-nomatch className="py-10 text-center text-[13px] text-muted">
+          {t("list.noMatch")}
+        </p>
       ) : shown.length === 0 ? (
         <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed border-line px-6 py-14 text-center">
           <span className="font-medium">{t("list.empty")}</span>

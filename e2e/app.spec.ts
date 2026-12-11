@@ -72,7 +72,7 @@ test("the week shows each day's sessions by the hour, and those at no set time o
   await expect(app.locator("main section [data-day-session]", { hasText: "e2e week block" })).toBeVisible();
 });
 
-type Planned = Session & { day: string; start: string | null; end: string | null; alert_start: boolean };
+type Planned = Session & { day: string; start: string | null; end: string | null; alert_start: boolean; pages: { id: number }[] };
 /** 0 for a Monday … 6 for a Sunday. */
 const fromMonday = (iso: string) => (new Date(`${iso}T12:00`).getDay() + 6) % 7;
 
@@ -478,6 +478,31 @@ test("Today: a session to fit in starts with ▶, takes a break, ends done", asy
   await card.locator("[data-now-done]").click();
   await expect(card).toHaveCount(0);
   expect((await invoke<Session>(app, "session_get", { id: s.id })).state).toBe("done");
+});
+
+test("Today: a session planned from its card moves one note or more forward", async ({ app }) => {
+  const notes = [];
+  for (const title of ["e2e link one", "e2e link two"]) notes.push(await invoke<{ id: number }>(app, "page_create", { spaceId: null, title }));
+  await app.locator("[data-nav=today]").click();
+  await app.keyboard.press("n");
+  const card = app.locator('[data-session-card="new"]');
+  await card.locator("[data-session-title]").fill("e2e linked session");
+  const field = card.locator("[data-session-notes]");
+  for (const title of ["e2e link one", "e2e link two"]) {
+    await field.fill(title);
+    await app.getByRole("option", { name: new RegExp(`^${title}`) }).click();
+  }
+  await expect(card.locator("[data-note-link]")).toHaveText(["e2e link one", "e2e link two"]);
+  // A note taken off before saving is not linked.
+  await card.getByRole("button", { name: /^(Remove|Retirer) e2e link two$/ }).click();
+  await expect(card.locator("[data-note-link]")).toHaveText(["e2e link one"]);
+  await field.fill("e2e link two");
+  await app.getByRole("option", { name: /^e2e link two/ }).click();
+  await card.locator("[data-session-save]").click();
+  await expect(card).toHaveCount(0);
+  await expect
+    .poll(async () => (await plannedAs(app, "e2e linked session"))?.pages.map((p) => p.id).sort((a, b) => a - b))
+    .toEqual(notes.map((n) => n.id).sort((a, b) => a - b));
 });
 
 test("Today: dragging on the day plans a session there", async ({ app }) => {

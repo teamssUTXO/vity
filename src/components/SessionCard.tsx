@@ -4,7 +4,7 @@ import { Trash2, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { todayIso } from "../lib/dates";
 import { TINT, type Session, type SessionInput } from "../lib/sessions";
-import { NoteLink } from "./NoteLink";
+import { NotePicker } from "./NotePicker";
 import { PlayMenu } from "./PlayMenu";
 import { DeleteConfirm, DraftError, SaveButton, ScopeQuestion, WhenFields, useSessionDraft, type EditorOpen } from "./sessionDraft";
 import { IconButton, useFloating } from "./ui";
@@ -18,7 +18,7 @@ export type CardOpen = EditorOpen & { anchor: string; below?: boolean };
 
 /**
  * The quick way to plan or change a session, right where it was pressed: its
- * title, day and times, its notes; "more options" hands what was typed over to
+ * title, day and times, the notes it moves forward; "more options" hands what was typed over to
  * the full editor. Like it, it follows `useSessionDraft`: a save button only once
  * something changed (always to plan a new one), Enter saves, Escape or a press
  * elsewhere (with nothing changed) leaves it. A session of today still to do
@@ -78,13 +78,7 @@ export function SessionCard({
 
         <WhenFields d={d} />
 
-        {d.pages.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
-            {d.pages.map((p) => (
-              <NoteLink key={p.id} note={p} onOpen={() => d.openNote(p)} />
-            ))}
-          </div>
-        )}
+        <NotePicker pages={d.pages} onChange={d.setPages} onOpen={d.openNote} />
 
         <DraftError d={d} />
 

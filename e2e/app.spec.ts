@@ -488,7 +488,7 @@ test("Today greets by name as its title, with what the day holds said under it",
 test("Today: a session to fit in starts with ▶, takes a break, ends done", async ({ app }) => {
   const active = await invoke<Session | null>(app, "session_active");
   test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");
-  test.skip(new Date().getHours() === 23 && new Date().getMinutes() > 30, "Too late in the day to start a 25 minute session.");
+  test.skip(new Date().getHours() === 23 && new Date().getMinutes() >= 29, "Too late in the day to start a 30 minute session.");
   const s = await invoke<Session>(app, "session_create", {
     input: { title: "e2e fit me", day: day(0), start: null, end: null, color: "teal", page_ids: [], alert_start: false, alert_end: false },
   });
@@ -497,13 +497,17 @@ test("Today: a session to fit in starts with ▶, takes a break, ends done", asy
   const fit = app.locator(`[data-fit="${s.id}"]`);
   await expect(fit).toBeVisible();
 
-  // ▶ asks until when, below the session it starts (all of it left in view).
+  // ▶ asks until when, below the session it starts (all of it left in view), in steps of half an hour.
   await fit.locator("[data-session-play]").click();
   const menu = app.getByRole("dialog").filter({ has: app.locator("[data-play-go]") });
   await expect(menu).toBeVisible();
   const row = (await fit.boundingBox())!;
   const panel = (await menu.boundingBox())!;
   expect(panel.y >= row.y + row.height || panel.y + panel.height <= row.y, JSON.stringify({ row, panel })).toBe(true);
+  const lengths = (await menu.locator("[data-play-choice]").allTextContents()).map((c) => c.split("→")[0].trim());
+  const minute = new Date().getHours() * 60 + new Date().getMinutes();
+  const fits = [[30, "30 min"], [60, "1 h"], [90, "1 h 30"]].filter(([len]) => minute + (len as number) < 24 * 60).map(([, label]) => label);
+  for (const label of fits) expect(lengths).toContain(label);
   // The first choice starts it now.
   await app.locator("[data-play-go]").click();
   const card = app.locator(`[data-now="${s.id}"]`);

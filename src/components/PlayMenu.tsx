@@ -6,7 +6,7 @@ import { formatDuration, fromMin, isActive, nowMin, sessions, toMin, workedSecs,
 import { TimePicker } from "./TimePicker";
 import { Button, Popover } from "./ui";
 
-const LENGTHS = [25, 50, 90];
+const LENGTHS = [30, 60, 90];
 const LAST = 24 * 60 - 1;
 
 type Choice = { until: number; label: string; sub: string; over: string | null };

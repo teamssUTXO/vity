@@ -41,6 +41,7 @@ export const fr: Messages = {
   "mcp.loadError": "Impossible de charger l'activité de l'assistant.",
   "mcp.retry": "Réessayer",
   "mcp.showMore": "Voir {n} de plus",
+  "mcp.showLess": "Voir moins",
   "mcp.sectionCan": "Ce qu'il peut faire",
   "mcp.can.capture.title": "Noter tes idées",
   "mcp.can.capture.desc": "Tu lui dis une idée, il en fait une note « Idée », dans son espace ou ta boîte de réception.",

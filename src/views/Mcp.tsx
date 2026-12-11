@@ -192,7 +192,9 @@ function Activity({ status, error, onRetry }: { status: McpStatus | undefined; e
     body = (
       <ol key={active} className="animate-fade flex flex-col">
         {days.map(([day, items]) => {
-          const open = unfolded.has(day) || items.length <= FOLD + 1;
+          // A long day shows its first few; its button unfolds the rest and folds them again.
+          const long = items.length > FOLD + 1;
+          const open = !long || unfolded.has(day);
           return (
             <li
               key={day}
@@ -209,10 +211,23 @@ function Activity({ status, error, onRetry }: { status: McpStatus | undefined; e
                     </li>
                   ))}
                 </ul>
-                {!open && (
-                  <Button variant="ghost" className="mt-1 -ml-3" onClick={() => setUnfolded((s) => new Set(s).add(day))}>
-                    {t("mcp.showMore", { n: items.length - FOLD })}
-                    <ChevronDown aria-hidden className="size-[14px]" />
+                {long && (
+                  <Button
+                    variant="ghost"
+                    className="mt-1 -ml-3"
+                    aria-expanded={open}
+                    data-mcp-fold={day}
+                    onClick={() =>
+                      setUnfolded((s) => {
+                        const next = new Set(s);
+                        if (next.has(day)) next.delete(day);
+                        else next.add(day);
+                        return next;
+                      })
+                    }
+                  >
+                    {open ? t("mcp.showLess") : t("mcp.showMore", { n: items.length - FOLD })}
+                    <ChevronDown aria-hidden className={`size-[14px] transition-transform ${open ? "rotate-180" : ""}`} />
                   </Button>
                 )}
               </div>

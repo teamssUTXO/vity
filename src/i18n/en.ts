@@ -45,6 +45,7 @@ export const en = {
   "mcp.loadError": "Couldn't load the assistant's activity.",
   "mcp.retry": "Try again",
   "mcp.showMore": "Show {n} more",
+  "mcp.showLess": "Show less",
   "mcp.sectionCan": "What it can do",
   "mcp.can.capture.title": "Note ideas",
   "mcp.can.capture.desc": "You tell it an idea, it makes it an “Idea” note, in its space or your inbox.",

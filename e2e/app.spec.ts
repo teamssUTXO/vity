@@ -978,6 +978,44 @@ test("a note pinned from its list shows in the sidebar, opens from there and is 
   await expect(pinned).toBeVisible();
 });
 
+test("the MCP page: a long day of activity unfolds, then folds again", async ({ app }) => {
+  // Seven notes from the assistant today: more than a day shows folded.
+  const lines = [
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "vity e2e" } } },
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    ...Array.from({ length: 7 }, (_, i) => ({
+      jsonrpc: "2.0",
+      id: i + 2,
+      method: "tools/call",
+      params: { name: "create_note", arguments: { title: `e2e fold ${i + 1}` } },
+    })),
+  ];
+  const run = spawnSync("src-tauri/target/debug/vity.exe", ["--mcp"], { input: lines.map((l) => `${JSON.stringify(l)}\n`).join(""), encoding: "utf8" });
+  const ids = run.stdout
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l))
+    .filter((r) => r.id > 1)
+    .map((r) => (JSON.parse(r.result.content[0].text) as { id: number }).id);
+  expect(ids).toHaveLength(7);
+
+  await app.locator("[data-nav=mcp]").click();
+  const fold = app.locator(`[data-mcp-fold="${day(0)}"]`);
+  const shown = async () => {
+    let n = 0;
+    for (const id of ids) n += await app.locator(`[data-mcp-made="note:${id}"]`).count();
+    return n;
+  };
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  expect(await shown()).toBeLessThan(7);
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(shown).toBe(7);
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(shown).toBeLessThan(7);
+});
+
 test("an assistant over MCP: what it makes shows at once and on the MCP page; Settings give the way to connect", async ({ app }) => {
   await app.locator(`[data-drop-place="inbox"]`).click();
   // The real server, as an AI client starts it: one request per line on stdin.

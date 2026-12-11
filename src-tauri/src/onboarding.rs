@@ -6,7 +6,7 @@
 //! settings). The guide knows its own steps: here they are just names.
 //!
 //! The welcome page is left in the inbox when the guide ends, in the language
-//! picked there, and opened. It is never translated again: from then on it is
+//! picked there, pinned to the sidebar, and opened. It is never translated again: from then on it is
 //! the user's page. Deleted, the next end of the guide leaves a new one.
 
 use rusqlite::Connection;
@@ -103,6 +103,8 @@ pub fn finish(conn: &Connection) -> Result<i64> {
             let (title, template) = welcome(locale);
             let content = template.trim().replace("{shortcut}", &shortcut_text(&shortcut, locale));
             let page = notes::create_page(&tx, None, title, &content, "vity")?;
+            // Pinned, so it is found again in the sidebar; the user can unpin it.
+            notes::pin_page(&tx, page.id, true)?;
             db::set_setting(&tx, WELCOME_KEY, &page.id.to_string())?;
             page.id
         }
@@ -221,6 +223,7 @@ mod tests {
         let page = notes::get_page(&conn, id).unwrap();
         assert_eq!(page.title, "Bienvenue dans vity");
         assert_eq!(page.space_id, None);
+        assert!(page.pinned, "pinned to the sidebar from the start");
         assert_eq!(step(&conn).unwrap(), None);
 
         // Run again from the settings: the page is not left twice, it opens again.
@@ -234,6 +237,7 @@ mod tests {
         let again = finish(&conn).unwrap();
         assert_ne!(again, id);
         assert_eq!(notes::get_page(&conn, again).unwrap().title, "Bienvenue dans vity");
+        assert!(notes::get_page(&conn, again).unwrap().pinned);
         assert_eq!(notes::list_pages(&conn, notes::Scope::Inbox).unwrap().len(), 1);
         assert_eq!(finish(&conn).unwrap(), again);
     }

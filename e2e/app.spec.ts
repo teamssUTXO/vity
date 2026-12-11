@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import type { Page } from "@playwright/test";
 import { at, cleanup, day, expect, invoke, shownWindows, takesClicks, test, windows } from "./fixtures";
-import { TINT } from "../src/lib/sessions";
+import { TINT, type Color } from "../src/lib/sessions";
 
 /** "#e11d48" as computed styles give it, "rgb(225, 29, 72)". */
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
@@ -432,11 +432,17 @@ test("the review counts the sessions of the week, per project and in the history
     input: { title: "", day: day(0), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
   });
   await invoke(app, "session_start", { id: s.id, until: at(30).slice(11) });
-  const done = await invoke<Session>(app, "session_finish", { id: s.id, done: true });
+  // A project shows only with time worked: two seconds of it.
+  await app.waitForTimeout(2_000);
+  await invoke<Session>(app, "session_finish", { id: s.id, done: true });
   await app.locator("[data-nav=review]").click();
   await expect(app.locator(`[data-review-session="${s.id}"]`)).toContainText("e2e review note");
-  // A project shows only with time worked: none here, or a second when the machine was slow.
-  await expect(app.locator(`[data-review-project="${space.id}"]`)).toHaveCount(done.worked_secs > 0 ? 1 : 0);
+  await expect(app.locator(`[data-review-project="${space.id}"]`)).toHaveCount(1);
+  // Today's column has a slice of that space's time, in its colour.
+  const slice = app.locator(`[data-review-day="${day(0)}"] [data-review-slice="${space.id}"]`);
+  await expect(slice).toHaveCount(1);
+  const color = (await invoke<{ id: number; color: Color | null }[]>(app, "spaces_list")).find((x) => x.id === space.id)?.color ?? "gray";
+  await expect(slice).toHaveCSS("background-color", rgb(TINT[color].ink));
   await app.locator("[data-review-period=month]").click();
   await expect(app.locator(`[data-review-session="${s.id}"]`)).toBeVisible();
 });

@@ -121,12 +121,17 @@ function ByProject({ projects, total }: { projects: Project[]; total: number }) 
   );
 }
 
+/** One day's time worked in one space. */
+type Slice = { key: string; color: Color | "gray"; secs: number };
+
 /**
- * Time worked per day: one column each on a shared baseline, the day's average as a
- * dashed line. Hover or focus (the arrows move between days) tells the day and the time.
+ * Time worked per day: one column each on a shared baseline, stacked by space in its
+ * colour, the day's average as a dashed line. Hover or focus (the arrows move between
+ * days) tells the day and the time.
  */
-function ByDay({ days, secs, today }: { days: string[]; secs: number[]; today: string }) {
+function ByDay({ days, stacks, today }: { days: string[]; stacks: Slice[][]; today: string }) {
   const { t, intl } = useI18n();
+  const secs = stacks.map((stack) => stack.reduce((sum, x) => sum + x.secs, 0));
   const [shown, setShown] = useState<number | null>(null);
   /** The one day in the tab order: today, or the first; then the last one visited. */
   const [stop, setStop] = useState(() => Math.max(0, days.indexOf(today)));
@@ -172,11 +177,15 @@ function ByDay({ days, secs, today }: { days: string[]; secs: number[]; today: s
             }}
           >
             <span
-              className={`w-full max-w-7 rounded-t-[4px] transition-[height,background-color] duration-500 ${
-                shown === i ? "bg-ink" : d === today ? "bg-ink/80" : "bg-ink/35"
+              className={`flex w-full max-w-7 flex-col-reverse gap-px overflow-hidden rounded-t-[4px] transition-[height,filter] duration-500 ${
+                shown === i ? "brightness-90" : ""
               }`}
               style={{ height: secs[i] ? `${Math.max(3, (secs[i] / max) * 100)}%` : 0 }}
-            />
+            >
+              {stacks[i].map((x) => (
+                <span key={x.key} data-review-slice={x.key} style={{ flex: x.secs, background: TINT[x.color].ink }} />
+              ))}
+            </span>
           </div>
         ))}
         {shown !== null && (
@@ -345,11 +354,13 @@ export function ReviewView() {
   const skipped = past.filter((s) => s.state === "skipped" || s.state === "missed").length;
 
   const projects = new Map<string, Project>();
+  const spaceOf = (s: Session) => spaces.find((x) => x.id === s.space_id);
+  const keyOf = (s: Session) => String(spaceOf(s)?.id ?? "none");
   for (const s of past) {
     const secs = workedSecs(s);
     if (!secs) continue;
-    const space = spaces.find((x) => x.id === s.space_id);
-    const key = space ? String(space.id) : "none";
+    const space = spaceOf(s);
+    const key = keyOf(s);
     const p = projects.get(key) ?? {
       key,
       name: space?.name ?? t("review.noProject"),
@@ -360,7 +371,12 @@ export function ReviewView() {
     projects.set(key, p);
   }
   const byProject = [...projects.values()].sort((a, b) => b.secs - a.secs);
-  const byDay = days.map((d) => workedIn(past.filter((s) => s.day === d)));
+  // The biggest space at the bottom of every day, as it comes first in the list beside.
+  const byDay = days.map((d) =>
+    byProject
+      .map((p) => ({ key: p.key, color: p.color, secs: workedIn(past.filter((s) => s.day === d && keyOf(s) === p.key)) }))
+      .filter((x) => x.secs > 0),
+  );
   const series = new Map<number, Series>();
   for (const s of past) {
     if (s.series_id === null || !s.repeat) continue;
@@ -464,7 +480,7 @@ export function ReviewView() {
           <>
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
               <Card title={t("review.byDay")} aside={formatDuration(t, worked)}>
-                <ByDay days={days} secs={byDay} today={today} />
+                <ByDay days={days} stacks={byDay} today={today} />
               </Card>
               <Card title={t("review.byProject")} aside={byProject.length > 0 ? String(byProject.length) : undefined}>
                 {byProject.length ? <ByProject projects={byProject} total={worked} /> : <p className="text-[13px] text-muted">{t("review.empty")}</p>}

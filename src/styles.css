@@ -788,8 +788,6 @@ html[data-vt="guide-welcome"]::view-transition-old(guide-outro) { animation: vt-
 .mcp-beam { stroke-dasharray: 12 88; animation: mcp-beam 3.2s linear infinite; }
 @keyframes mcp-progress { from { transform: scaleX(0); } }
 .mcp-progress { transform-origin: left; animation: mcp-progress linear both; }
-.mcp-uses:hover .mcp-progress,
-.mcp-uses:focus-within .mcp-progress { animation-play-state: paused; }
 @keyframes mcp-caret { 50% { opacity: 0; } }
 .mcp-caret { display: inline-block; width: 1.5px; height: 1.05em; margin-left: 1px; vertical-align: -2px; background: currentColor; animation: mcp-caret 1s steps(1) infinite; }
 @media (prefers-reduced-motion: reduce) {

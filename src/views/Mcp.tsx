@@ -140,16 +140,15 @@ const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)"
 const USE_MS = 10_000;
 
 /**
- * What it can do, as one stage: the examples as tabs above; the one on show types its
- * request in a chat on the left, a line runs from it to vity, then on to the cards of
- * what vity writes. Each tool it calls lights its card up; the answer comes, and what
- * it made shows in its card. Examples follow one another until one is picked; hovering
- * holds the current one.
+ * What it can do, as one card: the examples as tabs across its top; the one on show
+ * types its request in a chat on the left, a line runs from it to vity, then on to the
+ * cards of what vity writes. Each tool it calls lights its card up; the answer comes,
+ * and what it made shows in its card. Examples follow one another; picking one plays
+ * it and goes on from there.
  */
 function Uses() {
   const { t } = useI18n();
   const [at, setAt] = useState(0);
-  const [auto, setAuto] = useState(true);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const use = USES[at];
   const ask = t(`mcp.use.${use.id}.ask`);
@@ -167,22 +166,18 @@ function Uses() {
         : [],
   );
 
-  const pick = (i: number) => {
-    setAt(i);
-    setAuto(false);
-  };
   const onKey = (e: KeyboardEvent) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
     e.preventDefault();
     const next = (at + step + USES.length) % USES.length;
-    pick(next);
+    setAt(next);
     tabs.current[next]?.focus();
   };
 
   return (
-    <div className="mcp-uses flex flex-col gap-3.5">
-      <div role="tablist" aria-label={t("mcp.uses")} onKeyDown={onKey} className="flex flex-wrap gap-1.5">
+    <div className="vity-rise flex flex-col gap-5 rounded-[22px] border border-line bg-[radial-gradient(circle_at_70%_50%,#fff_0,var(--color-side)_100%)] p-5 @[760px]:pr-6">
+      <div role="tablist" aria-label={t("mcp.uses")} onKeyDown={onKey} className="flex flex-wrap gap-1.5 @[760px]:grid @[760px]:grid-cols-5">
         {USES.map((u, i) => {
           const on = i === at;
           return (
@@ -196,8 +191,8 @@ function Uses() {
               aria-controls="mcp-use-panel"
               tabIndex={on ? 0 : -1}
               data-mcp-use={u.id}
-              onClick={() => pick(i)}
-              className={`relative flex items-center gap-2 overflow-hidden rounded-xl border bg-white py-1.5 pr-3 pl-1.5 text-[13.5px] font-medium transition-shadow ${
+              onClick={() => setAt(i)}
+              className={`relative flex items-center justify-center gap-2 overflow-hidden rounded-xl border bg-white py-2 pr-3 pl-2 text-[13.5px] font-medium transition-shadow ${
                 on ? "border-ink shadow-[0_0_0_1px_var(--color-ink)]" : "border-line hover:border-line-strong"
               }`}
             >
@@ -208,7 +203,7 @@ function Uses() {
                 {u.icon}
               </span>
               {t(`mcp.use.${u.id}.title`)}
-              {on && auto && (
+              {on && (
                 <span aria-hidden className="absolute inset-x-2.5 bottom-0 h-0.5 bg-soft-2">
                   <span
                     key={at}
@@ -271,7 +266,7 @@ function Stage({ use, ask, reply, shown, lit }: { use: Use; ask: string; reply: 
       id="mcp-use-panel"
       role="tabpanel"
       aria-labelledby={`mcp-use-${use.id}`}
-      className="vity-rise relative grid min-h-[340px] items-center gap-4 rounded-[22px] border border-line bg-[radial-gradient(circle_at_70%_50%,#fff_0,var(--color-side)_100%)] p-5 @[760px]:grid-cols-[minmax(0,1fr)_180px_250px] @[760px]:gap-0 @[760px]:pr-6"
+      className="relative grid min-h-[300px] items-center gap-4 @[760px]:grid-cols-[minmax(0,1fr)_180px_250px] @[760px]:gap-0"
     >
       <p className="sr-only">
         {ask} {reply}

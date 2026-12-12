@@ -55,7 +55,7 @@ export function NotePicker({
             <li
               key={p.id}
               data-note-trashed={p.trashed || undefined}
-              className={`flex h-6 items-center gap-1 rounded-md bg-soft pr-0.5 pl-2 text-[12px] ${p.trashed ? "text-muted/70" : ""}`}
+              className={`flex h-6 items-center gap-1 rounded-md bg-soft pr-0.5 pl-2 text-[12px] ${p.trashed ? "text-danger/60" : ""}`}
             >
               {p.trashed && <Trash2 aria-hidden className="size-3 shrink-0" />}
               <button

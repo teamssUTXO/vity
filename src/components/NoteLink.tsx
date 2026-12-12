@@ -25,7 +25,7 @@ export function NoteLink({ note, onOpen, className = "max-w-[240px]" }: { note: 
         if (onOpen) onOpen();
         else go({ view: "page", id: note.id, place: note.space_id ?? "inbox" });
       }}
-      className={`flex min-w-0 items-center gap-1 underline-offset-2 transition-colors hover:underline ${note.trashed ? "rounded border border-danger/30 bg-danger-bg px-1 text-danger" : "rounded-sm hover:text-ink"} ${className}`}
+      className={`flex min-w-0 items-center gap-1 underline-offset-2 transition-colors hover:underline rounded-sm ${note.trashed ? "text-danger/60" : "hover:text-ink"} ${className}`}
     >
       {note.trashed ? <Trash2 aria-hidden className="size-3 shrink-0" /> : <FileText aria-hidden className="size-3 shrink-0" />}
       <span className="truncate">{title}</span>

@@ -511,7 +511,10 @@ test("a note in the trash stays in its session, marked; opens read only, from th
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-nav=today]").click();
   const link = app.locator("[data-fit]", { hasText: "e2e with a trashed note" }).locator(`[data-note-link="${page.id}"]`);
-  await expect(link).toHaveCSS("color", rgb("#b91c1c"));
+  // Faded red, as something no longer at hand.
+  // The danger red (oklab, as Tailwind mixes it) at 60 %.
+  const fadedRed = /^oklab\(0\.50\d* 0\.16\d* 0\.08\d* \/ 0\.6\)$/;
+  await expect(link).toHaveCSS("color", fadedRed);
   // A new session's search does not offer it.
   await app.keyboard.press("n");
   const card = app.locator('[data-session-card="new"]');
@@ -519,11 +522,11 @@ test("a note in the trash stays in its session, marked; opens read only, from th
   await expect(app.getByRole("option", { name: /e2e trashed note/ })).toHaveCount(0);
   await app.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
-  // In the session's card it shows greyed out, not in red.
+  // In the session's card too.
   await app.locator("[data-fit]", { hasText: "e2e with a trashed note" }).getByText("e2e with a trashed note").click();
   const chip = app.locator("[data-session-card] [data-note-trashed]");
   await expect(chip).toHaveText("e2e trashed note");
-  await expect(chip).not.toHaveCSS("color", rgb("#b91c1c"));
+  await expect(chip).toHaveCSS("color", fadedRed);
   await app.keyboard.press("Escape");
   await expect(app.locator("[data-session-card]")).toHaveCount(0);
   // The trash opens it too, with the same notice.

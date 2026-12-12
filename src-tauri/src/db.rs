@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 /// File name differs between debug and release so development never touches real data.
 const DB_FILE: &str = if cfg!(debug_assertions) {
@@ -66,8 +66,37 @@ pub fn open() -> Result<Connection, String> {
     conn.pragma_update(None, "journal_mode", "WAL").map_err(err)?;
     conn.pragma_update(None, "foreign_keys", "ON").map_err(err)?;
     conn.pragma_update(None, "busy_timeout", 5000).map_err(err)?;
+    let current = version(&conn)?;
+    if current > 0 && current < MIGRATIONS.len() {
+        save_copy(&conn, &data_dir()?.join("backups"))?;
+    }
     migrate(&conn)?;
     Ok(conn)
+}
+
+/// Before an update changes the schema, an exact copy of the database as it was:
+/// `backups\vity-v15.db`, one per version left behind. No copy, no upgrade.
+fn save_copy(conn: &Connection, dir: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("Creating {}: {e}", dir.display()))?;
+    let stem = DB_FILE.trim_end_matches(".db");
+    let part = dir.join(format!("{stem}.{}.part", std::process::id()));
+    let _ = std::fs::remove_file(&part);
+    conn.execute("VACUUM INTO ?1", params![part.to_string_lossy()])
+        .map_err(|e| format!("Copying the database before upgrading it: {e}"))?;
+    // The app and `--mcp` may start together: the other one may have upgraded in
+    // the meantime, so the copy is named after the version it really holds.
+    let copied = version(&Connection::open(&part).map_err(err)?)?;
+    if copied >= MIGRATIONS.len() {
+        return std::fs::remove_file(&part).map_err(|e| e.to_string());
+    }
+    let dest = dir.join(format!("{stem}-v{copied}.db"));
+    std::fs::rename(&part, &dest).map_err(|e| format!("Saving {}: {e}", dest.display()))
+}
+
+fn version(conn: &Connection) -> Result<usize, String> {
+    conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
+        .map(|v| v as usize)
+        .map_err(err)
 }
 
 fn err(e: rusqlite::Error) -> String {
@@ -360,16 +389,31 @@ const MIGRATIONS: &[&str] = &[
     "#,
 ];
 
+/// Brings the schema up to date, one version per transaction. The version is read
+/// under the write lock, so two processes opening the database together (the app
+/// and `--mcp`, after an update) never run the same step twice.
 pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
-    let current: usize = conn
-        .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
-        .map_err(err)? as usize;
-    for (i, sql) in MIGRATIONS.iter().enumerate().skip(current) {
-        let version = i + 1;
-        conn.execute_batch(&format!("BEGIN; {sql}\nPRAGMA user_version = {version}; COMMIT;"))
-            .map_err(|e| format!("Migration v{version}: {e}"))?;
+    migrate_to(conn, MIGRATIONS.len())
+}
+
+fn migrate_to(conn: &Connection, target: usize) -> Result<(), String> {
+    loop {
+        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate).map_err(err)?;
+        let current = version(&tx)?;
+        if current > MIGRATIONS.len() {
+            return Err(format!(
+                "This database comes from a newer vity (schema v{current}, this one knows v{}). Install the latest vity.",
+                MIGRATIONS.len()
+            ));
+        }
+        if current >= target {
+            return Ok(());
+        }
+        let next = current + 1;
+        tx.execute_batch(MIGRATIONS[current]).map_err(|e| format!("Migration v{next}: {e}"))?;
+        tx.pragma_update(None, "user_version", next as i64).map_err(err)?;
+        tx.commit().map_err(err)?;
     }
-    Ok(())
 }
 
 pub fn get_setting(conn: &Connection, key: &str) -> Result<Option<String>, String> {
@@ -420,17 +464,72 @@ mod tests {
         migrate(&conn).unwrap();
     }
 
-    /// The database as it was at `version`, then upgraded to `to`.
-    fn upgrade(conn: &Connection, from: usize, to: usize) {
-        for (i, sql) in MIGRATIONS.iter().enumerate().take(to).skip(from) {
-            conn.execute_batch(&format!("BEGIN; {sql}\nPRAGMA user_version = {}; COMMIT;", i + 1)).unwrap();
+    #[test]
+    fn a_database_from_a_newer_vity_is_refused_untouched() {
+        let conn = Connection::open_in_memory().unwrap();
+        migrate(&conn).unwrap();
+        let newer = MIGRATIONS.len() + 1;
+        conn.pragma_update(None, "user_version", newer as i64).unwrap();
+        let e = migrate(&conn).unwrap_err();
+        assert!(e.contains("newer vity"), "{e}");
+        assert_eq!(version(&conn).unwrap(), newer);
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("vity-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn two_processes_upgrading_together_both_succeed() {
+        let dir = temp_dir("migrate-race");
+        let path = dir.join("race.db");
+        let opened = || {
+            let c = Connection::open(&path).unwrap();
+            c.pragma_update(None, "journal_mode", "WAL").unwrap();
+            c.pragma_update(None, "busy_timeout", 5000).unwrap();
+            c
+        };
+        migrate_to(&opened(), 1).unwrap();
+        let racers: Vec<_> = (0..4)
+            .map(|_| {
+                let c = opened();
+                std::thread::spawn(move || migrate(&c))
+            })
+            .collect();
+        for r in racers {
+            r.join().unwrap().unwrap();
         }
+        assert_eq!(version(&opened()).unwrap(), MIGRATIONS.len());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_upgrade_keeps_a_copy_of_the_old_database() {
+        let dir = temp_dir("migrate-copy");
+        let conn = Connection::open(dir.join("old.db")).unwrap();
+        migrate_to(&conn, 14).unwrap();
+        conn.execute("INSERT INTO spaces (name) VALUES ('kept')", []).unwrap();
+        save_copy(&conn, &dir.join("backups")).unwrap();
+        migrate(&conn).unwrap();
+
+        let stem = DB_FILE.trim_end_matches(".db");
+        let copy = Connection::open(dir.join("backups").join(format!("{stem}-v14.db"))).unwrap();
+        assert_eq!(version(&copy).unwrap(), 14);
+        let name: String = copy.query_row("SELECT name FROM spaces", [], |r| r.get(0)).unwrap();
+        assert_eq!(name, "kept");
+        drop((conn, copy));
+        let left: Vec<_> = std::fs::read_dir(dir.join("backups")).unwrap().collect();
+        assert_eq!(left.len(), 1, "no .part file left");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn v14_folds_added_minutes_into_the_end() {
         let conn = Connection::open_in_memory().unwrap();
-        upgrade(&conn, 0, 13);
+        migrate_to(&conn, 13).unwrap();
         conn.execute_batch(
             "INSERT INTO sessions (id, title, day, start_time, end_time, extra_min) VALUES
                 (1, 'plain', '2026-11-27', '10:00', '11:00', 0),
@@ -439,7 +538,7 @@ mod tests {
                 (4, 'any time', '2026-11-27', NULL, NULL, 0);",
         )
         .unwrap();
-        upgrade(&conn, 13, 14);
+        migrate_to(&conn, 14).unwrap();
         let rows: Vec<(i64, Option<String>, bool)> = conn
             .prepare("SELECT id, end_time, extended FROM sessions ORDER BY id")
             .unwrap()
@@ -461,7 +560,7 @@ mod tests {
     #[test]
     fn v9_plans_dated_notes_with_sessions() {
         let conn = Connection::open_in_memory().unwrap();
-        upgrade(&conn, 0, 8);
+        migrate_to(&conn, 8).unwrap();
         conn.execute_batch(
             "INSERT INTO spaces (id, name) VALUES (1, 'a'), (2, 'b');
              INSERT INTO sessions (id, title, day) VALUES (7, 'Already there', '2026-11-25');
@@ -516,7 +615,7 @@ mod tests {
     #[test]
     fn v6_turns_tasks_into_dated_notes() {
         let conn = Connection::open_in_memory().unwrap();
-        upgrade(&conn, 0, 5);
+        migrate_to(&conn, 5).unwrap();
         conn.execute_batch(
             "INSERT INTO pages (id, title) VALUES (1, 'with page');
              INSERT INTO tasks (title, date, done, page_id, carried_from) VALUES
@@ -524,7 +623,7 @@ mod tests {
                 ('no page', '2026-11-27', 1, NULL, NULL);",
         )
         .unwrap();
-        upgrade(&conn, 5, 6);
+        migrate_to(&conn, 6).unwrap();
 
         let row = |title: &str| {
             conn.query_row(

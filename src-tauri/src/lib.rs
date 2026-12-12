@@ -175,6 +175,21 @@ fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+/// A startup failure the user has to see: the installed build has no console.
+fn show_fatal(message: &str) {
+    eprintln!("[vity] {message}");
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn MessageBoxW(hwnd: *mut std::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
+        }
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        const MB_ICONERROR: u32 = 0x10;
+        unsafe { MessageBoxW(std::ptr::null_mut(), wide(message).as_ptr(), wide("vity").as_ptr(), MB_ICONERROR) };
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Started by an AI client: an MCP server on stdio, without any window. Before
@@ -196,7 +211,11 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().args([HIDDEN_ARG]).build())
         .manage(HotkeyState::default())
         .setup(|app| {
-            let conn = db::open().map_err(|e| format!("Database: {e}"))?;
+            let conn = db::open().map_err(|e| {
+                let message = format!("Database: {e}");
+                show_fatal(&message);
+                message
+            })?;
             if let Err(e) = onboarding::run(&conn, sys_locale::get_locale().as_deref()) {
                 eprintln!("[vity] first launch setup failed: {e}");
             }

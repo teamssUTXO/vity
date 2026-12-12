@@ -140,7 +140,7 @@ const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)"
 const USE_MS = 10_000;
 
 /**
- * What it can do, as one card: the examples as tabs across its top; the one on show
+ * What it can do, in one piece: the examples as tabs across the top; the one on show
  * types its request in a chat on the left, a line runs from it to vity, then on to the
  * cards of what vity writes. Each tool it calls lights its card up; the answer comes,
  * and what it made shows in its card. Examples follow one another; picking one plays
@@ -176,7 +176,7 @@ function Uses() {
   };
 
   return (
-    <div className="vity-rise flex flex-col gap-5 rounded-[22px] border border-line bg-[radial-gradient(circle_at_70%_50%,#fff_0,var(--color-side)_100%)] p-5 @[760px]:pr-6">
+    <div className="vity-rise flex flex-col gap-5">
       <div role="tablist" aria-label={t("mcp.uses")} onKeyDown={onKey} className="flex flex-wrap gap-1.5 @[760px]:grid @[760px]:grid-cols-5">
         {USES.map((u, i) => {
           const on = i === at;

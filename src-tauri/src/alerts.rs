@@ -199,6 +199,51 @@ pub fn list_recent(conn: &Connection, limit: i64) -> Result<Vec<LogEntry>> {
     .map_err(err)
 }
 
+/// A reminder's place on a day, for the review: when it was done, or when it is due.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DayMark {
+    pub alert_id: Option<i64>,
+    pub message: String,
+    /// Local `YYYY-MM-DDTHH:MM`.
+    pub at: String,
+    pub done: bool,
+    pub important: bool,
+    pub page_title: Option<String>,
+}
+
+/// The reminders of the days `from` to `to` (local `YYYY-MM-DD`, both included): those
+/// done then, at the time they were done, and those still to come then, at their time.
+pub fn marks_between(conn: &Connection, from: &str, to: &str) -> Result<Vec<DayMark>> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT l.alert_id, l.message, substr(l.at, 1, 16), 1, COALESCE(a.important, 0),
+                    CASE WHEN p.deleted_at IS NULL THEN p.title END
+             FROM alert_log l LEFT JOIN alerts a ON a.id = l.alert_id LEFT JOIN pages p ON p.id = a.page_id
+             WHERE l.action = 'done' AND substr(l.at, 1, 10) BETWEEN ?1 AND ?2
+             UNION ALL
+             SELECT a.id, a.message, substr(COALESCE(a.snoozed_until, a.fire_at), 1, 16), 0, a.important,
+                    CASE WHEN p.deleted_at IS NULL THEN p.title END
+             FROM alerts a LEFT JOIN pages p ON p.id = a.page_id
+             WHERE a.state IN ('pending', 'fired')
+               AND substr(COALESCE(a.snoozed_until, a.fire_at), 1, 10) BETWEEN ?1 AND ?2
+             ORDER BY 3",
+        )
+        .map_err(err)?;
+    stmt.query_map(params![from, to], |r| {
+        Ok(DayMark {
+            alert_id: r.get(0)?,
+            message: r.get(1)?,
+            at: r.get(2)?,
+            done: r.get(3)?,
+            important: r.get(4)?,
+            page_title: r.get(5)?,
+        })
+    })
+    .map_err(err)?
+    .collect::<rusqlite::Result<_>>()
+    .map_err(err)
+}
+
 /// Alerts on screen right now.
 pub fn list_fired(conn: &Connection) -> Result<Vec<Alert>> {
     list(conn, "a.state = 'fired'", -1, 0)
@@ -313,6 +358,24 @@ mod tests {
         assert!(create(&c, &input("x", "2026-11-27 15:00", None), "user").is_err());
         assert!(create(&c, &input("x", "2026-11-27T25:00", None), "user").is_err());
         assert!(create(&c, &input("x", "2026-11-27T15:00", Some("monthly")), "user").is_err());
+    }
+
+    #[test]
+    fn marks_between_days() {
+        let c = db();
+        let answered = create(&c, &input("Call Sam", "2026-11-27T15:00", None), "user").unwrap();
+        fire_due(&c, "2026-11-27T15:00:00").unwrap();
+        done(&c, answered.id, "2026-11-27T15:04:30").unwrap();
+        let i = AlertInput { important: true, ..input("Rent", "2026-11-28T09:00", None) };
+        let coming = create(&c, &i, "user").unwrap();
+        create(&c, &input("Later", "2026-12-03T09:00", None), "user").unwrap();
+
+        let marks = marks_between(&c, "2026-11-27", "2026-11-28").unwrap();
+        let seen: Vec<_> = marks.iter().map(|m| (m.message.as_str(), m.at.as_str(), m.done, m.important)).collect();
+        // Done at the minute it was answered; to come at its time; the next week left out.
+        assert_eq!(seen, [("Call Sam", "2026-11-27T15:04", true, false), ("Rent", "2026-11-28T09:00", false, true)]);
+        assert_eq!(marks[1].alert_id, Some(coming.id));
+        assert!(marks_between(&c, "2026-11-29", "2026-11-30").unwrap().is_empty());
     }
 
     #[test]

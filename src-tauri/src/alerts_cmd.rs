@@ -2,7 +2,7 @@
 
 use tauri::{AppHandle, Emitter, State};
 
-use crate::alerts::{self, Alert, AlertInput, LogEntry};
+use crate::alerts::{self, Alert, AlertInput, DayMark, LogEntry};
 use crate::notes::Result;
 use crate::{Db, alert_window, window};
 
@@ -20,6 +20,12 @@ pub fn alerts_list(db: State<Db>, limit: Option<i64>, offset: Option<i64>) -> Re
 #[tauri::command]
 pub fn alerts_recent(db: State<Db>, limit: Option<i64>) -> Result<Vec<LogEntry>> {
     with(&db, |c| alerts::list_recent(c, limit.unwrap_or(5).clamp(1, 50)))
+}
+
+/// The reminders of a stretch of days: done then, or still to come then.
+#[tauri::command]
+pub fn alerts_between(db: State<Db>, from: String, to: String) -> Result<Vec<DayMark>> {
+    with(&db, |c| alerts::marks_between(c, &from, &to))
 }
 
 #[tauri::command]

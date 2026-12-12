@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { CalendarDays, ChartNoAxesColumn, Check, ChevronLeft, ChevronRight, SkipForward } from "lucide-react";
+import { Bell, CalendarDays, ChartNoAxesColumn, Check, ChevronLeft, ChevronRight, FileText, SkipForward } from "lucide-react";
 import { NoteLink } from "../components/NoteLink";
 import { Button, IconButton, Segmented } from "../components/ui";
 import { useI18n } from "../i18n";
+import { alerts, type DayMark } from "../lib/alerts";
 import { useData } from "../lib/data";
 import { formatDay, fromIsoDay, toIsoDay, todayIso } from "../lib/dates";
 import { notes } from "../lib/notes";
@@ -430,11 +431,19 @@ function Fold({ title, aside, children, ...rest }: { title: string; aside?: Reac
 
 /**
  * When the time went, day by day: each session laid on its day's hours, in its colour,
- * at its slot (one at no set time: where its last run ended). Skipped or missed ones
- * are outlined; today has a line at the current time.
+ * at its slot (one at no set time: where its last run ended), and each reminder as a
+ * bell at the time it was done, or is due. Skipped or missed sessions are outlined;
+ * today has a mark at the current time. Pointing at a session or a bell sums it up.
  */
-function Days({ days, list, today }: { days: string[]; list: Session[]; today: string }) {
+function Days({ days, list, marks, spaceName, today }: {
+  days: string[];
+  list: Session[];
+  marks: DayMark[];
+  spaceName: (id: number) => string | undefined;
+  today: string;
+}) {
   const { t, intl } = useI18n();
+  const [hover, setHover] = useState<{ day: string; at: number; card: ReactNode } | null>(null);
   const week = days.length <= 7;
   const slot = (s: Session) => {
     if (s.start && s.end) return [toMin(s.start), toMin(s.end)];
@@ -447,16 +456,25 @@ function Days({ days, list, today }: { days: string[]; list: Session[]; today: s
     const at = slot(s);
     return at ? [{ s, from: at[0], to: Math.max(at[1], at[0] + 5) }] : [];
   });
+  const bells = marks.map((m) => ({ m, day: m.at.slice(0, 10), at: toMin(m.at.slice(11, 16)) }));
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
   // 8:00 to 20:00 at least, stretched on even hours to the hours used, and to now on today.
-  const ends = placed.map((p) => p.to).concat(days.includes(today) ? [nowMin + 1] : []);
-  const from = Math.min(8 * 60, ...placed.map((p) => Math.floor(p.from / 120) * 120));
+  const ends = placed.map((p) => p.to).concat(bells.map((b) => b.at + 1), days.includes(today) ? [nowMin + 1] : []);
+  const starts = placed.map((p) => p.from).concat(bells.map((b) => b.at));
+  const from = Math.min(8 * 60, ...starts.map((m) => Math.floor(m / 120) * 120));
   const to = Math.min(24 * 60, Math.max(20 * 60, ...ends.map((m) => Math.ceil(m / 120) * 120)));
   const x = (m: number) => ((m - from) / (to - from)) * 100;
   const hours = Array.from({ length: (to - from) / 120 + 1 }, (_, i) => from + i * 120);
   const dayName = (d: string) =>
     new Intl.DateTimeFormat(intl, week ? { weekday: "short", day: "numeric" } : { day: "numeric" }).format(fromIsoDay(d));
+  const point = (day: string, at: number, card: ReactNode) => ({
+    onMouseEnter: () => setHover({ day, at, card }),
+    onMouseLeave: () => setHover(null),
+    onFocus: () => setHover({ day, at, card }),
+    onBlur: () => setHover(null),
+  });
+
   return (
     <div className="flex flex-col gap-1.5 px-5 py-4">
       {days.map((d, di) => {
@@ -472,11 +490,14 @@ function Days({ days, list, today }: { days: string[]; list: Session[]; today: s
               {items.map(({ s, from: a, to: b }, i) => {
                 const tint = TINT[toneOf(s)];
                 const off = s.state === "skipped" || s.state === "missed";
+                const title = s.title || s.pages[0]?.title || t("common.untitled");
                 return (
                   <span
                     key={s.id}
+                    tabIndex={0}
                     data-review-block={s.id}
-                    title={`${s.title || s.pages[0]?.title || ""} · ${t(`session.state.${s.state}`)}`}
+                    aria-label={`${title} · ${t(`session.state.${s.state}`)}`}
+                    {...point(d, (a + b) / 2, <SessionSummary s={s} title={title} space={s.space_id === null ? undefined : spaceName(s.space_id)} />)}
                     style={{
                       ...nth(di + i),
                       left: `${x(a)}%`,
@@ -485,16 +506,54 @@ function Days({ days, list, today }: { days: string[]; list: Session[]; today: s
                       borderColor: tint.ink,
                       color: tint.text,
                     }}
-                    className={`review-grow-x absolute inset-y-[3px] flex items-center overflow-hidden rounded-md border-l-[3px] px-1.5 text-[11.5px] whitespace-nowrap ${
+                    className={`review-grow-x absolute inset-y-[3px] flex items-center overflow-hidden rounded-md border-l-[3px] px-1.5 text-[11.5px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ink ${
                       off ? "border border-dashed border-l-[3px] opacity-70" : "font-medium"
                     }`}
                   >
-                    {week && b - a >= 75 ? s.title || s.pages[0]?.title : ""}
+                    {week && b - a >= 75 ? title : ""}
                   </span>
                 );
               })}
+              {bells
+                .filter((b) => b.day === d)
+                .map(({ m, at }, i) => (
+                  <span
+                    key={`${m.alert_id ?? "x"}-${m.at}-${i}`}
+                    tabIndex={0}
+                    data-review-reminder={m.alert_id ?? ""}
+                    aria-label={m.message}
+                    {...point(d, at, <ReminderSummary m={m} />)}
+                    className="absolute top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                    style={{ left: `${x(at)}%` }}
+                  >
+                    <span
+                      style={{
+                        ...nth(di + i),
+                        background: m.important ? TINT.amber.ink : TINT.amber.bg,
+                        color: m.important ? "#fff" : TINT.amber.text,
+                        opacity: m.done ? 1 : 0.7,
+                      }}
+                      className="review-pop grid size-[18px] place-items-center rounded-full border-2 border-white shadow-[0_1px_4px_rgba(0,0,0,0.15)]"
+                    >
+                      <Bell aria-hidden className="size-2.5" strokeWidth={2.5} />
+                    </span>
+                  </span>
+                ))}
               {d === today && nowMin >= from && nowMin <= to && (
-                <span aria-hidden className="review-fade absolute -inset-y-1 w-0.5 rounded-full bg-ink" style={{ left: `${x(nowMin)}%` }} />
+                <span aria-hidden className="review-fade pointer-events-none absolute inset-y-0 z-[2] w-px bg-ink/50" style={{ left: `${x(nowMin)}%` }}>
+                  <span className="absolute -top-1 left-1/2 size-[7px] -translate-x-1/2 rounded-full bg-ink" />
+                </span>
+              )}
+              {hover?.day === d && (
+                <div
+                  role="tooltip"
+                  className={`animate-pop pointer-events-none absolute z-20 w-[240px] -translate-x-1/2 rounded-xl border border-line bg-white p-3 text-[12.5px] shadow-[0_8px_24px_rgba(0,0,0,0.12)] ${
+                    di < days.length / 2 ? "top-full mt-2" : "bottom-full mb-2"
+                  }`}
+                  style={{ left: `clamp(120px, ${x(hover.at)}%, calc(100% - 120px))` }}
+                >
+                  {hover.card}
+                </div>
               )}
             </div>
             <span className={`text-right tabular-nums ${secs >= 60 ? "" : "text-faint"}`}>{secs >= 60 ? formatDuration(t, secs) : "—"}</span>
@@ -511,6 +570,59 @@ function Days({ days, list, today }: { days: string[]; list: Session[]; today: s
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A session in a few lines: what, when, how it went, where, and its notes. */
+function SessionSummary({ s, title, space }: { s: Session; title: string; space: string | undefined }) {
+  const { t } = useI18n();
+  const worked = workedSecs(s);
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="flex items-center gap-2 text-[13px] font-medium text-ink">
+        <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: TINT[toneOf(s)].ink }} />
+        <span className="truncate">{title}</span>
+      </span>
+      <span className="text-muted">
+        {s.start && s.end ? `${s.start}–${s.end}` : t("session.anyTime")} · {t(`session.state.${s.state}`)}
+      </span>
+      {worked >= 60 && <span className="text-muted">{t("review.workedFor", { time: formatDuration(t, worked) })}</span>}
+      {space && <span className="truncate text-muted"># {space}</span>}
+      {s.pages.length > 0 && (
+        <ul className="mt-1 flex flex-col gap-0.5 border-t border-line pt-1.5">
+          {s.pages.slice(0, 3).map((p) => (
+            <li key={p.id} className="flex min-w-0 items-center gap-1.5">
+              <FileText aria-hidden className="size-3 shrink-0 text-muted" />
+              <span className="truncate">{p.title || t("common.untitled")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** A reminder in a few lines: what, when it was done or is due, and its note. */
+function ReminderSummary({ m }: { m: DayMark }) {
+  const { t } = useI18n();
+  const time = m.at.slice(11, 16);
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="flex items-start gap-2 text-[13px] font-medium text-ink">
+        <Bell aria-hidden className="mt-0.5 size-3.5 shrink-0" style={{ color: TINT.amber.ink }} />
+        <span className="line-clamp-2">{m.message}</span>
+      </span>
+      <span className="text-muted">
+        {t(m.done ? "review.reminderDone" : "review.reminderDue", { time })}
+        {m.important && ` · ${t("review.reminderImportant")}`}
+      </span>
+      {m.page_title && (
+        <span className="mt-1 flex min-w-0 items-center gap-1.5 border-t border-line pt-1.5">
+          <FileText aria-hidden className="size-3 shrink-0 text-muted" />
+          <span className="truncate">{m.page_title}</span>
+        </span>
+      )}
     </div>
   );
 }
@@ -586,6 +698,7 @@ export function ReviewView() {
   const { data: loaded } = useData(() => sessions.list(days[0], last), [days[0], last]);
   const { data: earlier = [] } = useData(() => sessions.list(before[0], before[before.length - 1]), [before[0]]);
   const { data: spaces = [] } = useData(notes.spaces, []);
+  const { data: marks = [] } = useData(() => alerts.between(days[0], last), [days[0], last]);
   const loading = loaded === undefined;
 
   const switchTo = (p: Period) => {
@@ -822,7 +935,7 @@ export function ReviewView() {
       {!loading && past.length > 0 && (
         <>
           <Fold data-review-days="" title={t("review.days")} aside={t("review.averageShort", { time: formatDuration(t, worked / Math.max(1, daySecs.filter(Boolean).length)) })}>
-            <Days days={days} list={past} today={today} />
+            <Days days={days} list={past} marks={marks} spaceName={(id) => spaces.find((sp) => sp.id === id)?.name} today={today} />
           </Fold>
           <Fold data-review-history="" title={t("review.history")} aside={String(history.length)}>
             <History list={history} />

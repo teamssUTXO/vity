@@ -36,6 +36,17 @@ export type AlertLogEntry = {
   at: string;
 };
 
+/** A reminder on a day, for the review: when it was done, or when it is due. */
+export type DayMark = {
+  alert_id: number | null;
+  message: string;
+  /** Local `YYYY-MM-DDTHH:MM`. */
+  at: string;
+  done: boolean;
+  important: boolean;
+  page_title: string | null;
+};
+
 export type AlertInput = {
   message: string;
   fire_at: string;
@@ -53,6 +64,8 @@ export const alerts = {
   fired: () => call<Alert[]>("alerts_fired"),
   /** Answered lately, most recent first. */
   recent: (limit = 5) => call<AlertLogEntry[]>("alerts_recent", { limit }),
+  /** The reminders of the days `from` to `to`: done then, or still to come then. */
+  between: (from: string, to: string) => call<DayMark[]>("alerts_between", { from, to }),
   create: (input: AlertInput) => call<Alert>("alert_create", { input }),
   update: (id: number, input: AlertInput) => call<Alert>("alert_update", { id, input }),
   remove: (id: number) => call<void>("alert_delete", { id }),

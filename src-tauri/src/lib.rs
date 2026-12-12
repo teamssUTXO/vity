@@ -215,6 +215,7 @@ pub fn run() {
             alerts_cmd::alerts_list,
             alerts_cmd::alerts_fired,
             alerts_cmd::alerts_recent,
+            alerts_cmd::alerts_between,
             alerts_cmd::alert_create,
             alerts_cmd::alert_update,
             alerts_cmd::alert_delete,

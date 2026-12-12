@@ -439,6 +439,10 @@ test("the review counts the sessions of the week, per project, per hour and in t
   // A project shows only with time worked: two seconds of it.
   await app.waitForTimeout(2_000);
   await invoke<Session>(app, "session_finish", { id: s.id, done: true });
+  const reminder = await invoke<{ id: number }>(app, "alert_create", {
+    input: { message: "e2e review reminder", fire_at: at(0), recurrence: null, page_id: page.id },
+  });
+  await invoke(app, "alert_done", { id: reminder.id });
   await app.locator("[data-nav=review]").click();
   // The history and the days hour by hour come folded; opened, they hold the session.
   const history = app.locator("[data-review-history]");
@@ -448,7 +452,17 @@ test("the review counts the sessions of the week, per project, per hour and in t
   await history.locator("summary").click();
   await expect(app.locator(`[data-review-session="${s.id}"]`)).toContainText("e2e review note");
   await days.locator("summary").click();
-  await expect(app.locator(`[data-review-lane="${day(0)}"] [data-review-block="${s.id}"]`)).toBeVisible();
+  const block = app.locator(`[data-review-lane="${day(0)}"] [data-review-block="${s.id}"]`);
+  await expect(block).toBeVisible();
+  // Pointed at (or reached with the keyboard), a session and a reminder sum themselves up.
+  const summary = app.locator("[data-review-days] [role=tooltip]");
+  await block.focus();
+  await expect(summary).toContainText("e2e review note");
+  await expect(summary).toContainText(/Done|Terminée/);
+  await block.blur();
+  await app.locator(`[data-review-lane="${day(0)}"] [data-review-reminder="${reminder.id}"]`).hover();
+  await expect(summary).toContainText("e2e review reminder");
+  await expect(summary).toContainText(/Done at|Fait à/);
   await expect(app.locator(`[data-review-project="${space.id}"]`)).toHaveCount(1);
   // Today's column has a slice of that space's time, in its colour.
   const slice = app.locator(`[data-review-day="${day(0)}"] [data-review-slice="${space.id}"]`);

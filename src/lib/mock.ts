@@ -67,6 +67,15 @@ const laterToday = (hours: number) => {
 queueMicrotask(() => {
   addAlert({ message: "Call Sam about the podcast", fire_at: laterToday(1), recurrence: null, page_id: null });
   addAlert({ message: "Stretch and drink water", fire_at: laterToday(3), recurrence: "daily", page_id: null });
+  // Reminders answered in the past days, for the review's days.
+  const answered = (ago: number, time: string, message: string) => {
+    const d = new Date();
+    d.setDate(d.getDate() - ago);
+    alertLog.push({ id: alertLog.length + 1, alert_id: null, message, action: "done", at: `${toIsoDay(d)}T${time}:00` });
+  };
+  answered(1, "09:05", "Send the invoice");
+  answered(2, "18:30", "Water the plants");
+  answered(4, "12:15", "Call the dentist");
 });
 let barEnabled = true;
 const alertRows: Alert[] = [];
@@ -312,6 +321,16 @@ export async function mockCall<T>(cmd: string, a: Record<string, unknown>): Prom
       }
       case "open_page":
         return null;
+      case "alerts_between": {
+        const within = (at: string) => at.slice(0, 10) >= String(a.from) && at.slice(0, 10) <= String(a.to);
+        const done = alertLog
+          .filter((l) => l.action === "done" && within(l.at))
+          .map((l) => ({ alert_id: l.alert_id, message: l.message, at: l.at.slice(0, 16), done: true, important: false, page_title: null }));
+        const coming = alertRows
+          .filter((x) => (x.state === "pending" || x.state === "fired") && within(x.snoozed_until ?? x.fire_at))
+          .map((x) => ({ alert_id: x.id, message: x.message, at: (x.snoozed_until ?? x.fire_at).slice(0, 16), done: false, important: x.important, page_title: x.page_title }));
+        return [...done, ...coming].sort((x, y) => x.at.localeCompare(y.at));
+      }
       case "alerts_recent":
         return alertLog.slice(-Number(a.limit ?? 5)).reverse();
       case "open_today":

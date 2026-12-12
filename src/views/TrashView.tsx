@@ -4,11 +4,13 @@ import { Button, ConfirmDialog, IconButton, PageIcon } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes, type PageSummary } from "../lib/notes";
+import { useRoute } from "../lib/route";
 import { PageHeader } from "./PageHeader";
 
 export function TrashView() {
   const { t, ago } = useI18n();
   const bump = useBump();
+  const { go } = useRoute();
   const { data: pages } = useData(notes.trash, []);
   const { data: days } = useData(notes.trashDays, []);
   const [confirm, setConfirm] = useState<PageSummary | "all" | null>(null);
@@ -35,13 +37,21 @@ export function TrashView() {
             const title = p.title || t("common.untitled");
             return (
               <li key={p.id} className="group flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-soft">
-                <PageIcon className="text-muted" />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className={`truncate ${p.title ? "" : "text-muted"}`}>{title}</span>
-                  {p.deleted_at && (
-                    <span className="text-xs text-muted">{t("trash.deletedAgo", { ago: ago(p.deleted_at) })}</span>
-                  )}
-                </span>
+                {/* It opens to be read, with a word on where it is. */}
+                <button
+                  type="button"
+                  data-trash-open={p.id}
+                  onClick={() => go({ view: "page", id: p.id, place: p.space_id ?? "inbox" })}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                >
+                  <PageIcon className="text-muted" />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className={`truncate ${p.title ? "" : "text-muted"}`}>{title}</span>
+                    {p.deleted_at && (
+                      <span className="text-xs text-muted">{t("trash.deletedAgo", { ago: ago(p.deleted_at) })}</span>
+                    )}
+                  </span>
+                </button>
                 <Button
                   variant="ghost"
                   onClick={async () => {

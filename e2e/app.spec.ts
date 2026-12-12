@@ -501,7 +501,7 @@ test("a note planned in a session shows on its day, on Today and in the note", a
   await expect(app.locator("[data-note-next-session]")).toBeVisible();
 });
 
-test("a note in the trash stays in its session, marked; opens read only and comes back; a new session does not find it", async ({ app }) => {
+test("a note in the trash stays in its session, marked; opens read only, from there or the trash, and comes back; a new session does not find it", async ({ app }) => {
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e trashed note" });
   await invoke(app, "session_create", {
     input: { title: "e2e with a trashed note", day: day(0), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
@@ -519,6 +519,18 @@ test("a note in the trash stays in its session, marked; opens read only and come
   await expect(app.getByRole("option", { name: /e2e trashed note/ })).toHaveCount(0);
   await app.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
+  // In the session's card it shows greyed out, not in red.
+  await app.locator("[data-fit]", { hasText: "e2e with a trashed note" }).getByText("e2e with a trashed note").click();
+  const chip = app.locator("[data-session-card] [data-note-trashed]");
+  await expect(chip).toHaveText("e2e trashed note");
+  await expect(chip).not.toHaveCSS("color", rgb("#b91c1c"));
+  await app.keyboard.press("Escape");
+  await expect(app.locator("[data-session-card]")).toHaveCount(0);
+  // The trash opens it too, with the same notice.
+  await app.locator("[data-nav=trash]").click();
+  await app.locator(`[data-trash-open="${page.id}"]`).click();
+  await expect(app.locator("[data-page-trashed]")).toBeVisible();
+  await app.locator("[data-nav=today]").click();
   // From the session it opens, read only, and says where it is.
   await link.click();
   await expect(app.locator("[data-page-trashed]")).toBeVisible();

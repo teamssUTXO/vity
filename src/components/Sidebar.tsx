@@ -332,7 +332,7 @@ export function Sidebar({
       </div>
 
       <nav aria-label={t("nav.more")} className="mt-2 flex flex-col gap-0.5 border-t border-line pt-2">
-        <NavButton icon={<Trash2 />} label={t("nav.trash")} active={is("trash")} onClick={() => go({ view: "trash" })} />
+        <NavButton nav="trash" icon={<Trash2 />} label={t("nav.trash")} active={is("trash")} onClick={() => go({ view: "trash" })} />
         <NavButton nav="mcp" icon={<Plug />} label={t("nav.mcp")} active={is("mcp")} onClick={() => go({ view: "mcp" })} />
         <NavButton
           nav="settings"

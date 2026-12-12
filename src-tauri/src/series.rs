@@ -122,7 +122,9 @@ fn make(conn: &Connection, id: i64, day: &str) -> Result<bool> {
     let sid = conn.last_insert_rowid();
     conn.execute(
         "INSERT INTO session_pages (session_id, page_id, position)
-         SELECT ?1, page_id, position FROM series_pages WHERE series_id = ?2",
+         SELECT ?1, sp.page_id, sp.position FROM series_pages sp
+         JOIN pages p ON p.id = sp.page_id AND p.deleted_at IS NULL
+         WHERE sp.series_id = ?2",
         params![sid, id],
     )
     .map_err(err)?;
@@ -227,6 +229,7 @@ fn drop_planned(conn: &Connection, id: i64, from: &str, keep: i64) -> Result<()>
 pub fn create(conn: &Connection, input: &SessionInput, repeat: &Repeat, source: &str, now: &str) -> Result<Session> {
     let first = day_str(parse_day(input.day.trim())?);
     let r = clean(repeat, &first)?;
+    sessions::refuse_trashed(conn, &input.page_ids, &[])?;
     let tx = conn.unchecked_transaction().map_err(err)?;
     let id = insert(conn, input, &r, &first, source)?;
     fill_from(conn, id, &first, now)?;

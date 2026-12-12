@@ -35,6 +35,7 @@ function seed(space_id: number | null, title: string, content: string, extra: Pa
     created_at: now(),
     updated_at: now(),
     deleted_at: null,
+    trashed: false,
     ...extra,
   });
 }

@@ -53,6 +53,8 @@ pub struct SessionPage {
     pub id: i64,
     pub title: String,
     pub space_id: Option<i64>,
+    /// In the trash: still linked, shown as such, never added to a session.
+    pub trashed: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -198,21 +200,25 @@ fn load(conn: &Connection, filter: &str, args: &[&dyn rusqlite::ToSql]) -> Resul
     if list.is_empty() {
         return Ok(list);
     }
-    // Their notes in one query; trashed notes stay linked but hidden.
+    // Their notes in one query; trashed notes stay linked, marked as such.
     let ids = list.iter().map(|s| s.id).collect::<Vec<_>>();
     let marks = vec!["?"; ids.len()].join(",");
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT sp.session_id, p.id, p.title, p.space_id, sc.color
+            "SELECT sp.session_id, p.id, p.title, p.space_id, sc.color, p.deleted_at IS NOT NULL
              FROM session_pages sp
-             JOIN pages p ON p.id = sp.page_id AND p.deleted_at IS NULL
+             JOIN pages p ON p.id = sp.page_id
              LEFT JOIN spaces sc ON sc.id = p.space_id
              WHERE sp.session_id IN ({marks}) ORDER BY sp.position, p.id"
         ))
         .map_err(err)?;
     let rows = stmt
         .query_map(params_from_iter(&ids), |r| {
-            Ok((r.get::<_, i64>(0)?, SessionPage { id: r.get(1)?, title: r.get(2)?, space_id: r.get(3)? }, r.get(4)?))
+            Ok((
+                r.get::<_, i64>(0)?,
+                SessionPage { id: r.get(1)?, title: r.get(2)?, space_id: r.get(3)?, trashed: r.get(5)? },
+                r.get(4)?,
+            ))
         })
         .map_err(err)?;
     for row in rows {
@@ -339,6 +345,21 @@ pub(crate) fn clean(conn: &Connection, input: &SessionInput) -> Result<Clean> {
     Ok(Clean { title, day, start, end, color, page_ids })
 }
 
+/// A note in the trash stays linked to the sessions it had (`kept`), but no
+/// session takes a new one.
+pub(crate) fn refuse_trashed(conn: &Connection, page_ids: &[i64], kept: &[i64]) -> Result<()> {
+    for id in page_ids.iter().filter(|id| !kept.contains(id)) {
+        let trashed = conn
+            .query_row("SELECT deleted_at IS NOT NULL FROM pages WHERE id = ?1", params![id], |r| r.get::<_, bool>(0))
+            .optional()
+            .map_err(err)?;
+        if trashed == Some(true) {
+            return Err(format!("Note {id} is in the trash: restore it before planning it"));
+        }
+    }
+    Ok(())
+}
+
 fn set_pages(conn: &Connection, id: i64, page_ids: &[i64]) -> Result<()> {
     conn.execute("DELETE FROM session_pages WHERE session_id = ?1", params![id]).map_err(err)?;
     for (pos, pid) in page_ids.iter().enumerate() {
@@ -394,6 +415,7 @@ fn set_state(conn: &Connection, id: i64, state: &str) -> Result<Session> {
 pub fn create(conn: &Connection, input: &SessionInput, source: &str) -> Result<Session> {
     crate::db::atomic(conn, || {
         let c = clean(conn, input)?;
+        refuse_trashed(conn, &c.page_ids, &[])?;
         conn.execute(
             "INSERT INTO sessions (title, day, start_time, end_time, color, alert_start, alert_end, source)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -414,6 +436,7 @@ pub fn update(conn: &Connection, id: i64, input: &SessionInput) -> Result<Sessio
     crate::db::atomic(conn, || {
         let old = get(conn, id)?;
         let c = clean(conn, input)?;
+        refuse_trashed(conn, &c.page_ids, &old.pages.iter().map(|p| p.id).collect::<Vec<_>>())?;
         let planned = matches!(old.state.as_str(), "planned" | "skipped" | "missed");
         if !planned && (c.day != old.day || c.start != old.start) {
             return Err("A session that has started keeps its day and start; reschedule it instead".into());
@@ -645,7 +668,8 @@ fn copy(conn: &Connection, s: &Session, day: &str, start: Option<&str>, end: Opt
         start: start.map(Into::into),
         end: end.map(Into::into),
         color: s.color.clone(),
-        page_ids: s.pages.iter().map(|p| p.id).collect(),
+        // A new session: without the notes now in the trash.
+        page_ids: s.pages.iter().filter(|p| !p.trashed).map(|p| p.id).collect(),
         alert_start: s.alert_start,
         alert_end: s.alert_end,
     };
@@ -788,6 +812,35 @@ mod tests {
     }
 
     #[test]
+    fn a_note_in_the_trash_stays_with_its_sessions_but_joins_no_new_one() {
+        let c = db();
+        c.execute_batch("INSERT INTO pages (id, title) VALUES (1, 'Plan'), (2, 'Draft'), (3, 'Old');").unwrap();
+        let s = create(&c, &SessionInput { page_ids: vec![1, 2], ..slot("Write", "09:00", "10:00") }, "user").unwrap();
+        crate::notes::trash_page(&c, 2).unwrap();
+        crate::notes::trash_page(&c, 3).unwrap();
+        let ids = |s: &Session| s.pages.iter().map(|p| (p.id, p.trashed)).collect::<Vec<_>>();
+        assert_eq!(ids(&get(&c, s.id).unwrap()), [(1, false), (2, true)], "shown, marked as in the trash");
+
+        // Renamed, then moved: the link to the trashed note holds.
+        let mut input = SessionInput { page_ids: vec![1, 2], ..slot("Write more", "09:00", "10:00") };
+        update(&c, s.id, &input).unwrap();
+        let moved = reschedule(&c, s.id, "2026-11-28", Some("14:00"), Some("15:00"), &now("08:00")).unwrap();
+        assert_eq!(ids(&moved), [(1, false), (2, true)]);
+        crate::notes::restore_page(&c, 2).unwrap();
+        assert_eq!(ids(&get(&c, s.id).unwrap()), [(1, false), (2, false)], "back from the trash, still planned");
+
+        // A note already in the trash joins no session, new or not.
+        assert!(create(&c, &SessionInput { page_ids: vec![3], ..slot("Again", "11:00", "12:00") }, "mcp").unwrap_err().contains("trash"));
+        input.page_ids = vec![1, 2, 3];
+        input.day = "2026-11-28".into();
+        assert!(update(&c, s.id, &input).unwrap_err().contains("trash"));
+        // "Not today" makes a new session: without what is in the trash.
+        crate::notes::trash_page(&c, 2).unwrap();
+        let copy = skip(&c, s.id, &now("08:00")).unwrap();
+        assert_eq!(ids(&copy), [(1, false)]);
+    }
+
+    #[test]
     fn a_refused_change_changes_nothing() {
         let c = db();
         c.execute("INSERT INTO pages (id, title) VALUES (1, 'Chapter 2')", []).unwrap();
@@ -827,7 +880,7 @@ mod tests {
         assert_eq!((s.space_id, s.space_color.as_deref()), (Some(space.id), Some("teal")));
         crate::notes::trash_page(&c, p.id).unwrap();
         let s = get(&c, s.id).unwrap();
-        assert_eq!((s.pages.len(), s.space_id), (1, None), "a trashed note is hidden");
+        assert_eq!(s.pages.iter().map(|p| p.trashed).collect::<Vec<_>>(), [true, false], "a trashed note stays, marked");
     }
 
     #[test]

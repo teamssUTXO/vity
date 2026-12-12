@@ -176,14 +176,16 @@ function Properties({
   page,
   props,
   onChange,
+  inert,
 }: {
   page: NoteRef;
   props: Props;
   onChange: (patch: PagePatch) => void;
+  inert?: boolean;
 }) {
   const { t } = useI18n();
   return (
-    <section aria-label={t("page.properties")} className="-mt-2 -ml-2 flex flex-wrap items-center gap-1 border-b border-line pb-3">
+    <section aria-label={t("page.properties")} inert={inert} className="-mt-2 -ml-2 flex flex-wrap items-center gap-1 border-b border-line pb-3">
       <StatusPicker status={props.status} onChange={(status) => onChange({ status })} />
       <TagsInput tags={props.tags} onChange={(tags) => onChange({ tags })} />
       <NoteSessions note={page} />
@@ -207,6 +209,8 @@ function PageEditor({ page }: { page: Page }) {
     tags: page.tags,
   });
   const [place, setPlace] = useState<Place>(page.space_id ?? "inbox");
+  // Opened from a session while in the trash: read only until restored.
+  const [trashed, setTrashed] = useState(page.trashed);
   const titleRef = useRef<HTMLTextAreaElement>(null);
 
   const editor = useEditor({
@@ -219,6 +223,7 @@ function PageEditor({ page }: { page: Page }) {
     ],
     content: page.content,
     contentType: "markdown",
+    editable: !page.trashed,
     editorProps: { attributes: { class: "prose-vity", "aria-label": t("page.bodyPlaceholder") } },
     onUpdate: ({ editor }) => save({ content: editor.getMarkdown() }),
   });
@@ -260,6 +265,13 @@ function PageEditor({ page }: { page: Page }) {
     ...spaces.map((s) => ({ label: s.name, icon: <SpaceIcon space={s} />, onSelect: () => moveTo(s.id) })),
   ];
 
+  const restore = async () => {
+    await notes.restorePage(page.id);
+    setTrashed(false);
+    editor?.setEditable(true);
+    bump();
+  };
+
   return (
     <div className="flex min-h-full flex-col">
       <nav aria-label={t("page.path")} className="chrome sticky top-0 z-10 flex h-12 items-center gap-1 border-b border-transparent bg-white/90 px-4 backdrop-blur">
@@ -276,49 +288,62 @@ function PageEditor({ page }: { page: Page }) {
         <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted" />
         <span aria-current="page" className="min-w-0 flex-1 truncate px-1 text-[13px]">{title || t("common.untitled")}</span>
         <SaveIndicator state={state} />
-        <IconButton
-          label={pinned ? t("page.unpin") : t("page.pin")}
-          aria-pressed={pinned}
-          data-pin
-          className={pinned ? "text-ink" : ""}
-          onClick={async () => {
-            await notes.pinPage(page.id, !pinned);
-            bump();
-          }}
-        >
-          <Pin className={pinned ? "fill-current" : ""} />
-        </IconButton>
-        <Menu
-          trigger={(p) => (
-            <IconButton label={t("page.moveTo")} {...p}>
-              <FolderInput />
-            </IconButton>
-          )}
-          items={placeItems}
-        />
-        <Menu
-          trigger={(p) => (
-            <IconButton label={t("page.more")} {...p}>
-              <Ellipsis />
-            </IconButton>
-          )}
-          items={[
-            {
-              label: t("page.trash"),
-              icon: <Trash2 />,
-              danger: true,
-              onSelect: async () => {
-                await flush();
-                await notes.trashPage(page.id);
+        {!trashed && (
+          <>
+            <IconButton
+              label={pinned ? t("page.unpin") : t("page.pin")}
+              aria-pressed={pinned}
+              data-pin
+              className={pinned ? "text-ink" : ""}
+              onClick={async () => {
+                await notes.pinPage(page.id, !pinned);
                 bump();
-                go({ view: "place", place });
-              },
-            },
-          ]}
-        />
+              }}
+            >
+              <Pin className={pinned ? "fill-current" : ""} />
+            </IconButton>
+            <Menu
+              trigger={(p) => (
+                <IconButton label={t("page.moveTo")} {...p}>
+                  <FolderInput />
+                </IconButton>
+              )}
+              items={placeItems}
+            />
+            <Menu
+              trigger={(p) => (
+                <IconButton label={t("page.more")} {...p}>
+                  <Ellipsis />
+                </IconButton>
+              )}
+              items={[
+                {
+                  label: t("page.trash"),
+                  icon: <Trash2 />,
+                  danger: true,
+                  onSelect: async () => {
+                    await flush();
+                    await notes.trashPage(page.id);
+                    bump();
+                    go({ view: "place", place });
+                  },
+                },
+              ]}
+            />
+          </>
+        )}
       </nav>
 
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-5 px-10 pt-6 pb-24">
+        {trashed && (
+          <div role="status" data-page-trashed className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger-bg py-2 pr-2 pl-3 text-[13px] text-danger">
+            <Trash2 aria-hidden className="size-4 shrink-0" />
+            <span className="flex-1">{t("page.trashedNotice")}</span>
+            <Button data-page-restore onClick={restore}>
+              {t("common.restore")}
+            </Button>
+          </div>
+        )}
         <textarea
           ref={titleRef}
           data-page-title
@@ -326,6 +351,7 @@ function PageEditor({ page }: { page: Page }) {
           rows={1}
           placeholder={t("common.untitled")}
           aria-label={t("page.titleLabel")}
+          readOnly={trashed}
           onChange={(e) => {
             const v = e.target.value.replace(/\n/g, " ");
             setTitle(v);
@@ -346,6 +372,7 @@ function PageEditor({ page }: { page: Page }) {
         />
         {/* Status, tags and sessions: the line between the title and the writing. */}
         <Properties
+          inert={trashed}
           page={{ id: page.id, title, space_id: place === "inbox" ? null : place }}
           props={props}
           onChange={changeProps}

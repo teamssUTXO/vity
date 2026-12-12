@@ -51,6 +51,8 @@ export type Page = {
   source: string;
   created_at: string;
   updated_at: string;
+  /** In the trash: it opens from a session, read only. */
+  trashed: boolean;
 };
 
 /** Absent fields are left alone; "" clears a nullable field. */

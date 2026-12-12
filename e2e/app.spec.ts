@@ -501,6 +501,34 @@ test("a note planned in a session shows on its day, on Today and in the note", a
   await expect(app.locator("[data-note-next-session]")).toBeVisible();
 });
 
+test("a note in the trash stays in its session, marked; opens read only and comes back; a new session does not find it", async ({ app }) => {
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e trashed note" });
+  await invoke(app, "session_create", {
+    input: { title: "e2e with a trashed note", day: day(0), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
+  });
+  await invoke(app, "page_trash", { id: page.id });
+  // Trashed from outside the app: Today, shown again, reads it anew.
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-nav=today]").click();
+  const link = app.locator("[data-fit]", { hasText: "e2e with a trashed note" }).locator(`[data-note-link="${page.id}"]`);
+  await expect(link).toHaveCSS("color", rgb("#b91c1c"));
+  // A new session's search does not offer it.
+  await app.keyboard.press("n");
+  const card = app.locator('[data-session-card="new"]');
+  await card.locator("[data-session-notes]").fill("e2e trashed");
+  await expect(app.getByRole("option", { name: /e2e trashed note/ })).toHaveCount(0);
+  await app.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  // From the session it opens, read only, and says where it is.
+  await link.click();
+  await expect(app.locator("[data-page-trashed]")).toBeVisible();
+  await expect(app.locator("[data-page-title]")).toHaveAttribute("readonly", "");
+  await expect(app.locator(".prose-vity")).toHaveAttribute("contenteditable", "false");
+  await app.locator("[data-page-restore]").click();
+  await expect(app.locator("[data-page-trashed]")).toHaveCount(0);
+  await expect(app.locator(".prose-vity")).toHaveAttribute("contenteditable", "true");
+});
+
 test("Today greets by name as its title, with what the day holds said under it", async ({ app }) => {
   const { first_name } = await invoke<{ first_name: string | null }>(app, "profile_get");
   await app.locator("[data-nav=calendar]").click();

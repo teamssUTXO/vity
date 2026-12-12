@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Search, Trash2, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { notes, type SearchHit } from "../lib/notes";
 import type { NoteRef } from "./sessionDraft";
@@ -52,11 +52,15 @@ export function NotePicker({
       {pages.length > 0 && (
         <ul className="flex flex-wrap gap-1">
           {pages.map((p) => (
-            <li key={p.id} className="flex h-6 items-center gap-1 rounded-md bg-soft pr-0.5 pl-2 text-[12px]">
+            <li
+              key={p.id}
+              className={`flex h-6 items-center gap-1 rounded-md pr-0.5 pl-2 text-[12px] ${p.trashed ? "border border-danger/30 bg-danger-bg text-danger" : "bg-soft"}`}
+            >
+              {p.trashed && <Trash2 aria-hidden className="size-3 shrink-0" />}
               <button
                 type="button"
                 data-note-link={p.id}
-                title={t("session.openNote", { title: p.title || t("common.untitled") })}
+                title={t(p.trashed ? "session.noteTrashed" : "session.openNote", { title: p.title || t("common.untitled") })}
                 onClick={() => onOpen(p)}
                 className="max-w-[200px] truncate underline-offset-2 hover:underline"
               >

@@ -52,7 +52,7 @@ pub fn pages_list(db: State<Db>, scope: Scope) -> Result<Vec<PageSummary>> {
 
 #[tauri::command]
 pub fn page_get(db: State<Db>, id: i64) -> Result<Page> {
-    with(&db, |c| notes::get_page(c, id))
+    with(&db, |c| notes::open_page(c, id))
 }
 
 #[tauri::command]

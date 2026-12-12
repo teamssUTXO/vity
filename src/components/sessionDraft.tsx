@@ -25,7 +25,7 @@ import { TimePicker } from "./TimePicker";
 import { Button, ConfirmDialog, Segmented } from "./ui";
 
 /** A note of a session: enough to show its chip and find its project. */
-export type NoteRef = { id: number; title: string; space_id: number | null };
+export type NoteRef = { id: number; title: string; space_id: number | null; trashed?: boolean };
 
 /** What a session holds while being changed. */
 export type DraftState = { input: SessionInput; pages: NoteRef[]; repeat: Repeat | null };

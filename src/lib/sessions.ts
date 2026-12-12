@@ -40,7 +40,8 @@ export type Session = {
   /** Space of its first note, and that space's colour. */
   space_id: number | null;
   space_color: Color | null;
-  pages: { id: number; title: string; space_id: number | null }[];
+  /** `trashed`: still linked, shown as in the trash. */
+  pages: { id: number; title: string; space_id: number | null; trashed: boolean }[];
   alert_start: boolean;
   alert_end: boolean;
   state: SessionState;

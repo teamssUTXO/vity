@@ -1,4 +1,4 @@
-import { FileText } from "lucide-react";
+import { FileText, Trash2 } from "lucide-react";
 import { useI18n } from "../i18n";
 import { useRoute } from "../lib/route";
 import type { NoteRef } from "./sessionDraft";
@@ -16,7 +16,7 @@ export function NoteLink({ note, onOpen, className = "max-w-[240px]" }: { note: 
     <button
       type="button"
       data-note-link={note.id}
-      title={t("session.openNote", { title })}
+      title={note.trashed ? t("session.noteTrashed", { title }) : t("session.openNote", { title })}
       onPointerDown={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.stopPropagation()}
@@ -25,9 +25,9 @@ export function NoteLink({ note, onOpen, className = "max-w-[240px]" }: { note: 
         if (onOpen) onOpen();
         else go({ view: "page", id: note.id, place: note.space_id ?? "inbox" });
       }}
-      className={`flex min-w-0 items-center gap-1 rounded-sm underline-offset-2 transition-colors hover:text-ink hover:underline ${className}`}
+      className={`flex min-w-0 items-center gap-1 underline-offset-2 transition-colors hover:underline ${note.trashed ? "rounded border border-danger/30 bg-danger-bg px-1 text-danger" : "rounded-sm hover:text-ink"} ${className}`}
     >
-      <FileText aria-hidden className="size-3 shrink-0" />
+      {note.trashed ? <Trash2 aria-hidden className="size-3 shrink-0" /> : <FileText aria-hidden className="size-3 shrink-0" />}
       <span className="truncate">{title}</span>
     </button>
   );

@@ -73,6 +73,8 @@ pub struct Page {
     pub source: String,
     pub created_at: String,
     pub updated_at: String,
+    /// In the trash: it opens (from a session), read only.
+    pub trashed: bool,
 }
 
 /// Fields to change on a page; absent fields are left alone.
@@ -274,9 +276,21 @@ pub fn list_trash(conn: &Connection) -> Result<Vec<PageSummary>> {
 }
 
 pub fn get_page(conn: &Connection, id: i64) -> Result<Page> {
+    read_page(conn, id, "AND deleted_at IS NULL")
+}
+
+/// A page even in the trash, as a session's note link opens it.
+pub fn open_page(conn: &Connection, id: i64) -> Result<Page> {
+    read_page(conn, id, "")
+}
+
+fn read_page(conn: &Connection, id: i64, filter: &str) -> Result<Page> {
     conn.query_row(
-        "SELECT id, space_id, title, content, status, tags, pin_position IS NOT NULL, source, created_at, updated_at
-         FROM pages WHERE id = ?1 AND deleted_at IS NULL",
+        &format!(
+            "SELECT id, space_id, title, content, status, tags, pin_position IS NOT NULL, source, created_at, updated_at,
+                    deleted_at IS NOT NULL
+             FROM pages WHERE id = ?1 {filter}"
+        ),
         params![id],
         |r| {
             Ok(Page {
@@ -290,6 +304,7 @@ pub fn get_page(conn: &Connection, id: i64) -> Result<Page> {
                 source: r.get(7)?,
                 created_at: r.get(8)?,
                 updated_at: r.get(9)?,
+                trashed: r.get(10)?,
             })
         },
     )

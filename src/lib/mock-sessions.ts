@@ -23,7 +23,7 @@ function view(r: Row, ctx: Ctx): Session {
   const open = r.runs.find((x) => x.to === null);
   return {
     ...r,
-    pages,
+    pages: pages.map((p) => ({ ...p, trashed: false })),
     space_id: pages[0]?.space_id ?? null,
     space_color: pages[0] ? ctx.spaceColor(pages[0].space_id) : null,
     worked_secs: r.runs.reduce((s, x) => s + (x.to ? secs(x.from, x.to) : 0), 0),

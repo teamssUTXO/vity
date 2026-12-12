@@ -138,14 +138,8 @@ fn data_import(app: AppHandle, db: State<Db>, json: String) -> Result<String, St
 
 /// `<name>-YYYY-MM-DD-HH-MM.json` in Downloads, written whole or not at all.
 fn save_backup(conn: &rusqlite::Connection, name: &str) -> Result<std::path::PathBuf, String> {
-    let now = alerts::local_now();
-    let text = serde_json::to_vec_pretty(&backup::export(conn, &now)?).map_err(|e| e.to_string())?;
     let dir = dirs::download_dir().or_else(dirs::home_dir).ok_or("Downloads folder not found")?;
-    let path = dir.join(format!("{name}-{}.json", now[..16].replace([':', 'T'], "-")));
-    let part = path.with_extension("json.part");
-    std::fs::write(&part, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
-    Ok(path)
+    backup::save(conn, &dir, name, &alerts::local_now())
 }
 
 /// Changes the show / hide shortcut, keeps it, and re-labels the tray.

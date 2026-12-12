@@ -112,6 +112,22 @@ fn read_all(conn: &Connection, now: &str) -> Result<Backup> {
     Ok(Backup { format: FORMAT.into(), schema: schema(conn)?, exported_at: now.into(), tables: out })
 }
 
+/// Writes an export to `dir` as `<name>-YYYY-MM-DD-HH-MM-SS.json`, never over
+/// another file: a second one in the same second gets `-2`, `-3`… The copy kept
+/// before an import must survive the next import.
+pub fn save(conn: &Connection, dir: &std::path::Path, name: &str, now: &str) -> Result<std::path::PathBuf> {
+    let text = serde_json::to_vec_pretty(&export(conn, now)?).map_err(|e| e.to_string())?;
+    let stem = format!("{name}-{}", now.replace([':', 'T'], "-"));
+    let part = dir.join(format!("{stem}.json.part"));
+    std::fs::write(&part, text).map_err(|e| e.to_string())?;
+    let path = (1..)
+        .map(|n| dir.join(if n == 1 { format!("{stem}.json") } else { format!("{stem}-{n}.json") }))
+        .find(|p| !p.exists())
+        .expect("a free name");
+    std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
 /// Reads a backup file's text, refusing anything this vity cannot take in.
 pub fn parse(conn: &Connection, text: &str) -> Result<Backup> {
     let backup: Backup = serde_json::from_str(text).map_err(|_| "This file is not a vity backup.".to_string())?;
@@ -172,6 +188,23 @@ mod tests {
         conn.pragma_update(None, "foreign_keys", "ON").unwrap();
         crate::db::migrate(&conn).unwrap();
         conn
+    }
+
+    #[test]
+    fn a_saved_copy_is_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!("vity-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let c = filled();
+        let first = save(&c, &dir, "vity-before-import", "2026-12-12T10:00:00").unwrap();
+        c.execute("DELETE FROM pages", []).unwrap();
+        let second = save(&c, &dir, "vity-before-import", "2026-12-12T10:00:00").unwrap();
+        assert_ne!(first, second);
+        assert!(first.ends_with("vity-before-import-2026-12-12-10-00-00.json"), "{first:?}");
+        let kept = std::fs::read_to_string(&first).unwrap();
+        assert!(kept.contains("\"pages\": [\n      {"), "the first copy still holds the notes");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "no .part left");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

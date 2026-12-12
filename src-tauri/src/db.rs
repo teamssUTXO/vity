@@ -103,290 +103,24 @@ fn err(e: rusqlite::Error) -> String {
     e.to_string()
 }
 
-/// Each entry upgrades the schema by one version (tracked in `PRAGMA user_version`).
+/// One file per version in `migrations/`, applied in order: `PRAGMA user_version`
+/// counts the ones a database has had. A new one is a new file and a line here.
 const MIGRATIONS: &[&str] = &[
-    // v1 — base schema. Timestamps are ISO-8601 UTC strings; task dates are local `YYYY-MM-DD`.
-    r#"
-    CREATE TABLE spaces (
-        id          INTEGER PRIMARY KEY,
-        name        TEXT    NOT NULL,
-        color       TEXT,
-        position    INTEGER NOT NULL DEFAULT 0,
-        archived    INTEGER NOT NULL DEFAULT 0,
-        created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-        updated_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-    );
-
-    CREATE TABLE pages (
-        id              INTEGER PRIMARY KEY,
-        space_id        INTEGER REFERENCES spaces(id) ON DELETE SET NULL,
-        kind            TEXT    NOT NULL DEFAULT 'note' CHECK (kind IN ('note','card')),
-        title           TEXT    NOT NULL DEFAULT '',
-        content         TEXT    NOT NULL DEFAULT '',
-        status          TEXT,
-        next_step       TEXT,
-        next_step_date  TEXT,
-        tags            TEXT    NOT NULL DEFAULT '[]',
-        postit          TEXT,
-        source          TEXT    NOT NULL DEFAULT 'user',
-        position        INTEGER NOT NULL DEFAULT 0,
-        created_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-        updated_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-        deleted_at      TEXT
-    );
-    CREATE INDEX idx_pages_space ON pages(space_id);
-
-    CREATE TABLE tasks (
-        id            INTEGER PRIMARY KEY,
-        title         TEXT    NOT NULL,
-        date          TEXT    NOT NULL,
-        done          INTEGER NOT NULL DEFAULT 0,
-        done_at       TEXT,
-        page_id       INTEGER REFERENCES pages(id) ON DELETE SET NULL,
-        carried_from  TEXT,
-        position      INTEGER NOT NULL DEFAULT 0,
-        source        TEXT    NOT NULL DEFAULT 'user',
-        created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-        updated_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-    );
-    CREATE INDEX idx_tasks_date ON tasks(date);
-
-    CREATE TABLE alerts (
-        id             INTEGER PRIMARY KEY,
-        message        TEXT    NOT NULL,
-        fire_at        TEXT    NOT NULL,
-        recurrence     TEXT,
-        snoozed_until  TEXT,
-        page_id        INTEGER REFERENCES pages(id) ON DELETE SET NULL,
-        state          TEXT    NOT NULL DEFAULT 'pending'
-                       CHECK (state IN ('pending','fired','done','cancelled')),
-        source         TEXT    NOT NULL DEFAULT 'user',
-        created_at     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-        updated_at     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-    );
-    CREATE INDEX idx_alerts_due ON alerts(state, fire_at);
-
-    CREATE TABLE settings (
-        key    TEXT PRIMARY KEY,
-        value  TEXT NOT NULL
-    );
-    INSERT INTO settings (key, value) VALUES
-        ('hotkey', 'Alt+Space'),
-        ('autostart', '1'),
-        ('carry_over_tasks', '1');
-    "#,
-    // v2 — UI language. English by default, French available.
-    r#"
-    INSERT OR IGNORE INTO settings (key, value) VALUES ('locale', 'en');
-    "#,
-    // v3 — full-text search over pages, kept in sync by triggers.
-    r#"
-    CREATE VIRTUAL TABLE pages_fts USING fts5(
-        title, content, tags,
-        content = 'pages', content_rowid = 'id',
-        tokenize = 'unicode61 remove_diacritics 2'
-    );
-    CREATE TRIGGER pages_fts_ai AFTER INSERT ON pages BEGIN
-        INSERT INTO pages_fts (rowid, title, content, tags)
-        VALUES (new.id, new.title, new.content, new.tags);
-    END;
-    CREATE TRIGGER pages_fts_ad AFTER DELETE ON pages BEGIN
-        INSERT INTO pages_fts (pages_fts, rowid, title, content, tags)
-        VALUES ('delete', old.id, old.title, old.content, old.tags);
-    END;
-    CREATE TRIGGER pages_fts_au AFTER UPDATE OF title, content, tags ON pages BEGIN
-        INSERT INTO pages_fts (pages_fts, rowid, title, content, tags)
-        VALUES ('delete', old.id, old.title, old.content, old.tags);
-        INSERT INTO pages_fts (rowid, title, content, tags)
-        VALUES (new.id, new.title, new.content, new.tags);
-    END;
-    INSERT INTO pages_fts (pages_fts) VALUES ('rebuild');
-    CREATE INDEX idx_pages_updated ON pages(updated_at);
-    "#,
-    // v4 — one kind of page: status, next step and tags are optional properties of any page.
-    r#"
-    ALTER TABLE pages DROP COLUMN kind;
-    "#,
-    // v5 — a task is done when its page has the "done" status: align the two.
-    r#"
-    UPDATE pages SET status = 'done'
-     WHERE id IN (SELECT page_id FROM tasks WHERE done = 1 AND page_id IS NOT NULL);
-    UPDATE tasks SET done = 1, done_at = COALESCE(done_at, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-     WHERE done = 0 AND page_id IN (SELECT id FROM pages WHERE status = 'done');
-    "#,
-    // v6 — no more tasks: something planned on a day is a note with a date (its
-    // next-step date). Each task becomes its note, dated, done and carried like it was.
-    r#"
-    ALTER TABLE pages ADD COLUMN carried_from TEXT;
-    INSERT INTO pages (title, source, next_step_date, status, created_at, updated_at)
-        SELECT title, 'task', date, CASE WHEN done = 1 THEN 'done' END, created_at, updated_at
-        FROM tasks WHERE page_id IS NULL;
-    UPDATE pages SET
-        next_step_date = (SELECT t.date FROM tasks t WHERE t.page_id = pages.id ORDER BY t.id LIMIT 1),
-        carried_from = (SELECT t.carried_from FROM tasks t WHERE t.page_id = pages.id ORDER BY t.id LIMIT 1),
-        status = CASE
-            WHEN (SELECT t.done FROM tasks t WHERE t.page_id = pages.id ORDER BY t.id LIMIT 1) = 1 THEN 'done'
-            ELSE status END
-        WHERE id IN (SELECT page_id FROM tasks WHERE page_id IS NOT NULL);
-    DROP TABLE tasks;
-    UPDATE settings SET key = 'carry_over' WHERE key = 'carry_over_tasks';
-    "#,
-    // v7 — how each alert was answered, for "Lately" (and a history later): started,
-    // already done, put off, then stopped or finished. Times are local, like alerts.
-    r#"
-    CREATE TABLE alert_log (
-        id        INTEGER PRIMARY KEY,
-        alert_id  INTEGER REFERENCES alerts(id) ON DELETE CASCADE,
-        message   TEXT    NOT NULL,
-        action    TEXT    NOT NULL
-                  CHECK (action IN ('started','done','snoozed','stopped','finished')),
-        at        TEXT    NOT NULL
-    );
-    CREATE INDEX idx_alert_log_at ON alert_log(at);
-    INSERT INTO alert_log (alert_id, message, action, at)
-        SELECT id, message, 'done', strftime('%Y-%m-%dT%H:%M:%S', updated_at, 'localtime')
-        FROM alerts WHERE state = 'done';
-    "#,
-    // v8 — sessions: time set aside on a day (at set times or not), with the notes
-    // to move forward. Runs hold the time actually worked (a break is the gap
-    // between two runs). Alerts stay as reminders, full screen when important.
-    r#"
-    CREATE TABLE sessions (
-        id            INTEGER PRIMARY KEY,
-        title         TEXT    NOT NULL,
-        day           TEXT    NOT NULL,
-        start_time    TEXT,
-        end_time      TEXT,
-        color         TEXT,
-        alert_start   INTEGER NOT NULL DEFAULT 0,
-        alert_end     INTEGER NOT NULL DEFAULT 0,
-        state         TEXT    NOT NULL DEFAULT 'planned'
-                      CHECK (state IN ('planned','running','paused','done','stopped','skipped','missed')),
-        extra_min     INTEGER NOT NULL DEFAULT 0,
-        call_at       TEXT,
-        carried_from  TEXT,
-        source        TEXT    NOT NULL DEFAULT 'user',
-        created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-        updated_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-        CHECK ((start_time IS NULL) = (end_time IS NULL)),
-        CHECK (end_time IS NULL OR end_time > start_time)
-    );
-    CREATE INDEX idx_sessions_day ON sessions(day, start_time);
-    CREATE INDEX idx_sessions_call ON sessions(call_at) WHERE call_at IS NOT NULL;
-    CREATE INDEX idx_sessions_state ON sessions(state);
-
-    CREATE TABLE session_pages (
-        session_id  INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-        page_id     INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
-        position    INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY (session_id, page_id)
-    );
-    CREATE INDEX idx_session_pages_page ON session_pages(page_id);
-
-    CREATE TABLE session_runs (
-        id          INTEGER PRIMARY KEY,
-        session_id  INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-        started_at  TEXT    NOT NULL,
-        ended_at    TEXT
-    );
-    CREATE INDEX idx_session_runs_session ON session_runs(session_id);
-
-    ALTER TABLE alerts ADD COLUMN important INTEGER NOT NULL DEFAULT 0;
-    INSERT OR IGNORE INTO settings (key, value) VALUES ('pause_reminder', '10');
-    "#,
-    // v9 — a note is planned by a session, not by a date of its own: each dated
-    // note becomes a session for that day (done if the note was), carried like it
-    // was. Spaces get a colour, which their sessions take.
-    r#"
-    CREATE TEMP TABLE dated AS
-        SELECT id, CASE WHEN trim(title) = '' THEN 'Untitled' ELSE trim(title) END AS title, next_step_date AS day,
-               CASE WHEN status = 'done' THEN 'done' ELSE 'planned' END AS state, carried_from, created_at, updated_at
-        FROM pages WHERE next_step_date IS NOT NULL AND deleted_at IS NULL;
-    INSERT INTO sessions (id, title, day, state, carried_from, created_at, updated_at)
-        SELECT (SELECT COALESCE(MAX(id), 0) FROM sessions) + ROW_NUMBER() OVER (ORDER BY id),
-               title, day, state, carried_from, created_at, updated_at
-        FROM dated;
-    INSERT INTO session_pages (session_id, page_id)
-        SELECT (SELECT COALESCE(MAX(id), 0) FROM sessions) - (SELECT COUNT(*) FROM dated)
-               + ROW_NUMBER() OVER (ORDER BY id), id
-        FROM dated;
-    DROP TABLE dated;
-    ALTER TABLE pages DROP COLUMN next_step_date;
-    ALTER TABLE pages DROP COLUMN carried_from;
-    UPDATE spaces SET color = (
-        SELECT CASE COUNT(*) % 8 WHEN 0 THEN 'indigo' WHEN 1 THEN 'sky' WHEN 2 THEN 'teal' WHEN 3 THEN 'green'
-               WHEN 4 THEN 'amber' WHEN 5 THEN 'orange' WHEN 6 THEN 'rose' ELSE 'violet' END
-        FROM spaces o WHERE o.id < spaces.id)
-     WHERE color IS NULL;
-    "#,
-    // v10 — reminders no longer start anything (sessions do): their answers are
-    // "done" or "snoozed", and the bars started from them are gone.
-    r#"
-    UPDATE alert_log SET action = 'done' WHERE action IN ('started', 'stopped', 'finished');
-    DELETE FROM settings WHERE key = 'focus_items';
-    "#,
-    // v11 — repeating sessions: a series holds what its sessions copy and the
-    // weekdays they come back on (bit 0 is Monday). Its sessions are made ahead of
-    // time, each for one day of the series (`series_day`), up to `filled_to`.
-    r#"
-    CREATE TABLE session_series (
-        id           INTEGER PRIMARY KEY,
-        title        TEXT    NOT NULL,
-        start_time   TEXT,
-        end_time     TEXT,
-        color        TEXT,
-        alert_start  INTEGER NOT NULL DEFAULT 0,
-        alert_end    INTEGER NOT NULL DEFAULT 0,
-        weekdays     INTEGER NOT NULL CHECK (weekdays BETWEEN 1 AND 127),
-        first_day    TEXT    NOT NULL,
-        last_day     TEXT,
-        filled_to    TEXT    NOT NULL,
-        source       TEXT    NOT NULL DEFAULT 'user',
-        created_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-        updated_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-        CHECK ((start_time IS NULL) = (end_time IS NULL)),
-        CHECK (last_day IS NULL OR last_day >= first_day)
-    );
-
-    CREATE TABLE series_pages (
-        series_id  INTEGER NOT NULL REFERENCES session_series(id) ON DELETE CASCADE,
-        page_id    INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
-        position   INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY (series_id, page_id)
-    );
-
-    ALTER TABLE sessions ADD COLUMN series_id INTEGER REFERENCES session_series(id) ON DELETE SET NULL;
-    ALTER TABLE sessions ADD COLUMN series_day TEXT;
-    CREATE UNIQUE INDEX idx_sessions_series ON sessions(series_id, series_day) WHERE series_id IS NOT NULL;
-    "#,
-    // v12 — a note's next step is its next session now: the field goes. Spaces
-    // get an icon of their own.
-    r#"
-    ALTER TABLE pages DROP COLUMN next_step;
-    ALTER TABLE spaces ADD COLUMN icon TEXT;
-    "#,
-    // v13 — a space says what it is for.
-    r#"
-    ALTER TABLE spaces ADD COLUMN description TEXT NOT NULL DEFAULT '';
-    "#,
-    // v14 — a session's end is its real end: "+15 min" moves it (within its day)
-    // instead of adding minutes on the side, and only `extended` remembers it.
-    r#"
-    ALTER TABLE sessions ADD COLUMN extended INTEGER NOT NULL DEFAULT 0;
-    UPDATE sessions SET
-        extended = 1,
-        end_time = CASE
-            WHEN CAST(substr(end_time, 1, 2) AS INTEGER) * 60 + CAST(substr(end_time, 4, 2) AS INTEGER) + extra_min >= 1440
-            THEN '23:59'
-            ELSE strftime('%H:%M', '2000-01-01 ' || end_time, '+' || extra_min || ' minutes')
-        END
-    WHERE extra_min > 0 AND end_time IS NOT NULL;
-    ALTER TABLE sessions DROP COLUMN extra_min;
-    "#,
-    // v15 — a note can be pinned to the sidebar, where pinned notes keep the order they were pinned in.
-    r#"
-    ALTER TABLE pages ADD COLUMN pin_position INTEGER;
-    "#,
+    include_str!("../migrations/0001_base_schema.sql"),
+    include_str!("../migrations/0002_ui_language.sql"),
+    include_str!("../migrations/0003_page_search.sql"),
+    include_str!("../migrations/0004_one_page_kind.sql"),
+    include_str!("../migrations/0005_done_tasks_status.sql"),
+    include_str!("../migrations/0006_tasks_become_notes.sql"),
+    include_str!("../migrations/0007_alert_log.sql"),
+    include_str!("../migrations/0008_sessions.sql"),
+    include_str!("../migrations/0009_notes_planned_by_sessions.sql"),
+    include_str!("../migrations/0010_reminders_start_nothing.sql"),
+    include_str!("../migrations/0011_repeating_sessions.sql"),
+    include_str!("../migrations/0012_drop_next_step.sql"),
+    include_str!("../migrations/0013_space_description.sql"),
+    include_str!("../migrations/0014_session_real_end.sql"),
+    include_str!("../migrations/0015_pinned_notes.sql"),
 ];
 
 /// Brings the schema up to date, one version per transaction. The version is read
@@ -462,6 +196,19 @@ mod tests {
         assert_eq!(get_setting(&conn, "locale").unwrap().as_deref(), Some("en"));
         // Running again is a no-op.
         migrate(&conn).unwrap();
+    }
+
+    #[test]
+    fn every_migration_file_is_applied_in_its_place() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("migrations");
+        let mut names: Vec<String> =
+            std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into()).collect();
+        names.sort();
+        assert_eq!(names.len(), MIGRATIONS.len(), "every file in migrations/ needs its line in MIGRATIONS: {names:?}");
+        for (i, name) in names.iter().enumerate() {
+            assert!(name.starts_with(&format!("{:04}_", i + 1)) && name.ends_with(".sql"), "{name} is not number {}", i + 1);
+            assert_eq!(std::fs::read_to_string(dir.join(name)).unwrap(), MIGRATIONS[i], "{name} is not line {} of MIGRATIONS", i + 1);
+        }
     }
 
     #[test]

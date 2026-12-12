@@ -93,6 +93,19 @@ fn save_copy(conn: &Connection, dir: &std::path::Path) -> Result<(), String> {
     std::fs::rename(&part, &dest).map_err(|e| format!("Saving {}: {e}", dest.display()))
 }
 
+/// Runs `f` all or nothing: a write in several steps that fails halfway leaves
+/// nothing behind. A savepoint, so it also nests inside a transaction.
+pub fn atomic<T>(conn: &Connection, f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    conn.execute_batch("SAVEPOINT atomic").map_err(err)?;
+    match f() {
+        Ok(out) => conn.execute_batch("RELEASE atomic").map(|_| out).map_err(err),
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK TO atomic; RELEASE atomic");
+            Err(e)
+        }
+    }
+}
+
 fn version(conn: &Connection) -> Result<usize, String> {
     conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
         .map(|v| v as usize)

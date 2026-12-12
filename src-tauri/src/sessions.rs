@@ -392,45 +392,49 @@ fn set_state(conn: &Connection, id: i64, state: &str) -> Result<Session> {
 }
 
 pub fn create(conn: &Connection, input: &SessionInput, source: &str) -> Result<Session> {
-    let c = clean(conn, input)?;
-    conn.execute(
-        "INSERT INTO sessions (title, day, start_time, end_time, color, alert_start, alert_end, source)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-        params![c.title, c.day, c.start, c.end, c.color, input.alert_start, input.alert_end, source],
-    )
-    .map_err(err)?;
-    let id = conn.last_insert_rowid();
-    set_pages(conn, id, &c.page_ids)?;
-    let s = get(conn, id)?;
-    plan_call(conn, &s)?;
-    get(conn, id)
+    crate::db::atomic(conn, || {
+        let c = clean(conn, input)?;
+        conn.execute(
+            "INSERT INTO sessions (title, day, start_time, end_time, color, alert_start, alert_end, source)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![c.title, c.day, c.start, c.end, c.color, input.alert_start, input.alert_end, source],
+        )
+        .map_err(err)?;
+        let id = conn.last_insert_rowid();
+        set_pages(conn, id, &c.page_ids)?;
+        let s = get(conn, id)?;
+        plan_call(conn, &s)?;
+        get(conn, id)
+    })
 }
 
 /// Changes a session. Once it has started, its day and start stay as they were
 /// (reschedule it instead); its end can still move.
 pub fn update(conn: &Connection, id: i64, input: &SessionInput) -> Result<Session> {
-    let old = get(conn, id)?;
-    let c = clean(conn, input)?;
-    let planned = matches!(old.state.as_str(), "planned" | "skipped" | "missed");
-    if !planned && (c.day != old.day || c.start != old.start) {
-        return Err("A session that has started keeps its day and start; reschedule it instead".into());
-    }
-    // A missed or skipped session given a new time is planned again.
-    let state = if planned { "planned" } else { old.state.as_str() };
-    conn.execute(
-        &format!(
-            "UPDATE sessions SET title = ?1, day = ?2, start_time = ?3, end_time = ?4, color = ?5,
-               alert_start = ?6, alert_end = ?7, state = ?8,
-               carried_from = CASE WHEN day = ?2 THEN carried_from END, updated_at = {NOW}
-             WHERE id = ?9"
-        ),
-        params![c.title, c.day, c.start, c.end, c.color, input.alert_start, input.alert_end, state, id],
-    )
-    .map_err(err)?;
-    set_pages(conn, id, &c.page_ids)?;
-    let s = get(conn, id)?;
-    plan_call(conn, &s)?;
-    get(conn, id)
+    crate::db::atomic(conn, || {
+        let old = get(conn, id)?;
+        let c = clean(conn, input)?;
+        let planned = matches!(old.state.as_str(), "planned" | "skipped" | "missed");
+        if !planned && (c.day != old.day || c.start != old.start) {
+            return Err("A session that has started keeps its day and start; reschedule it instead".into());
+        }
+        // A missed or skipped session given a new time is planned again.
+        let state = if planned { "planned" } else { old.state.as_str() };
+        conn.execute(
+            &format!(
+                "UPDATE sessions SET title = ?1, day = ?2, start_time = ?3, end_time = ?4, color = ?5,
+                   alert_start = ?6, alert_end = ?7, state = ?8,
+                   carried_from = CASE WHEN day = ?2 THEN carried_from END, updated_at = {NOW}
+                 WHERE id = ?9"
+            ),
+            params![c.title, c.day, c.start, c.end, c.color, input.alert_start, input.alert_end, state, id],
+        )
+        .map_err(err)?;
+        set_pages(conn, id, &c.page_ids)?;
+        let s = get(conn, id)?;
+        plan_call(conn, &s)?;
+        get(conn, id)
+    })
 }
 
 pub fn delete(conn: &Connection, id: i64) -> Result<()> {
@@ -652,17 +656,19 @@ fn copy(conn: &Connection, s: &Session, day: &str, start: Option<&str>, end: Opt
 /// set time. Returns it; for a series that comes back that day anyway, returns
 /// the series' own session for that day instead of making a second one.
 pub fn skip(conn: &Connection, id: i64, now: &str) -> Result<Session> {
-    let s = get(conn, id)?;
-    if s.state != "planned" {
-        return Err("Only a planned session can be skipped".into());
-    }
-    set_state(conn, id, "skipped")?;
-    let tomorrow = (parse_day(today_of(now))? + Duration::days(1)).format(DAY_FMT).to_string();
-    let day = if s.day.as_str() > today_of(now) { s.day.clone() } else { tomorrow };
-    if let Some(next) = s.series_id.map(|sid| series::session_on(conn, sid, &day)).transpose()?.flatten() {
-        return Ok(next);
-    }
-    copy(conn, &s, &day, None, None)
+    crate::db::atomic(conn, || {
+        let s = get(conn, id)?;
+        if s.state != "planned" {
+            return Err("Only a planned session can be skipped".into());
+        }
+        set_state(conn, id, "skipped")?;
+        let tomorrow = (parse_day(today_of(now))? + Duration::days(1)).format(DAY_FMT).to_string();
+        let day = if s.day.as_str() > today_of(now) { s.day.clone() } else { tomorrow };
+        if let Some(next) = s.series_id.map(|sid| series::session_on(conn, sid, &day)).transpose()?.flatten() {
+            return Ok(next);
+        }
+        copy(conn, &s, &day, None, None)
+    })
 }
 
 /// Plans the session at another time. One that has not started just moves; one
@@ -675,25 +681,27 @@ pub fn reschedule(
     end: Option<&str>,
     now: &str,
 ) -> Result<Session> {
-    let s = get(conn, id)?;
-    if matches!(s.state.as_str(), "planned" | "skipped" | "missed") {
-        let input = SessionInput {
-            title: s.title.clone(),
-            day: day.into(),
-            start: start.map(Into::into),
-            end: end.map(Into::into),
-            color: s.color.clone(),
-            page_ids: s.pages.iter().map(|p| p.id).collect(),
-            alert_start: s.alert_start,
-            alert_end: s.alert_end,
-        };
-        return update(conn, id, &input);
-    }
-    if s.is_active() {
-        let over = s.ends_at().is_none_or(|e| parse_now(now).is_ok_and(|n| n >= e));
-        close(conn, &s, over, now)?;
-    }
-    copy(conn, &s, day, start, end)
+    crate::db::atomic(conn, || {
+        let s = get(conn, id)?;
+        if matches!(s.state.as_str(), "planned" | "skipped" | "missed") {
+            let input = SessionInput {
+                title: s.title.clone(),
+                day: day.into(),
+                start: start.map(Into::into),
+                end: end.map(Into::into),
+                color: s.color.clone(),
+                page_ids: s.pages.iter().map(|p| p.id).collect(),
+                alert_start: s.alert_start,
+                alert_end: s.alert_end,
+            };
+            return update(conn, id, &input);
+        }
+        if s.is_active() {
+            let over = s.ends_at().is_none_or(|e| parse_now(now).is_ok_and(|n| n >= e));
+            close(conn, &s, over, now)?;
+        }
+        copy(conn, &s, day, start, end)
+    })
 }
 
 /// Runs every second with the clock:
@@ -777,6 +785,24 @@ mod tests {
     const T: &str = "2026-11-27T";
     fn now(time: &str) -> String {
         format!("{T}{time}")
+    }
+
+    #[test]
+    fn a_refused_change_changes_nothing() {
+        let c = db();
+        c.execute("INSERT INTO pages (id, title) VALUES (1, 'Chapter 2')", []).unwrap();
+        let s = create(&c, &SessionInput { page_ids: vec![1], ..slot("Thesis", "09:00", "10:00") }, "user").unwrap();
+
+        let moved = SessionInput { page_ids: vec![1, 999], ..slot("Thesis", "14:00", "15:00") };
+        assert!(update(&c, s.id, &moved).is_err());
+        let kept = get(&c, s.id).unwrap();
+        assert_eq!(kept.start.as_deref(), Some("09:00"));
+        assert_eq!(kept.pages.iter().map(|p| p.id).collect::<Vec<_>>(), [1]);
+
+        for _ in 0..3 {
+            assert!(create(&c, &SessionInput { page_ids: vec![999], ..slot("Plan", "11:00", "12:00") }, "mcp").is_err());
+        }
+        assert_eq!(list_range(&c, "2026-11-27", "2026-11-27").unwrap().len(), 1, "no session left by a refused create");
     }
 
     #[test]

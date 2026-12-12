@@ -8,7 +8,7 @@ import { TINT, type Color } from "../src/lib/sessions";
 /** "#e11d48" as computed styles give it, "rgb(225, 29, 72)". */
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
 
-type Session = { id: number; title: string; state: string };
+type Session = { id: number; title: string; state: string; start: string | null; end: string | null; call_at: string | null };
 
 test.describe.configure({ mode: "serial" });
 
@@ -1443,7 +1443,7 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   // Clicks made while a step animates in go to the page's root: wait for it to end.
   await expect(app.locator("html[data-vt]")).toHaveCount(0);
   await app.locator("[data-new-page]").click();
-  const made = () => invoke<{ id: number }[]>(app, "pages_list", { scope: { space: space!.id } });
+  const made = () => invoke<{ id: number; title: string }[]>(app, "pages_list", { scope: { space: space!.id } });
   await expect.poll(async () => (await made()).length).toBe(1);
   await expect(coach).toHaveAttribute("data-coach", "write");
   const title = app.locator("[data-page-title]");

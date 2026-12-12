@@ -86,8 +86,14 @@ fn to_sql(v: &Value, table: &str, column: &str) -> Result<Sql> {
     })
 }
 
-/// Every table's rows, as they are.
+/// Every table's rows, as they are, all read at one instant: `vity --mcp` may
+/// write in between, and a link read without the row it points to would make
+/// the file one that cannot be imported.
 pub fn export(conn: &Connection, now: &str) -> Result<Backup> {
+    crate::db::atomic(conn, || read_all(conn, now))
+}
+
+fn read_all(conn: &Connection, now: &str) -> Result<Backup> {
     let mut out = BTreeMap::new();
     for table in tables(conn)? {
         let cols = columns(conn, &table)?;
@@ -166,6 +172,46 @@ mod tests {
         conn.pragma_update(None, "foreign_keys", "ON").unwrap();
         crate::db::migrate(&conn).unwrap();
         conn
+    }
+
+    #[test]
+    fn an_export_made_while_another_process_writes_imports_back() {
+        let dir = std::env::temp_dir().join(format!("vity-export-race-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("shared.db");
+        let open = || {
+            let c = Connection::open(&path).unwrap();
+            c.pragma_update(None, "journal_mode", "WAL").unwrap();
+            c.pragma_update(None, "foreign_keys", "ON").unwrap();
+            c.pragma_update(None, "busy_timeout", 5000).unwrap();
+            c
+        };
+        let app = open();
+        crate::db::migrate(&app).unwrap();
+        for i in 0..300 {
+            notes::create_page(&app, None, &format!("note {i}"), &"text ".repeat(200), "user").unwrap();
+        }
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (flag, mcp) = (stop.clone(), open());
+        // The other process plans a session on a note, then deletes it, again and again.
+        let writer = std::thread::spawn(move || {
+            let plan = sessions::SessionInput { title: "w".into(), day: "2026-12-20".into(), page_ids: vec![1], ..Default::default() };
+            while !flag.load(std::sync::atomic::Ordering::Relaxed) {
+                let s = sessions::create(&mcp, &plan, "mcp").unwrap();
+                sessions::delete(&mcp, s.id).unwrap();
+            }
+        });
+        let refused = (1..=100).find_map(|attempt| {
+            let text = serde_json::to_string(&export(&app, "2026-12-12T10:00:00").unwrap()).unwrap();
+            let fresh = db();
+            import(&fresh, &parse(&fresh, &text).unwrap()).err().map(|e| (attempt, e))
+        });
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        writer.join().unwrap();
+        drop(app);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(refused, None, "every export imports back");
     }
 
     /// A space, a note in it, a session working on the note, a reminder.

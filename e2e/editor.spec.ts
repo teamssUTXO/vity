@@ -1,0 +1,51 @@
+import { expect, test } from "@playwright/test";
+import { Editor } from "@tiptap/react";
+import { noteExtensions } from "../src/lib/editor";
+
+// A note's Markdown as the editor writes it back at the next keystroke: no app needed.
+
+/** Opens `md` as a note does, types "x" at the end of its last line, and gives the text saved. */
+function typed(md: string) {
+  const editor = new Editor({ element: null, extensions: noteExtensions(""), content: md, contentType: "markdown" });
+  editor.chain().setTextSelection(editor.state.doc.content.size - 1).insertContent({ type: "text", text: "x" }).run();
+  const out = editor.getMarkdown();
+  editor.destroy();
+  return out;
+}
+
+// What the editor already writes: kept as it is.
+const kept: [string, string, string][] = [
+  ["headings", "# One\n\n## Two\n\n### Three\n\nend", "# One\n\n## Two\n\n### Three\n\nendx"],
+  ["marks", "Some **bold**, *italic*, _under_, `code` and ~~strike~~ here.\n\nend", "Some **bold**, *italic*, *under*, `code` and ~~strike~~ here.\n\nendx"],
+  ["heading with marks", "## A *mixed* `heading`", "## A *mixed* `headingx`"],
+  ["code with a backtick", "Use ``a`b`` here", "Use ``a`b`` herex"],
+  ["escapes", "\\*not italic\\* and 2 \\* 3 and a_b_c and 1\\. not a list", "\\*not italic\\* and 2 \\* 3 and a\\_b\\_c and 1. not a listx"],
+  [
+    "links",
+    "A [link](https://example.com) and <https://auto.link> and https://bare.link here.\n\nend",
+    "A [link](https://example.com) and [https://auto.link](https://auto.link) and [https://bare.link](https://bare.link) here.\n\nendx",
+  ],
+  ["link with a title", "[site](https://example.com \"Title\") and [**bold link**](https://x.y)", "[site](https://example.com \"Title\") and [**bold linkx**](https://x.y)"],
+  ["bullets", "- one\n- two\n  - nested\n  - nested 2\n- three\n\nend", "- one\n- two\n  - nested\n  - nested 2\n- three\n\nendx"],
+  ["star bullets", "* one\n* two\n\nend", "- one\n- two\n\nendx"],
+  ["loose list", "- one\n\n- two\n\n- three", "- one\n- two\n- threex"],
+  ["ordered", "1. one\n2. two\n   1. nested\n3. three\n\nend", "1. one\n2. two\n   1. nested\n3. three\n\nendx"],
+  ["ordered from 3", "3. three\n4. four", "3. three\n4. fourx"],
+  ["tasks", "- [ ] todo\n- [x] done\n  - [ ] nested\n\nend", "- [ ] todo\n- [x] done\n  - [ ] nested\n\nendx"],
+  ["tasks in a numbered list", "1. step\n   - [ ] sub task\n   - [x] done sub\n2. next", "1. step\n   - [ ] sub task\n     - [x] done sub\n2. nextx"],
+  ["quote", "> quoted\n> line two\n\nend", "> quoted\n> line two\n\nendx"],
+  ["quote with a list and a quote", "> - a\n> - b\n>\n> > deeper", "> - a\n> - b\n>\n> > deeperx"],
+  ["code block", "```js\nconst a = 1;\n\nconst b = 2;\n```\n\nend", "```js\nconst a = 1;\n\nconst b = 2;\n```\n\nendx"],
+  ["indented code", "    indented code", "```\nindented codex\n```"],
+  ["rule", "above\n\n---\n\nbelow\n\nend", "above\n\n---\n\nbelow\n\nendx"],
+  ["blank lines", "para one\nsoft line\n\n\n\npara two\n\nend", "para one\nsoft line\n\n\n\npara two\n\nendx"],
+  ["line breaks", "line one  \nline two\\\nline three", "line one  \nline two  \nline threex"],
+  ["footnote", "A claim[^1].\n\n[^1]: The source.\n\nend", "A claim\\[^1\\].\n\n\\[^1\\]: The source.\n\nendx"],
+  ["html", "<b>raw</b> html\n\nend", "&lt;b&gt;raw&lt;/b&gt; html\n\nendx"],
+];
+
+for (const [name, md, out] of kept) {
+  test(`the editor keeps ${name} as it writes it today`, () => {
+    expect(typed(md)).toBe(out);
+  });
+}

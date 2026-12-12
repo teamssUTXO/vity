@@ -114,7 +114,7 @@ export const fr: Messages = {
   "settings.backup": "Sauvegarde",
   "settings.backupHint": "Toutes tes notes, sessions, rappels et réglages, dans un fichier JSON.",
   "settings.export": "Exporter",
-  "settings.import": "Importer…",
+  "settings.import": "Importer",
   "settings.exported": "Enregistré dans {path}",
   "settings.backupFailed": "Ça n'a pas marché : {error}",
   "settings.importTitle": "Remplacer tes données ?",

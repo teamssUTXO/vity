@@ -192,27 +192,27 @@ function Uses() {
               tabIndex={on ? 0 : -1}
               data-mcp-use={u.id}
               onClick={() => setAt(i)}
-              className={`relative flex items-center justify-center gap-2 overflow-hidden rounded-xl border bg-white py-2 pr-3 pl-2 text-[13.5px] font-medium transition-shadow ${
-                on ? "border-ink shadow-[0_0_0_1px_var(--color-ink)]" : "border-line hover:border-line-strong"
+              className={`relative flex items-center justify-center gap-2 overflow-hidden rounded-xl border bg-white py-2 pr-3 pl-2 text-[13.5px] font-medium transition-colors ${
+                on ? "border-line-strong text-ink shadow-[0_2px_10px_-6px_rgba(0,0,0,0.2)]" : "border-line text-muted hover:text-ink"
               }`}
             >
+              {/* The example's time on show, filling the tab from the left. */}
+              {on && (
+                <span
+                  key={at}
+                  aria-hidden
+                  className="mcp-progress absolute inset-0 bg-soft"
+                  style={{ animationDuration: `${USE_MS}ms` }}
+                  onAnimationEnd={() => setAt((i) => (i + 1) % USES.length)}
+                />
+              )}
               <span
                 aria-hidden
-                className={`grid size-6 place-items-center rounded-[7px] transition-colors [&>svg]:size-[13px] ${on ? "bg-ink text-white" : "bg-soft text-ink"}`}
+                className={`relative grid size-6 place-items-center rounded-[7px] transition-colors [&>svg]:size-[13px] ${on ? "bg-white" : "bg-soft"}`}
               >
                 {u.icon}
               </span>
-              {t(`mcp.use.${u.id}.title`)}
-              {on && (
-                <span aria-hidden className="absolute inset-x-2.5 bottom-0 h-0.5 bg-soft-2">
-                  <span
-                    key={at}
-                    className="mcp-progress block h-full bg-ink"
-                    style={{ animationDuration: `${USE_MS}ms` }}
-                    onAnimationEnd={() => setAt((i) => (i + 1) % USES.length)}
-                  />
-                </span>
-              )}
+              <span className="relative">{t(`mcp.use.${u.id}.title`)}</span>
             </button>
           );
         })}

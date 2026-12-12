@@ -40,9 +40,11 @@ static SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static FULL: AtomicBool = AtomicBool::new(false);
 /// SQLite's count of writes made by other connections (an AI over MCP), as last seen.
 static OUTSIDE: AtomicI64 = AtomicI64::new(-1);
-/// When the clock last ran (local time), and when that was last saved.
-static ALIVE: Mutex<Option<(String, Instant)>> = Mutex::new(None);
-/// Saved while a session runs, so time spent shut down is not counted as worked.
+/// When the clock last ran (local time, and UTC to measure a gap whatever the
+/// clock changes do), and when that was last saved.
+static ALIVE: Mutex<Option<(String, chrono::DateTime<chrono::Utc>, Instant)>> = Mutex::new(None);
+/// Saved while a session runs, so time spent shut down is not counted as worked:
+/// `<local time>|<UTC, RFC 3339>` (a local time alone from an older vity).
 const ALIVE_KEY: &str = "alive_at";
 /// How often it is saved: a session shut down counts this much at most past it.
 const ALIVE_SAVE: Duration = Duration::from_secs(30);
@@ -125,28 +127,44 @@ fn read(app: &AppHandle) -> Option<Now> {
 /// from that moment (see `sessions::came_back`). The time is kept in memory and,
 /// while a session runs, saved now and then: what a shutdown leaves behind.
 fn came_back(conn: &rusqlite::Connection, now: &str) -> bool {
+    let utc = chrono::Utc::now();
     let mut alive = ALIVE.lock().unwrap();
+    // The last tick, in local time (when the session stopped counting) and in UTC
+    // (how long ago, whatever the clock changes did in between).
     let since = match alive.as_ref() {
-        Some((last, _)) => Some(last.clone()),
-        None => db::get_setting(conn, ALIVE_KEY).ok().flatten(),
+        Some((last, last_utc, _)) => Some((last.clone(), Some(*last_utc))),
+        None => db::get_setting(conn, ALIVE_KEY).ok().flatten().map(|v| read_alive(&v)),
     };
-    let changed = since.is_some_and(|since| {
-        sessions::came_back(conn, &since, now).unwrap_or_else(|e| {
+    let changed = since.is_some_and(|(since, since_utc)| {
+        let away = match since_utc {
+            Some(at) => utc - at,
+            // Saved by an older vity: local times only.
+            None => sessions::parse_now(now).and_then(|n| Ok(n - sessions::parse_now(&since)?)).unwrap_or_default(),
+        };
+        sessions::came_back(conn, &since, now, away).unwrap_or_else(|e| {
             eprintln!("[vity] sessions: {e}");
             false
         })
     });
     let running = sessions::active(conn).ok().flatten().is_some_and(|s| s.state == "running");
-    let saved = alive.as_ref().map(|(_, at)| *at);
+    let saved = alive.as_ref().map(|(_, _, at)| *at);
     let save = running && saved.is_none_or(|at| at.elapsed() >= ALIVE_SAVE);
     if save {
-        if let Err(e) = db::set_setting(conn, ALIVE_KEY, now) {
+        if let Err(e) = db::set_setting(conn, ALIVE_KEY, &format!("{now}|{}", utc.to_rfc3339())) {
             eprintln!("[vity] {e}");
         }
     }
     let at = if save { Instant::now() } else { saved.unwrap_or_else(Instant::now) };
-    *alive = Some((now.to_string(), at));
+    *alive = Some((now.to_string(), utc, at));
     changed
+}
+
+/// `ALIVE_KEY`'s value: the local time, and the UTC one when a vity that saves it did.
+fn read_alive(v: &str) -> (String, Option<chrono::DateTime<chrono::Utc>>) {
+    match v.split_once('|') {
+        Some((local, at)) => (local.to_string(), chrono::DateTime::parse_from_rfc3339(at).ok().map(|d| d.to_utc())),
+        None => (v.to_string(), None),
+    }
 }
 
 /// Moves the clock along, then opens, refreshes or closes the windows to match.
@@ -296,5 +314,18 @@ fn close_full(app: &AppHandle) {
         } else if label.starts_with(PREFIX) {
             let _ = w.destroy();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_tick_reads_back_in_both_forms() {
+        let (local, utc) = read_alive("2026-12-13T00:00:24|2026-12-12T23:00:24.625739600+00:00");
+        assert_eq!(local, "2026-12-13T00:00:24");
+        assert_eq!(utc.unwrap().to_rfc3339(), "2026-12-12T23:00:24.625739600+00:00");
+        assert_eq!(read_alive("2026-12-12T23:27:25"), ("2026-12-12T23:27:25".to_string(), None), "as an older vity saved it");
     }
 }

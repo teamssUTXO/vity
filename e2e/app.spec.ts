@@ -1105,6 +1105,23 @@ test("an assistant over MCP: what it makes shows at once and on the MCP page; Se
   await expect(command.locator("..").getByRole("button")).toHaveAttribute("aria-label", /Copied|Copié/);
 });
 
+test("the MCP page plays what an assistant can do, one example after another", async ({ app }) => {
+  await app.locator("[data-nav=mcp]").click();
+  await expect(app.getByRole("tablist", { name: /Examples|Exemples/ }).getByRole("tab")).toHaveCount(5);
+  await expect(app.locator("[data-mcp-use=capture]")).toHaveAttribute("aria-selected", "true");
+
+  // Picked, an example plays: what it made lands in the card of where it writes.
+  await app.locator("[data-mcp-use=plan]").click();
+  const made = /Work on the report|Avancer le rapport/;
+  await expect(app.locator("[data-mcp-out=sessions]")).toContainText(made, { timeout: 8_000 });
+  await expect(app.locator("[data-mcp-out=notes]")).not.toContainText(made);
+
+  // The arrows go from one example to the next; left alone, the next one follows.
+  await app.keyboard.press("ArrowRight");
+  await expect(app.locator("[data-mcp-use=find]")).toHaveAttribute("aria-selected", "true");
+  await expect(app.locator("[data-mcp-use=remind]")).toHaveAttribute("aria-selected", "true", { timeout: 12_000 });
+});
+
 test("a space takes an icon and a colour from its page; its notes show their next session", async ({ app }) => {
   const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e space look" });
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: space.id, title: "e2e planned later" });

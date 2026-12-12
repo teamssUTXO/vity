@@ -174,6 +174,15 @@ fn replace(conn: &Connection, backup: &Backup) -> Result<usize> {
         return Err(format!("This backup has {broken} broken link(s) between its data: nothing was changed."));
     }
     tx.execute("INSERT INTO pages_fts (pages_fts) VALUES ('rebuild')", []).map_err(err)?;
+    // A session running when the backup was made takes a break from that moment,
+    // as after the computer slept: the time since does not count as worked.
+    let running: Vec<i64> = tx
+        .prepare("SELECT id FROM sessions WHERE state = 'running'")
+        .and_then(|mut q| q.query_map([], |r| r.get(0))?.collect())
+        .map_err(err)?;
+    for id in running {
+        crate::sessions::pause(&tx, id, &backup.exported_at)?;
+    }
     tx.commit().map_err(err)?;
     Ok(count)
 }
@@ -188,6 +197,24 @@ mod tests {
         conn.pragma_update(None, "foreign_keys", "ON").unwrap();
         crate::db::migrate(&conn).unwrap();
         conn
+    }
+
+    #[test]
+    fn a_session_running_in_a_backup_takes_a_break_from_the_export() {
+        let old = db();
+        let plan = sessions::SessionInput { title: "Write".into(), day: "2026-12-01".into(), start: Some("10:00".into()), end: Some("11:00".into()), ..Default::default() };
+        let s = sessions::create(&old, &plan, "user").unwrap();
+        sessions::start(&old, s.id, None, "2026-12-01T10:00:00").unwrap();
+        let text = serde_json::to_string(&export(&old, "2026-12-01T10:30:00").unwrap()).unwrap();
+
+        let app = db();
+        import(&app, &parse(&app, &text).unwrap()).unwrap();
+        let back = sessions::get(&app, s.id).unwrap();
+        assert_eq!(back.state, "paused");
+        // Days later, back to work for five minutes: only the half hour before the export, and those.
+        sessions::resume(&app, s.id, "2026-12-05T09:00:00").unwrap();
+        let done = sessions::finish(&app, s.id, true, "2026-12-05T09:05:00").unwrap();
+        assert_eq!(done.worked_secs, 35 * 60);
     }
 
     #[test]

@@ -441,8 +441,10 @@ pub fn update(conn: &Connection, id: i64, input: &SessionInput) -> Result<Sessio
         if !planned && (c.day != old.day || c.start != old.start) {
             return Err("A session that has started keeps its day and start; reschedule it instead".into());
         }
-        // A missed or skipped session given a new time is planned again.
-        let state = if planned { "planned" } else { old.state.as_str() };
+        // A missed or skipped session given a new day or start is planned again;
+        // renamed or given a note, it stays as it was ("not today" holds).
+        let moved = c.day != old.day || c.start != old.start;
+        let state = if planned && moved { "planned" } else { old.state.as_str() };
         conn.execute(
             &format!(
                 "UPDATE sessions SET title = ?1, day = ?2, start_time = ?3, end_time = ?4, color = ?5,
@@ -838,6 +840,27 @@ mod tests {
         crate::notes::trash_page(&c, 2).unwrap();
         let copy = skip(&c, s.id, &now("08:00")).unwrap();
         assert_eq!(ids(&copy), [(1, false)]);
+    }
+
+    #[test]
+    fn a_skipped_session_edited_stays_skipped_until_given_a_new_time() {
+        let c = db();
+        let s = create(&c, &slot("Write", "14:00", "15:00"), "user").unwrap();
+        skip(&c, s.id, &now("13:00:00")).unwrap();
+        let renamed = update(&c, s.id, &slot("Write the report", "14:00", "15:00")).unwrap();
+        assert_eq!(renamed.state, "skipped");
+        assert!(ringing(&c, &now("14:00:00")).unwrap().is_empty(), "\"not today\" holds: nothing rings");
+
+        // At no set time, carried over: one session the next day, the copy "not today" made.
+        let d = create(&c, &day_only("Read", "2026-11-27"), "user").unwrap();
+        skip(&c, d.id, &now("09:00:00")).unwrap();
+        update(&c, d.id, &day_only("Read ch. 3", "2026-11-27")).unwrap();
+        tick(&c, "2026-11-28T00:00:01", true).unwrap();
+        let next = list_range(&c, "2026-11-28", "2026-11-28").unwrap();
+        assert_eq!(next.iter().filter(|s| s.title.starts_with("Read")).count(), 1);
+
+        let moved = update(&c, s.id, &slot("Write the report", "16:00", "17:00")).unwrap();
+        assert_eq!(moved.state, "planned", "a new time plans it again");
     }
 
     #[test]

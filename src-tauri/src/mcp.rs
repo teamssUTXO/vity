@@ -163,11 +163,14 @@ fn tools() -> Vec<Value> {
         tool("create_note", "Create a note", "Creates a note (Markdown). An idea gets status \"idea\". Without space_id it lands in the inbox.",
             json!({ "title": { "type": "string" }, "content": { "type": "string", "description": "Markdown" }, "space_id": id("Its space; leave out for the inbox"), "status": status, "tags": tags }),
             &["title"], Kind::Write),
-        tool("update_note", "Update a note", "Changes a note: only the fields given. `append` adds Markdown at its end; `space_id` moves it (null: to the inbox).",
-            json!({ "id": id("The note's id"), "title": { "type": "string" }, "content": { "type": "string", "description": "Replaces the whole text" },
+        tool("update_note", "Update a note", "Changes a note: only the fields given. `append` adds Markdown at its end; `space_id` moves it (null: to the inbox). Its text is never replaced here: see rewrite_note.",
+            json!({ "id": id("The note's id"), "title": { "type": "string" },
                     "append": { "type": "string", "description": "Markdown added at the end" }, "status": status, "tags": tags,
                     "space_id": { "type": ["integer", "null"], "description": "Moves it; null for the inbox" } }),
             &["id"], Kind::Write),
+        tool("rewrite_note", "Rewrite a note", "Replaces a note's whole text with new Markdown. The old text is not kept: to add to a note, use update_note's `append`.",
+            json!({ "id": id("The note's id"), "content": { "type": "string", "description": "The new text, Markdown" } }),
+            &["id", "content"], Kind::Delete),
         tool("trash_note", "Move a note to the trash", "Moves a note to the trash; the user can restore it from there.", json!({ "id": id("The note's id") }), &["id"], Kind::Delete),
         tool("create_space", "Create a space", "Creates a space (a project) for notes.",
             json!({ "name": { "type": "string" }, "description": { "type": "string", "description": "What it is for" } }), &["name"], Kind::Write),
@@ -240,12 +243,13 @@ fn run(conn: &Connection, name: &str, a: &Args) -> Result<Value> {
         }
         "update_note" => {
             let old = notes::get_page(conn, a.id("id")?)?;
-            let content = match (a.opt_str("content")?, a.opt_str("append")?) {
-                (Some(_), Some(_)) => return Err("Give content or append, not both".into()),
-                (Some(c), None) => Some(c.to_string()),
-                (None, Some(more)) if old.content.trim().is_empty() => Some(more.to_string()),
-                (None, Some(more)) => Some(format!("{}\n\n{more}", old.content.trim_end())),
-                (None, None) => None,
+            if a.has("content") {
+                return Err("update_note never replaces the text: use rewrite_note for that, or `append`".into());
+            }
+            let content = match a.opt_str("append")? {
+                Some(more) if old.content.trim().is_empty() => Some(more.to_string()),
+                Some(more) => Some(format!("{}\n\n{more}", old.content.trim_end())),
+                None => None,
             };
             // null clears the status, as "" does in the app.
             let status = match a.has("status") {
@@ -258,6 +262,12 @@ fn run(conn: &Connection, name: &str, a: &Args) -> Result<Value> {
                 notes::move_page(conn, old.id, a.int("space_id")?)?;
             }
             to_value(notes::update_page(conn, old.id, &patch)?)
+        }
+        "rewrite_note" => {
+            let id = a.id("id")?;
+            notes::get_page(conn, id)?;
+            let content = a.opt_str("content")?.ok_or("`content` is required")?.to_string();
+            to_value(notes::update_page(conn, id, &PagePatch { content: Some(content), ..Default::default() })?)
         }
         "trash_note" => {
             let id = a.id("id")?;
@@ -590,6 +600,20 @@ mod tests {
         assert!(call(&c, "search_notes", json!({ "query": "x" })).unwrap().as_array().unwrap().is_empty(), "a refused note is not made");
         assert!(call(&c, "plan_session", json!({ "day": "2026-12-05", "start": "10:00" })).unwrap_err().contains("both a start and an end"));
         assert!(call(&c, "list_sessions", json!({ "from": "2026-01-01", "to": "2026-12-31" })).unwrap_err().contains("at most"));
-        assert!(call(&c, "update_note", json!({ "id": 1, "content": "a", "append": "b" })).is_err());
+        let id = call(&c, "create_note", json!({ "title": "Kept", "content": "old text" })).unwrap()["id"].clone();
+        assert!(call(&c, "update_note", json!({ "id": id, "content": "a" })).unwrap_err().contains("rewrite_note"));
+        assert_eq!(call(&c, "read_note", json!({ "id": id })).unwrap()["content"], "old text", "nothing replaced");
+    }
+
+    #[test]
+    fn only_rewriting_a_note_says_it_destroys() {
+        let c = db();
+        let tools = ask(&c, 1, "tools/list", json!({}))["result"]["tools"].clone();
+        let destructive = |name: &str| {
+            tools.as_array().unwrap().iter().find(|t| t["name"] == name).unwrap()["annotations"]["destructiveHint"].clone()
+        };
+        assert_eq!((destructive("update_note"), destructive("rewrite_note")), (json!(false), json!(true)));
+        let id = call(&c, "create_note", json!({ "title": "List", "content": "- eggs" })).unwrap()["id"].clone();
+        assert_eq!(call(&c, "rewrite_note", json!({ "id": id, "content": "- milk" })).unwrap()["content"], "- milk");
     }
 }

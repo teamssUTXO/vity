@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import { Markdown } from "@tiptap/markdown";
-import { Placeholder } from "@tiptap/extensions";
-import TaskList from "@tiptap/extension-task-list";
-import TaskItem from "@tiptap/extension-task-item";
 import { ArrowLeft, ChevronDown, ChevronRight, CircleDashed, Ellipsis, FileX2, FolderInput, Hash, Inbox, Pin, Trash2, X } from "lucide-react";
 import { MarkdownTips } from "../components/MarkdownTips";
 import { NoteSessions } from "../components/NoteSessions";
@@ -12,6 +7,7 @@ import { SpaceIcon } from "../components/SpaceLook";
 import { Button, IconButton, Menu, STATUS_LOOK, StatusMark } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData, useRev } from "../lib/data";
+import { noteExtensions } from "../lib/editor";
 import { rebase } from "../lib/merge";
 import { toast } from "../lib/toast";
 import { notes, STATUSES, type Page, type PagePatch, type Place, type Status } from "../lib/notes";
@@ -237,13 +233,7 @@ function PageEditor({ page }: { page: Page }) {
   const titleRef = useRef<HTMLTextAreaElement>(null);
 
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({ link: { openOnClick: false } }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      Placeholder.configure({ placeholder: t("page.bodyPlaceholder") }),
-      Markdown,
-    ],
+    extensions: noteExtensions(t("page.bodyPlaceholder")),
     content: page.content,
     contentType: "markdown",
     editable: !page.trashed,

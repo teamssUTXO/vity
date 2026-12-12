@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync, rmSync } from "node:fs";
+import { basename } from "node:path";
 import type { Page } from "@playwright/test";
 import { at, cleanup, day, expect, invoke, shownWindows, takesClicks, test, windows } from "./fixtures";
 import { TINT, type Color } from "../src/lib/sessions";
@@ -1244,6 +1246,33 @@ test("the show / hide shortcut is changed by pressing the new keys", async ({ ap
     expect(now).toMatchObject({ shortcut: "Ctrl+Alt+Shift+F9", label: "Ctrl+Alt+Shift+F9", registered: true, error: null });
   } finally {
     await invoke(app, "set_hotkey", { shortcut: before });
+  }
+});
+
+test("Settings save all the data in a JSON file, and take one back only once asked", async ({ app }) => {
+  await invoke(app, "page_create", { spaceId: null, title: "e2e backup note" });
+  const path = await invoke<string>(app, "data_export", { reveal: false });
+  try {
+    const backup = JSON.parse(readFileSync(path, "utf8")) as { format: string; tables: Record<string, { title?: string }[]> };
+    expect(backup.format).toBe("vity-backup");
+    expect(backup.tables.pages.some((p) => p.title === "e2e backup note")).toBe(true);
+
+    // Picking a backup asks first; left alone, nothing changes.
+    await app.locator("[data-nav=settings]").click();
+    await app.locator("[data-backup-file]").setInputFiles(path);
+    const ask = app.getByRole("alertdialog");
+    await expect(ask).toContainText(basename(path));
+    await ask.getByRole("button", { name: /^(Cancel|Annuler)$/ }).click();
+    await expect(ask).toHaveCount(0);
+
+    // A file that is not a backup is refused, with a word why, and nothing is replaced.
+    await app.locator("[data-backup-file]").setInputFiles({ name: "e2e-not-a-backup.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+    await app.getByRole("alertdialog").getByRole("button", { name: /^(Replace|Remplacer)$/ }).click();
+    await expect(app.locator("[data-backup-note]")).toContainText("not a vity backup");
+    const pages = await invoke<{ title: string }[]>(app, "pages_list", { scope: "all" });
+    expect(pages.some((p) => p.title === "e2e backup note")).toBe(true);
+  } finally {
+    rmSync(path, { force: true });
   }
 });
 

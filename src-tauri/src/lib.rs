@@ -1,6 +1,7 @@
 mod alert_window;
 mod alerts;
 mod alerts_cmd;
+mod backup;
 mod bar;
 mod bar_window;
 mod db;
@@ -107,6 +108,46 @@ fn open_data_dir(app: AppHandle) -> Result<(), String> {
     app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
+/// Writes all the data to a JSON file in Downloads; `reveal` shows it in Explorer.
+#[tauri::command]
+fn data_export(app: AppHandle, db: State<Db>, reveal: Option<bool>) -> Result<String, String> {
+    let path = save_backup(&db.0.lock().unwrap(), "vity")?;
+    if reveal.unwrap_or(true) {
+        let _ = app.opener().reveal_item_in_dir(&path);
+    }
+    Ok(path.display().to_string())
+}
+
+/// Replaces all the data with a backup's, once the data as it is is saved in Downloads
+/// (that file's path is returned). Then what reads the data at start is set up again.
+#[tauri::command]
+fn data_import(app: AppHandle, db: State<Db>, json: String) -> Result<String, String> {
+    let (kept, shortcut) = {
+        let conn = db.0.lock().unwrap();
+        let backup = backup::parse(&conn, &json)?;
+        let kept = save_backup(&conn, "vity-before-import")?;
+        backup::import(&conn, &backup)?;
+        (kept, db::get_setting(&conn, "hotkey")?.unwrap_or_else(|| db::DEFAULT_HOTKEY.into()))
+    };
+    alert_window::resync(&app);
+    let _ = hotkey::change(&app, &shortcut);
+    let label = app.state::<HotkeyState>().0.lock().unwrap().label.clone();
+    tray::apply_locale(&app, read_locale(&db), &label);
+    Ok(kept.display().to_string())
+}
+
+/// `<name>-YYYY-MM-DD-HH-MM.json` in Downloads, written whole or not at all.
+fn save_backup(conn: &rusqlite::Connection, name: &str) -> Result<std::path::PathBuf, String> {
+    let now = alerts::local_now();
+    let text = serde_json::to_vec_pretty(&backup::export(conn, &now)?).map_err(|e| e.to_string())?;
+    let dir = dirs::download_dir().or_else(dirs::home_dir).ok_or("Downloads folder not found")?;
+    let path = dir.join(format!("{name}-{}.json", now[..16].replace([':', 'T'], "-")));
+    let part = path.with_extension("json.part");
+    std::fs::write(&part, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
 /// Changes the show / hide shortcut, keeps it, and re-labels the tray.
 #[tauri::command]
 fn set_hotkey(app: AppHandle, db: State<Db>, shortcut: String) -> Result<HotkeyStatus, String> {
@@ -208,6 +249,8 @@ pub fn run() {
             set_autostart,
             get_autostart_setting,
             open_data_dir,
+            data_export,
+            data_import,
             set_hotkey,
             pause_hotkey,
             hide_main_window,

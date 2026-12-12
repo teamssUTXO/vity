@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
-import { ArrowRight, ChevronDown, FolderOpen, Keyboard, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, ChevronDown, Download, FolderOpen, Keyboard, RotateCcw, Upload } from "lucide-react";
 import { CopyBlock, useClients } from "../components/Connect";
 import { DEFAULT_SHORTCUT, ShortcutField } from "../components/ShortcutField";
-import { Button, Menu, Row, Section, Switch } from "../components/ui";
+import { Button, ConfirmDialog, Menu, Row, Section, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { api, type AppStatus, type HotkeyStatus } from "../lib/api";
@@ -294,6 +294,7 @@ function General({ status, onRestartGuide, onShortcuts }: { status: AppStatus | 
             </Button>
           )}
         />
+        <BackupRow />
         <Row
           label={t("settings.version")}
           control={() => (
@@ -383,5 +384,79 @@ export function Settings({ status, ...help }: { status: AppStatus | null } & Hel
         {tab === "general" ? <General status={status} {...help} /> : <Assistants />}
       </div>
     </div>
+  );
+}
+
+/**
+ * All the data in one JSON file: exported to Downloads, or imported in place of the
+ * data there is, once confirmed (the data before is saved in Downloads first).
+ */
+function BackupRow() {
+  const { t } = useI18n();
+  const file = useRef<HTMLInputElement>(null);
+  const [picked, setPicked] = useState<{ name: string; text: string } | null>(null);
+  const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
+  const failed = (e: unknown) => setNote({ text: t("settings.backupFailed", { error: String(e) }), error: true });
+
+  return (
+    <>
+      <Row
+        label={t("settings.backup")}
+        hint={
+          <>
+            {t("settings.backupHint")}
+            {note && (
+              <span role={note.error ? "alert" : "status"} data-backup-note className={`block ${note.error ? "text-warn" : ""}`}>
+                {note.text}
+              </span>
+            )}
+          </>
+        }
+        control={() => (
+          <div className="flex gap-2">
+            <Button
+              data-backup-export
+              onClick={() => {
+                setNote(null);
+                api.exportData().then((path) => setNote({ text: t("settings.exported", { path }) }), failed);
+              }}
+            >
+              <Download aria-hidden className="size-[14px]" />
+              {t("settings.export")}
+            </Button>
+            <Button data-backup-import onClick={() => file.current?.click()}>
+              <Upload aria-hidden className="size-[14px]" />
+              {t("settings.import")}
+            </Button>
+            <input
+              ref={file}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              data-backup-file
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (!f) return;
+                setNote(null);
+                setPicked({ name: f.name, text: await f.text() });
+              }}
+            />
+          </div>
+        )}
+      />
+      {picked && (
+        <ConfirmDialog
+          title={t("settings.importTitle")}
+          body={t("settings.importBody", { file: picked.name })}
+          confirmLabel={t("settings.importConfirm")}
+          onClose={() => setPicked(null)}
+          onConfirm={() => {
+            // Everything changed: start again from the data now there.
+            api.importData(picked.text).then(() => window.location.reload(), failed);
+          }}
+        />
+      )}
+    </>
   );
 }

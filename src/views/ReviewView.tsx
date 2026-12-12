@@ -465,9 +465,9 @@ function Days({ days, list, today }: { days: string[]; list: Session[]; today: s
         return (
           <div key={d} data-review-lane={d} className="grid grid-cols-[52px_minmax(0,1fr)_56px] items-center gap-3 text-[12.5px]">
             <span className={`capitalize ${d === today ? "font-semibold" : "text-muted"}`}>{dayName(d)}</span>
-            <div className={`relative rounded-lg bg-soft ${week ? "h-8" : "h-6"}`}>
+            <div className={`relative rounded-lg border border-line bg-white ${week ? "h-8" : "h-6"}`}>
               {hours.slice(1, -1).map((h) => (
-                <span key={h} aria-hidden className="absolute inset-y-0 border-l border-white" style={{ left: `${x(h)}%` }} />
+                <span key={h} aria-hidden className="absolute inset-y-0 border-l border-line/70" style={{ left: `${x(h)}%` }} />
               ))}
               {items.map(({ s, from: a, to: b }, i) => {
                 const tint = TINT[toneOf(s)];

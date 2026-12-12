@@ -1111,6 +1111,40 @@ test("the MCP page: a long day of activity unfolds, then folds again", async ({ 
   await expect.poll(shown).toBeLessThan(7);
 });
 
+/** One tool call to the real MCP server, as an AI client makes it. */
+function mcpCall(name: string, args: Record<string, unknown>) {
+  const lines = [
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "vity e2e" } } },
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: args } },
+  ];
+  const run = spawnSync("src-tauri/target/debug/vity.exe", ["--mcp"], { input: lines.map((l) => `${JSON.stringify(l)}\n`).join(""), encoding: "utf8" });
+  const reply = run.stdout.trim().split("\n").map((l) => JSON.parse(l)).find((r) => r.id === 2);
+  expect(reply.result.isError, reply.result.content[0].text).toBeFalsy();
+}
+
+test("a note open while an assistant adds to it: its line comes in, and what was being typed is kept", async ({ app }) => {
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e shared list" });
+  await invoke(app, "page_update", { id: page.id, patch: { content: "- eggs" } });
+  await app.locator(`[data-drop-place="inbox"]`).click();
+  await app.locator(`[data-page-row="${page.id}"] button`).first().click();
+  const body = app.locator(".prose-vity");
+  await expect(body).toContainText("eggs");
+  // Added while the note sits open: it shows there.
+  mcpCall("update_note", { id: page.id, append: "- milk from the assistant" });
+  await expect(body).toContainText("milk from the assistant");
+  // Added while what was just typed waits to be saved: both stay.
+  await body.getByText("milk from the assistant").click();
+  await app.keyboard.press("End");
+  await app.keyboard.type(" and oat");
+  mcpCall("update_note", { id: page.id, append: "- bread from the assistant" });
+  await expect(body).toContainText("bread from the assistant");
+  await expect(body).toContainText("milk from the assistant and oat");
+  await expect
+    .poll(async () => (await invoke<{ content: string }>(app, "page_get", { id: page.id })).content)
+    .toMatch(/eggs[\s\S]*milk from the assistant and oat[\s\S]*bread from the assistant/);
+});
+
 test("an assistant over MCP: what it makes shows at once and on the MCP page; Settings give the way to connect", async ({ app }) => {
   await app.locator(`[data-drop-place="inbox"]`).click();
   // The real server, as an AI client starts it: one request per line on stdin.

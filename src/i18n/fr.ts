@@ -205,6 +205,7 @@ export const fr: Messages = {
   "page.saved": "Enregistré",
   "page.saveFailed": "Non enregistré : {error}",
   "page.notFound": "Cette note n'existe plus.",
+  "page.mergedAtEnd": "Cette note a changé pendant que tu écrivais : ton ajout est à la fin.",
   "page.trashedNotice": "Cette note est à la corbeille. Restaure-la pour la modifier.",
   "page.path": "Emplacement de la note",
   "page.titleLabel": "Titre",

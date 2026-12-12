@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
@@ -11,7 +11,9 @@ import { NoteSessions } from "../components/NoteSessions";
 import { SpaceIcon } from "../components/SpaceLook";
 import { Button, IconButton, Menu, STATUS_LOOK, StatusMark } from "../components/ui";
 import { useI18n } from "../i18n";
-import { useBump, useData } from "../lib/data";
+import { useBump, useData, useRev } from "../lib/data";
+import { rebase } from "../lib/merge";
+import { toast } from "../lib/toast";
 import { notes, STATUSES, type Page, type PagePatch, type Place, type Status } from "../lib/notes";
 import { useRoute } from "../lib/route";
 import type { NoteRef } from "../components/sessionDraft";
@@ -21,7 +23,15 @@ const SAVE_DELAY = 500;
 type SaveState = "idle" | "saving" | "saved" | { error: string };
 
 /** Batches edits and writes them after a short pause; flushes on unmount. */
-function useAutosave(id: number) {
+/** The note's text as last read from or saved to the database, and its hash. */
+type Base = { hash: string; content: string };
+
+/**
+ * Saves edits a moment after the last one. A save of the text carries the hash
+ * of the text it replaces; when the note changed since (an assistant over MCP),
+ * it is refused and `onConflict` brings the two together.
+ */
+function useAutosave(id: number, base: RefObject<Base>, onConflict: RefObject<() => void>) {
   const pending = useRef<PagePatch>({});
   const timer = useRef<number | undefined>(undefined);
   const [state, setState] = useState<SaveState>("idle");
@@ -32,15 +42,26 @@ function useAutosave(id: number) {
     if (Object.keys(patch).length === 0) return;
     pending.current = {};
     setState("saving");
+    const text = patch.content;
     try {
-      await notes.updatePage(id, patch);
+      const saved = await notes.updatePage(id, text === undefined ? patch : { ...patch, base: base.current.hash });
+      // The next save of the text starts from this one. A save of the title alone
+      // leaves it: a text changed elsewhere since must still be caught.
+      if (text !== undefined) base.current = { hash: saved.hash, content: saved.content };
       setState("saved");
     } catch (e) {
+      if (text !== undefined && String(e).includes("CONFLICT")) {
+        const { content: _, ...rest } = patch;
+        pending.current = { ...rest, ...pending.current };
+        setState("idle");
+        onConflict.current();
+        return;
+      }
       // Put the edit back so the next change retries it.
       pending.current = { ...patch, ...pending.current };
       setState({ error: String(e) });
     }
-  }, [id]);
+  }, [id, base, onConflict]);
 
   const save = useCallback(
     (patch: PagePatch) => {
@@ -197,7 +218,9 @@ function PageEditor({ page }: { page: Page }) {
   const { t } = useI18n();
   const { go, back } = useRoute();
   const bump = useBump();
-  const { save, flush, state } = useAutosave(page.id);
+  const base = useRef<Base>({ hash: page.hash, content: page.content });
+  const sync = useRef<() => void>(() => {});
+  const { save, flush, state } = useAutosave(page.id, base, sync);
   const { data: spaces = [] } = useData(notes.spaces, []);
   // From the sidebar's list, so unpinning it there shows here too.
   const { data: pinnedList } = useData(() => notes.pages("pinned"), []);
@@ -227,6 +250,36 @@ function PageEditor({ page }: { page: Page }) {
     editorProps: { attributes: { class: "prose-vity", "aria-label": t("page.bodyPlaceholder") } },
     onUpdate: ({ editor }) => save({ content: editor.getMarkdown() }),
   });
+
+  // Changed outside (an assistant over MCP) while open: its text is read again and
+  // what was typed meanwhile is put back on top, instead of being saved over it.
+  const rev = useRev();
+  const syncing = useRef(false);
+  sync.current = async () => {
+    if (!editor || trashed || syncing.current) return;
+    syncing.current = true;
+    try {
+      await flush();
+      const fresh = await notes.page(page.id);
+      if (fresh.hash === base.current.hash) return;
+      // Compared as the editor writes Markdown, which may space it its own way.
+      const shape = (md: string) => (editor.markdown ? editor.markdown.serialize(editor.markdown.parse(md)) : md);
+      const mine = editor.getMarkdown();
+      const theirs = shape(fresh.content);
+      const merged = rebase(shape(base.current.content), mine, theirs);
+      base.current = { hash: fresh.hash, content: fresh.content };
+      if (merged.text !== mine) editor.commands.setContent(merged.text, { contentType: "markdown", emitUpdate: false });
+      if (merged.text !== theirs) save({ content: merged.text });
+      if (!merged.clean) toast(t("page.mergedAtEnd"));
+    } catch {
+      // Gone meanwhile, or unreadable: left as shown.
+    } finally {
+      syncing.current = false;
+    }
+  };
+  useEffect(() => {
+    void sync.current();
+  }, [rev]);
 
   // New pages start in the title; existing ones are left alone.
   useEffect(() => {

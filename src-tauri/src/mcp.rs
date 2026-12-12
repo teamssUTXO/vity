@@ -256,7 +256,7 @@ fn run(conn: &Connection, name: &str, a: &Args) -> Result<Value> {
                 true => Some(a.opt_str("status")?.map_or(Ok(""), check_status)?.to_string()),
                 false => None,
             };
-            let patch = PagePatch { title: a.opt_str("title")?.map(Into::into), content, status, tags: a.strings("tags")? };
+            let patch = PagePatch { title: a.opt_str("title")?.map(Into::into), content, status, tags: a.strings("tags")?, base: None };
             // Moved once the rest is known to hold, so a refused change moves nothing.
             if a.has("space_id") {
                 notes::move_page(conn, old.id, a.int("space_id")?)?;

@@ -36,6 +36,8 @@ function seed(space_id: number | null, title: string, content: string, extra: Pa
     updated_at: now(),
     deleted_at: null,
     trashed: false,
+    // The browser preview checks no conflicts.
+    hash: "",
     ...extra,
   });
 }

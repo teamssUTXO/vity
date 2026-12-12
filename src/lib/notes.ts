@@ -53,6 +53,8 @@ export type Page = {
   updated_at: string;
   /** In the trash: it opens from a session, read only. */
   trashed: boolean;
+  /** SHA-512 of `content`: sent back as `base` with a save of the text. */
+  hash: string;
 };
 
 /** Absent fields are left alone; "" clears a nullable field. */
@@ -61,6 +63,8 @@ export type PagePatch = Partial<{
   content: string;
   status: Status | "";
   tags: string[];
+  /** The hash of the text `content` replaces: a note changed since refuses the save. */
+  base: string;
 }>;
 
 export type SearchHit = {

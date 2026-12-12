@@ -14,6 +14,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
 }
 
 export const useBump = () => useContext(DataContext).bump;
+/** Changes with every write, the app's or one from outside (`vity --mcp`). */
+export const useRev = () => useContext(DataContext).rev;
 
 export function useData<T>(load: () => Promise<T>, deps: unknown[]): { data: T | undefined; error: string | null } {
   const { rev } = useContext(DataContext);

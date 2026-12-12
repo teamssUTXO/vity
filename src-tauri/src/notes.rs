@@ -75,6 +75,8 @@ pub struct Page {
     pub updated_at: String,
     /// In the trash: it opens (from a session), read only.
     pub trashed: bool,
+    /// SHA-512 of `content`: what the editor started from, sent back with its saves.
+    pub hash: String,
 }
 
 /// Fields to change on a page; absent fields are left alone.
@@ -85,6 +87,9 @@ pub struct PagePatch {
     pub content: Option<String>,
     pub status: Option<String>,
     pub tags: Option<Vec<String>>,
+    /// The hash of the text `content` replaces, as the editor loaded it: a save
+    /// over a note changed since (by `vity --mcp`) is refused, not written over it.
+    pub base: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -305,13 +310,23 @@ fn read_page(conn: &Connection, id: i64, filter: &str) -> Result<Page> {
                 created_at: r.get(8)?,
                 updated_at: r.get(9)?,
                 trashed: r.get(10)?,
+                hash: String::new(),
             })
         },
     )
     .optional()
     .map_err(err)?
+    .map(|p| Page { hash: hash(&p.content), ..p })
     .ok_or_else(|| format!("Page {id} not found"))
 }
+
+pub fn hash(content: &str) -> String {
+    use sha2::{Digest, Sha512};
+    format!("{:x}", Sha512::digest(content.as_bytes()))
+}
+
+/// The start of the error a save gets when the note changed since its editor loaded it.
+pub const CONFLICT: &str = "CONFLICT";
 
 fn ensure_space(conn: &Connection, space_id: Option<i64>) -> Result<()> {
     if let Some(id) = space_id {
@@ -347,6 +362,17 @@ fn empty_to_null(v: &str) -> Option<&str> {
 }
 
 pub fn update_page(conn: &Connection, id: i64, patch: &PagePatch) -> Result<Page> {
+    crate::db::atomic(conn, || {
+        if let (Some(_), Some(base)) = (&patch.content, &patch.base) {
+            if &get_page(conn, id)?.hash != base {
+                return Err(format!("{CONFLICT}: this note changed since it was opened"));
+            }
+        }
+        write_page(conn, id, patch)
+    })
+}
+
+fn write_page(conn: &Connection, id: i64, patch: &PagePatch) -> Result<Page> {
     let mut sets: Vec<String> = Vec::new();
     let mut values: Vec<rusqlite::types::Value> = Vec::new();
     let mut push = |col: &str, v: rusqlite::types::Value| {
@@ -669,6 +695,27 @@ mod tests {
         conn.pragma_update(None, "foreign_keys", "ON").unwrap();
         crate::db::migrate(&conn).unwrap();
         conn
+    }
+
+    #[test]
+    fn a_save_over_a_note_changed_since_it_was_opened_is_refused() {
+        let c = db();
+        let opened = create_page(&c, None, "List", "- eggs", "user").unwrap();
+        assert_eq!(opened.hash, hash("- eggs"));
+        assert_eq!(opened.hash.len(), 128, "SHA-512, in hex");
+        // Meanwhile an assistant adds a line (MCP saves carry no base).
+        update_page(&c, opened.id, &PagePatch { content: Some("- eggs\n\n- milk".into()), ..Default::default() }).unwrap();
+
+        let stale = PagePatch { content: Some("- eggs\n- bread".into()), base: Some(opened.hash.clone()), ..Default::default() };
+        assert!(update_page(&c, opened.id, &stale).unwrap_err().starts_with(CONFLICT));
+        assert_eq!(get_page(&c, opened.id).unwrap().content, "- eggs\n\n- milk", "the assistant's line is kept");
+
+        let now = get_page(&c, opened.id).unwrap();
+        let saved = update_page(&c, opened.id, &PagePatch { content: Some("- eggs\n\n- milk\n- bread".into()), base: Some(now.hash), ..Default::default() }).unwrap();
+        assert_eq!(saved.hash, hash("- eggs\n\n- milk\n- bread"), "the next save starts from it");
+        // Only the text is checked: a title saved with an old base goes in.
+        let titled = PagePatch { title: Some("Shopping".into()), base: Some(opened.hash), ..Default::default() };
+        assert_eq!(update_page(&c, opened.id, &titled).unwrap().title, "Shopping");
     }
 
     #[test]

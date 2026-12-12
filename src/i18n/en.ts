@@ -215,6 +215,7 @@ export const en = {
   "page.saved": "Saved",
   "page.saveFailed": "Not saved: {error}",
   "page.notFound": "This note no longer exists.",
+  "page.mergedAtEnd": "This note changed while you were writing: what you typed is at the end.",
   "page.trashedNotice": "This note is in the trash. Restore it to edit it.",
   "page.back": "Back",
   "page.path": "Where this note is",

@@ -47,8 +47,12 @@ test("a day's card plans a session there; dragged onto another day, it opens in 
   await expect(app.locator(`td[data-date="${today}"] [data-cal-chip]`, { hasText: "e2e typed session" })).toBeVisible();
 
   // Drag the row onto another day with real mouse events, in small steps like a person would.
+  // The day's list is under the month: in a short window, scroll it up to reach it.
+  await row.scrollIntoViewIfNeeded();
+  const target = app.locator(`td[data-date="${other}"]`);
+  await expect(target).toBeInViewport();
   const from = (await row.boundingBox())!;
-  const to = (await app.locator(`td[data-date="${other}"]`).boundingBox())!;
+  const to = (await target.boundingBox())!;
   await app.mouse.move(from.x + 40, from.y + from.height / 2);
   await app.mouse.down();
   await app.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 20 });
@@ -509,6 +513,8 @@ test("Today: a session to fit in starts with ▶, takes a break, ends done", asy
   await fit.locator("[data-session-play]").click();
   const menu = app.getByRole("dialog").filter({ has: app.locator("[data-play-go]") });
   await expect(menu).toBeVisible();
+  // It pops in from a little above: measure where it lands, once it has.
+  await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const row = (await fit.boundingBox())!;
   const panel = (await menu.boundingBox())!;
   expect(panel.y >= row.y + row.height || panel.y + panel.height <= row.y, JSON.stringify({ row, panel })).toBe(true);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { ArrowLeft, ChevronDown, ChevronRight, CircleDashed, Ellipsis, FileX2, FolderInput, Hash, ImagePlus, Inbox, Pin, Table, Trash2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, CircleDashed, Ellipsis, FileX2, FolderInput, Hash, Inbox, Pin, Trash2, X } from "lucide-react";
+import { EditorMenu, editorMenuAt } from "../components/EditorMenu";
 import { MarkdownTips } from "../components/MarkdownTips";
 import { NoteSessions } from "../components/NoteSessions";
 import { SpaceIcon } from "../components/SpaceLook";
@@ -236,6 +237,9 @@ function PageEditor({ page }: { page: Page }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const imageFailed = (e: unknown) => toast(t("page.imageFailed", { error: String(e) }));
+  // The right click menu, where it was opened.
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenuAt(null), []);
 
   const editor = useEditor({
     extensions: [
@@ -369,12 +373,6 @@ function PageEditor({ page }: { page: Page }) {
               )}
               items={[
                 {
-                  label: t("page.insertTable"),
-                  icon: <Table />,
-                  onSelect: () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
-                },
-                { label: t("page.insertImage"), icon: <ImagePlus />, onSelect: () => imageInput.current?.click() },
-                {
                   label: t("page.trash"),
                   icon: <Trash2 />,
                   danger: true,
@@ -435,7 +433,20 @@ function PageEditor({ page }: { page: Page }) {
           onChange={changeProps}
         />
         <div ref={bodyRef} className="relative flex flex-1 flex-col">
-          <EditorContent editor={editor} className="flex-1 cursor-text" onClick={() => editor?.commands.focus()} />
+          <EditorContent
+            editor={editor}
+            className="flex-1 cursor-text"
+            onClick={() => editor?.commands.focus()}
+            onContextMenu={(e) => {
+              const at = editor && editorMenuAt(editor, e.nativeEvent);
+              if (!at) return;
+              e.preventDefault();
+              setMenuAt(at);
+            }}
+          />
+          {editor && menuAt && (
+            <EditorMenu editor={editor} at={menuAt} onClose={closeMenu} pickImage={() => imageInput.current?.click()} />
+          )}
           {editor && <TableBar editor={editor} box={bodyRef} />}
           <input
             ref={imageInput}

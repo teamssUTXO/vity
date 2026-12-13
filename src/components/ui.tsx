@@ -1,5 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, RefObject } from "react";
+import { createPortal } from "react-dom";
 import { Check, CircleCheck, CircleDot, CirclePause, FileText, Lightbulb, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { Status } from "../lib/notes";
@@ -340,7 +341,35 @@ export function Popover({
   );
 }
 
-type MenuItem = { label: string; onSelect: () => void; danger?: boolean; icon?: ReactNode; checked?: boolean };
+/** `hint`: its keys, shown after it ("Ctrl+C"). `divided`: a line above it, starting a group. */
+type MenuItem = { label: string; onSelect: () => void; danger?: boolean; icon?: ReactNode; checked?: boolean; hint?: string; divided?: boolean };
+
+function MenuItems({ items, close }: { items: MenuItem[]; close: () => void }) {
+  return items.map((it) => (
+    <Fragment key={it.label}>
+      {it.divided && <div role="separator" className="mx-1 my-1 h-px bg-line" />}
+      <button
+        type="button"
+        role={it.checked === undefined ? "menuitem" : "menuitemradio"}
+        aria-checked={it.checked}
+        onClick={() => {
+          close();
+          it.onSelect();
+        }}
+        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-soft [&>svg]:size-[14px] ${
+          it.danger ? "text-danger" : "text-ink"
+        }`}
+      >
+        {it.icon}
+        <span className="flex-1">{it.label}</span>
+        {it.hint && <span className="pl-4 text-[12px] text-muted">{it.hint}</span>}
+        {it.checked && <Check aria-hidden className="text-ink" />}
+      </button>
+    </Fragment>
+  ));
+}
+
+const menuPanel = "min-w-[180px] p-1";
 
 /** Small popover menu anchored under its trigger. */
 export function Menu({
@@ -353,29 +382,44 @@ export function Menu({
   align?: "left" | "right";
 }) {
   return (
-    <Popover trigger={trigger} align={align} role="menu" className="min-w-[180px] p-1">
-      {(close) =>
-        items.map((it) => (
-          <button
-            key={it.label}
-            type="button"
-            role={it.checked === undefined ? "menuitem" : "menuitemradio"}
-            aria-checked={it.checked}
-            onClick={() => {
-              close();
-              it.onSelect();
-            }}
-            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-soft [&>svg]:size-[14px] ${
-              it.danger ? "text-danger" : "text-ink"
-            }`}
-          >
-            {it.icon}
-            <span className="flex-1">{it.label}</span>
-            {it.checked && <Check aria-hidden className="text-ink" />}
-          </button>
-        ))
-      }
+    <Popover trigger={trigger} align={align} role="menu" className={menuPanel}>
+      {(close) => <MenuItems items={items} close={close} />}
     </Popover>
+  );
+}
+
+/**
+ * A menu opened where the pointer is (a right click), with Menu's look. Clicked, it
+ * leaves the focus where it was; it closes on a click away and on Escape.
+ */
+export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuItem[]; onClose: () => void }) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useFloating(anchor, panel, true, { gap: 0 });
+  useEscape(onClose);
+  useEffect(() => {
+    const away = (e: Event) => !panel.current?.contains(e.target as Node) && onClose();
+    window.addEventListener("mousedown", away);
+    window.addEventListener("blur", onClose);
+    return () => {
+      window.removeEventListener("mousedown", away);
+      window.removeEventListener("blur", onClose);
+    };
+  }, [onClose]);
+  return createPortal(
+    <>
+      <span ref={anchor} aria-hidden style={{ position: "fixed", left: at.x, top: at.y }} />
+      <div
+        ref={panel}
+        role="menu"
+        onMouseDown={(e) => e.preventDefault()}
+        onContextMenu={(e) => e.preventDefault()}
+        className={`chrome animate-pop fixed z-50 rounded-xl border border-line bg-white shadow-[0_8px_24px_rgba(0,0,0,0.08)] ${menuPanel}`}
+      >
+        <MenuItems items={items} close={onClose} />
+      </div>
+    </>,
+    document.body,
   );
 }
 

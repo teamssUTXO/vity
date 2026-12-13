@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { at, cleanup, day, expect, invoke, shownWindows, takesClicks, test, windows } from "./fixtures";
 import { TINT, type Color } from "../src/lib/sessions";
 
@@ -1288,13 +1288,95 @@ test("a Markdown table pasted as text comes in as a table, aligned as written; o
   await expect(body.locator("table")).toHaveCount(1);
 });
 
-test("a table goes in from a note's menu, and grows and shrinks from the bar over it", async ({ app }) => {
+/** Right-clicks at the end of a line of the note, as a person opening its menu there; gives the point. */
+async function rightClickAfter(line: Locator) {
+  const box = (await line.boundingBox())!;
+  const at = { x: Math.round(box.x + box.width - 2), y: Math.round(box.y + box.height / 2) };
+  await line.page().mouse.click(at.x, at.y, { button: "right" });
+  return at;
+}
+
+/** Where a few letters of a line of the note are on screen: the middle of their box. */
+async function lettersAt(app: Page, line: string, from: number, to: number) {
+  return app.evaluate(
+    ([line, from, to]) => {
+      const p = [...document.querySelectorAll(".prose-vity p")].find((el) => el.textContent === line)!;
+      const range = document.createRange();
+      range.setStart(p.firstChild!, from);
+      range.setEnd(p.firstChild!, to);
+      const r = range.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    },
+    [line, from, to] as const,
+  );
+}
+
+test("a right click in a note opens its menu there: cut, copy, paste, and a table or an image to put in", async ({ app }) => {
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e right click" });
+  await invoke(app, "page_update", { id: page.id, patch: { content: "Alpha beta\n\nGamma" } });
+  const body = await openNote(app, page.id);
+  // The test copies: what the user had copied is put back after it.
+  const clip = await app.evaluate(() => navigator.clipboard.readText().catch(() => null));
+  restore.push(() => app.evaluate(async (text) => void (text !== null && (await navigator.clipboard.writeText(text).catch(() => {}))), clip));
+  const menu = app.getByRole("menu");
+  const items = menu.getByRole("menuitem");
+  const item = (name: RegExp) => menu.getByRole("menuitem", { name });
+
+  // The note's own menu keeps to the note.
+  await app.getByRole("button", { name: /^(More actions|Plus d'actions)$/ }).click();
+  await expect(items).toHaveText([/^(Move to trash|Mettre à la corbeille)$/]);
+  await app.keyboard.press("Escape");
+
+  // Nothing selected: paste, and what goes in, by the pointer, where the click was.
+  const g = await lettersAt(app, "Gamma", 0, 1);
+  await app.mouse.click(g.x, g.y, { button: "right" });
+  await expect(items).toHaveText([/^(Paste|Coller)/, /^(Insert a table|Insérer un tableau)$/, /^(Insert an image|Insérer une image)$/]);
+  await expect
+    .poll(async () => {
+      const box = (await menu.boundingBox())!;
+      return Math.abs(box.x - g.x) <= 1 && Math.abs(box.y - g.y) <= 1;
+    })
+    .toBe(true);
+  await app.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await rightClickAfter(body.getByText("Gamma"));
+  await item(/^(Insert a table|Insérer un tableau)$/).click();
+  await expect(body.locator("table tr")).toHaveCount(3);
+  await expect.poll(saved(app, page.id)).toMatch(/^Alpha beta\n\nGamma\n\n\| +\| +\| +\|\n/);
+
+  // In a table, the table can go; no table goes in a table.
+  await body.locator("table td").first().click({ button: "right" });
+  await expect(items).toHaveText([/^(Paste|Coller)/, /^(Insert an image|Insérer une image)$/, /^(Delete the table|Supprimer le tableau)$/]);
+  await item(/^(Delete the table|Supprimer le tableau)$/).click();
+  await expect(body.locator("table")).toHaveCount(0);
+
+  // A word selected: cut and copy too. Copied, it pastes where the next right click is.
+  const beta = await lettersAt(app, "Alpha beta", 6, 10);
+  await app.mouse.dblclick(beta.x, beta.y);
+  await app.mouse.click(beta.x, beta.y, { button: "right" });
+  await expect(items).toHaveText([
+    /^(Cut|Couper)/,
+    /^(Copy|Copier)/,
+    /^(Paste|Coller)/,
+    /^(Insert a table|Insérer un tableau)$/,
+    /^(Insert an image|Insérer une image)$/,
+  ]);
+  await item(/^(Copy|Copier)/).click();
+  await rightClickAfter(body.getByText("Gamma"));
+  await item(/^(Paste|Coller)/).click();
+  await expect(body.getByText(/^Gamma/)).toHaveText("Gammabeta");
+  const alpha = await lettersAt(app, "Alpha beta", 0, 5);
+  await app.mouse.dblclick(alpha.x, alpha.y);
+  await app.mouse.click(alpha.x, alpha.y, { button: "right" });
+  await item(/^(Cut|Couper)/).click();
+  await expect(body.locator("p").first()).toHaveText(/^\s?beta$/);
+});
+
+test("a table goes in from the right click menu, and grows and shrinks from the bar over it", async ({ app }) => {
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e table" });
   await invoke(app, "page_update", { id: page.id, patch: { content: "Groceries" } });
   const body = await openNote(app, page.id);
-  await body.getByText("Groceries").click();
-  await app.keyboard.press("End");
-  await app.getByRole("button", { name: /^(More actions|Plus d'actions)$/ }).click();
+  await rightClickAfter(body.getByText("Groceries"));
   await app.getByRole("menuitem", { name: /^(Insert a table|Insérer un tableau)$/ }).click();
   const rows = body.locator("table tr");
   await expect(rows).toHaveCount(3);
@@ -1382,9 +1464,11 @@ test("an image pasted in a note shows, is kept in vity's folder, and is there ag
   await expect.poll(() => loadedWidth(img.nth(1))).toBe(2000);
   await expect.poll(saved(app, page.id)).toMatch(/\.png\)\n\n!\[e2e-photo\]\(images\/[0-9a-f]{64}\.webp\)/);
 
-  // From the note's menu, a file picked.
+  // From the right click menu, a file picked, put in where the click was.
+  await app.keyboard.press("Enter");
+  await app.keyboard.type("end");
   const picking = app.waitForEvent("filechooser");
-  await app.getByRole("button", { name: /^(More actions|Plus d'actions)$/ }).click();
+  await rightClickAfter(body.getByText("end", { exact: true }));
   await app.getByRole("menuitem", { name: /^(Insert an image|Insérer une image)$/ }).click();
   const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
   await (await picking).setFiles({ name: "e2e-dot.gif", mimeType: "image/gif", buffer: gif });

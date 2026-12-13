@@ -5,7 +5,7 @@ import { notes, type SearchHit } from "../lib/notes";
 import type { NoteRef } from "./sessionDraft";
 import { useFloating } from "./ui";
 
-/** Find notes by title or text and add them; a chip opens its note, its cross removes it. */
+/** Find notes by title or text and add them; a chip opens its note (given `onOpen`), its cross removes it. */
 export function NotePicker({
   pages,
   onChange,
@@ -13,7 +13,7 @@ export function NotePicker({
 }: {
   pages: NoteRef[];
   onChange: (pages: NoteRef[]) => void;
-  onOpen: (note: NoteRef) => void;
+  onOpen?: (note: NoteRef) => void;
 }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
@@ -58,15 +58,21 @@ export function NotePicker({
               className={`flex h-6 items-center gap-1 rounded-md bg-soft pr-0.5 pl-2 text-[12px] ${p.trashed ? "text-danger/60" : ""}`}
             >
               {p.trashed && <Trash2 aria-hidden className="size-3 shrink-0" />}
-              <button
-                type="button"
-                data-note-link={p.id}
-                title={t(p.trashed ? "session.noteTrashed" : "session.openNote", { title: p.title || t("common.untitled") })}
-                onClick={() => onOpen(p)}
-                className="max-w-[200px] truncate underline-offset-2 hover:underline"
-              >
-                {p.title || t("common.untitled")}
-              </button>
+              {onOpen ? (
+                <button
+                  type="button"
+                  data-note-link={p.id}
+                  title={t(p.trashed ? "session.noteTrashed" : "session.openNote", { title: p.title || t("common.untitled") })}
+                  onClick={() => onOpen(p)}
+                  className="max-w-[200px] truncate underline-offset-2 hover:underline"
+                >
+                  {p.title || t("common.untitled")}
+                </button>
+              ) : (
+                <span data-note-link={p.id} className="max-w-[200px] truncate">
+                  {p.title || t("common.untitled")}
+                </span>
+              )}
               <button
                 type="button"
                 aria-label={t("session.removeNote", { title: p.title || t("common.untitled") })}

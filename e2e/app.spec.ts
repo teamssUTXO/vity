@@ -692,6 +692,45 @@ test("Today: a session planned from its card moves one note or more forward", as
     .toEqual(notes.map((n) => n.id).sort((a, b) => a - b));
 });
 
+test("Today: a session added to \"to fit in\" takes notes found by their title; a note alone names it", async ({ app }) => {
+  const notes = [];
+  for (const title of ["e2e fit note one", "e2e fit note two"]) notes.push(await invoke<{ id: number }>(app, "page_create", { spaceId: null, title }));
+  await app.locator("[data-nav=today]").click();
+  await app.locator("[data-fit-add]").click();
+  const form = app.locator("[data-fit-form]");
+  const title = form.locator("[data-fit-input]");
+  const search = form.locator("[data-session-notes]");
+  const link = async (note: string) => {
+    await search.fill(note);
+    await app.getByRole("option", { name: new RegExp(`^${note}`) }).click();
+  };
+  await title.fill("e2e fit linked");
+  await link("e2e fit note one");
+  await link("e2e fit note two");
+  await expect(form.locator("[data-note-link]")).toHaveText(["e2e fit note one", "e2e fit note two"]);
+  // Enter adds it, with its notes, shown in its row.
+  await search.press("Enter");
+  await expect
+    .poll(async () => (await plannedAs(app, "e2e fit linked"))?.pages.map((p) => p.id))
+    .toEqual(notes.map((n) => n.id));
+  const row = app.locator("[data-fit]", { hasText: "e2e fit linked" });
+  await expect(row.locator("[data-note-link]")).toHaveText(["e2e fit note one", "e2e fit note two"]);
+  expect((await plannedAs(app, "e2e fit linked"))?.start).toBeNull();
+
+  // It stays open, empty, for the next one: a note with no title is named after the note.
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue("");
+  await expect(form.locator("[data-note-link]")).toHaveCount(0);
+  await link("e2e fit note two");
+  await expect(title).toHaveAttribute("placeholder", "e2e fit note two");
+  await title.press("Enter");
+  await expect.poll(async () => (await plannedAs(app, "e2e fit note two"))?.pages.map((p) => p.id)).toEqual([notes[1].id]);
+
+  // Escape closes it.
+  await title.press("Escape");
+  await expect(form).toHaveCount(0);
+});
+
 test("Today: a session of the day dropped on \"to fit in\" loses its time, and Undo gives it back", async ({ app }) => {
   const hour = new Date().getHours();
   test.skip(hour >= 22, "Too late in the day for a session still to come.");

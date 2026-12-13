@@ -3,13 +3,14 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { CalendarDays, CornerDownRight, Plus, TriangleAlert } from "lucide-react";
 import { DayAgenda, type AgendaHandle } from "../components/DayAgenda";
 import { NoteLink } from "../components/NoteLink";
+import { NotePicker } from "../components/NotePicker";
 import { NowCard } from "../components/NowCard";
 import { IconButton } from "../components/ui";
 import { PlayMenu } from "../components/PlayMenu";
 import { SessionCard, type CardOpen } from "../components/SessionCard";
 import { SessionColorDot } from "../components/SessionColor";
 import { SessionEditor } from "../components/SessionEditor";
-import { newInput, type EditorOpen } from "../components/sessionDraft";
+import { newInput, type EditorOpen, type NoteRef } from "../components/sessionDraft";
 import { useI18n } from "../i18n";
 import { alerts, nextTime, type Alert } from "../lib/alerts";
 import { useMinuteTick } from "../lib/countdown";
@@ -50,6 +51,9 @@ function FitList({
   const bump = useBump();
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
+  const [linked, setLinked] = useState<NoteRef[]>([]);
+  const form = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const press = useRef<{ x: number; y: number; s: Session; dragging: boolean } | null>(null);
   const last = useRef<Dragging | null>(null);
 
@@ -91,15 +95,19 @@ function FitList({
     onDrag(null);
   };
 
+  // A note alone names it.
   const add = async () => {
     const title = draft.trim();
-    if (!title) return;
+    if (!title && !linked.length) return;
     setDraft("");
-    await sessions.create({ ...newInput(todayIso()), title });
+    setLinked([]);
+    field.current?.focus();
+    await sessions.create({ ...newInput(todayIso()), title, page_ids: linked.map((p) => p.id) });
     bump();
   };
   const stopAdding = () => {
     setDraft("");
+    setLinked([]);
     setAdding(false);
   };
 
@@ -123,24 +131,36 @@ function FitList({
         </IconButton>
       </div>
       {adding && (
-        <input
-          autoFocus
-          value={draft}
-          data-fit-input
-          placeholder={t("today.fitAddPlaceholder")}
-          aria-label={t("today.fitAdd")}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => !draft.trim() && stopAdding()}
+        <div
+          ref={form}
+          data-fit-form
+          // Enter adds and stays open for the next one (from the notes' search, once its list
+          // is closed); Escape closes. Left with nothing in it, it closes too.
           onKeyDown={(e) => {
-            // Enter adds and stays open for the next one; Escape closes.
-            if (e.key === "Enter") void add();
+            if (e.key === "Enter" && !e.defaultPrevented) {
+              e.preventDefault();
+              void add();
+            }
             if (e.key === "Escape") {
               e.preventDefault();
               stopAdding();
             }
           }}
-          className="h-10 shrink-0 rounded-xl border border-line-strong bg-white px-3 text-[13.5px] outline-none placeholder:text-muted focus:border-ink focus-visible:outline-none"
-        />
+          onBlur={(e) => !form.current?.contains(e.relatedTarget) && !draft.trim() && !linked.length && stopAdding()}
+          className="flex shrink-0 flex-col gap-2 rounded-xl border border-line-strong bg-white p-2 focus-within:border-ink"
+        >
+          <input
+            ref={field}
+            autoFocus
+            value={draft}
+            data-fit-input
+            placeholder={linked[0]?.title || t("today.fitAddPlaceholder")}
+            aria-label={t("today.fitAdd")}
+            onChange={(e) => setDraft(e.target.value)}
+            className="h-7 bg-transparent px-1 text-[13.5px] outline-none placeholder:text-muted focus-visible:outline-none"
+          />
+          <NotePicker pages={linked} onChange={setLinked} />
+        </div>
       )}
       {list.length === 0 && !adding && (
         <p data-fit-empty className="rounded-xl border border-dashed border-line px-4 py-5 text-center text-[13px] leading-relaxed text-muted">

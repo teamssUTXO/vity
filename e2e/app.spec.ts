@@ -330,14 +330,20 @@ test("the month: a day's list and the New session button plan by a card; a chip 
 });
 
 test("the week plans on any day: its top row's free space, an hour given by a drag, a block dragged to another day", async ({ app }) => {
-  // Two days to come in one week (today counts if it is the only other one).
+  // Two days to come in one week (today counts if it is the only other one), whose top
+  // row is free: a session of the user's at no set time fills a day's.
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=week]").click();
   await app.locator("[data-cal-today]").click();
   if (!(await app.locator(`[data-agenda-track="${day(1)}"]`).count())) await app.keyboard.press("ArrowRight");
-  const a = day(1);
-  const b = (await app.locator(`[data-agenda-track="${day(2)}"]`).count()) ? day(2) : day(0);
   const week = app.locator("[data-week]");
+  const free: string[] = [];
+  for (const d of [1, 2, 3, 4, 5, 6, 7, 0].map(day)) {
+    const shown = await week.locator(`[data-agenda-track="${d}"]`).count();
+    if (shown && !(await week.locator(`[data-drop-date="${d}"] [data-week-untimed]`).count())) free.push(d);
+  }
+  test.skip(free.length < 2, "every day of this week has a session at no set time");
+  const [a, b] = free;
 
   // The free space of a day's top row plans a session at no set time.
   await week.locator(`[data-drop-date="${a}"]`).hover();

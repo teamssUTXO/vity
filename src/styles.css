@@ -190,6 +190,25 @@ kbd {
 .prose-vity .selectedCell {
   background: var(--color-soft-2);
 }
+.prose-vity .note-image img {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 8px;
+}
+.prose-vity .note-image.ProseMirror-selectednode img,
+.prose-vity .note-image.ProseMirror-selectednode .note-image-missing {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+.prose-vity .note-image-missing {
+  display: inline-block;
+  border: 1px dashed var(--color-line-strong);
+  border-radius: 8px;
+  padding: 0.4em 0.75em;
+  color: var(--color-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 .prose-vity p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   color: var(--color-muted);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { ArrowLeft, ChevronDown, ChevronRight, CircleDashed, Ellipsis, FileX2, FolderInput, Hash, Inbox, Pin, Table, Trash2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, CircleDashed, Ellipsis, FileX2, FolderInput, Hash, ImagePlus, Inbox, Pin, Table, Trash2, X } from "lucide-react";
 import { MarkdownTips } from "../components/MarkdownTips";
 import { NoteSessions } from "../components/NoteSessions";
 import { SpaceIcon } from "../components/SpaceLook";
@@ -9,6 +9,7 @@ import { Button, IconButton, Menu, STATUS_LOOK, StatusMark } from "../components
 import { useI18n } from "../i18n";
 import { useBump, useData, useRev } from "../lib/data";
 import { noteExtensions } from "../lib/editor";
+import { ImageDrop, imageFiles, insertImages } from "../lib/images";
 import { rebase } from "../lib/merge";
 import { toast } from "../lib/toast";
 import { notes, STATUSES, type Page, type PagePatch, type Place, type Status } from "../lib/notes";
@@ -233,9 +234,14 @@ function PageEditor({ page }: { page: Page }) {
   const [trashed, setTrashed] = useState(page.trashed);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const imageFailed = (e: unknown) => toast(t("page.imageFailed", { error: String(e) }));
 
   const editor = useEditor({
-    extensions: noteExtensions(t("page.bodyPlaceholder")),
+    extensions: [
+      ...noteExtensions(t("page.bodyPlaceholder"), (src) => t("page.imageMissing", { src })),
+      ImageDrop.configure({ failed: imageFailed }),
+    ],
     content: page.content,
     contentType: "markdown",
     editable: !page.trashed,
@@ -367,6 +373,7 @@ function PageEditor({ page }: { page: Page }) {
                   icon: <Table />,
                   onSelect: () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
                 },
+                { label: t("page.insertImage"), icon: <ImagePlus />, onSelect: () => imageInput.current?.click() },
                 {
                   label: t("page.trash"),
                   icon: <Trash2 />,
@@ -430,6 +437,19 @@ function PageEditor({ page }: { page: Page }) {
         <div ref={bodyRef} className="relative flex flex-1 flex-col">
           <EditorContent editor={editor} className="flex-1 cursor-text" onClick={() => editor?.commands.focus()} />
           {editor && <TableBar editor={editor} box={bodyRef} />}
+          <input
+            ref={imageInput}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            data-image-file
+            onChange={(e) => {
+              const files = imageFiles(e.target.files);
+              e.target.value = "";
+              if (editor && files.length) insertImages(editor, files, editor.state.selection.from, imageFailed);
+            }}
+          />
         </div>
         <MarkdownTips />
       </div>

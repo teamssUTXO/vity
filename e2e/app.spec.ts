@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
-import { basename } from "node:path";
+import { existsSync, readFileSync, rmSync, utimesSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { at, cleanup, day, expect, invoke, shownWindows, takesClicks, test, windows } from "./fixtures";
 import { TINT, type Color } from "../src/lib/sessions";
@@ -1274,6 +1274,103 @@ test("a table goes in from a note's menu, and grows and shrinks from the bar ove
   await bar.getByRole("button", { name: /^(Delete the table|Supprimer le tableau)$/ }).click();
   await expect(body.locator("table")).toHaveCount(0);
   await expect.poll(saved(app, page.id)).toBe("Groceries\n\n");
+});
+
+/** Pastes into the note an image drawn in the page: a flat one, or noise (heavy as a photo). */
+async function pasteImage(app: Page, name: string, width: number, height: number, noise = false) {
+  await app.evaluate(
+    async ([name, width, height, noise]) => {
+      const canvas = new OffscreenCanvas(width, height);
+      const g = canvas.getContext("2d")!;
+      if (noise) {
+        const px = g.createImageData(width, height);
+        for (let i = 0; i < px.data.length; i++) px.data[i] = i % 4 === 3 ? 255 : (Math.random() * 256) | 0;
+        g.putImageData(px, 0, 0);
+      } else {
+        g.fillStyle = "#c2410c";
+        g.fillRect(0, 0, width, height);
+      }
+      const file = new File([await canvas.convertToBlob({ type: "image/png" })], name, { type: "image/png" });
+      const data = new DataTransfer();
+      data.items.add(file);
+      document.querySelector(".prose-vity")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    },
+    [name, width, height, noise] as const,
+  );
+}
+
+/** The width an image of the note shows at, once loaded (0 while it is not). */
+const loadedWidth = (img: ReturnType<Page["locator"]>) => img.evaluate((el: HTMLImageElement) => (el.complete ? el.naturalWidth : 0));
+
+test("an image pasted in a note shows, is kept in vity's folder, and is there again when the note opens", async ({ app }) => {
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e image" });
+  await invoke(app, "page_update", { id: page.id, patch: { content: "Photo below" } });
+  let body = await openNote(app, page.id);
+  await body.getByText("Photo below").click();
+  await app.keyboard.press("End");
+  await pasteImage(app, "e2e-tile.png", 120, 80);
+  // ProseMirror puts img elements of its own after an image ending a line.
+  const img = body.locator(".note-image img");
+  await expect(img).toHaveAttribute("src", /^http:\/\/vity-image\.localhost\/[0-9a-f]{64}\.png$/);
+  await expect.poll(() => loadedWidth(img)).toBe(120);
+  await expect.poll(saved(app, page.id)).toMatch(/^Photo below\n\n!\[e2e-tile\]\(images\/[0-9a-f]{64}\.png\)/);
+
+  // A big, heavy one goes in as WebP, 2000 px wide, after the first.
+  await pasteImage(app, "e2e-photo.png", 3000, 1200, true);
+  await expect(img).toHaveCount(2);
+  await expect(img.nth(1)).toHaveAttribute("src", /\.webp$/);
+  await expect.poll(() => loadedWidth(img.nth(1))).toBe(2000);
+  await expect.poll(saved(app, page.id)).toMatch(/\.png\)\n\n!\[e2e-photo\]\(images\/[0-9a-f]{64}\.webp\)/);
+
+  // From the note's menu, a file picked.
+  const picking = app.waitForEvent("filechooser");
+  await app.getByRole("button", { name: /^(More actions|Plus d'actions)$/ }).click();
+  await app.getByRole("menuitem", { name: /^(Insert an image|Insérer une image)$/ }).click();
+  const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+  await (await picking).setFiles({ name: "e2e-dot.gif", mimeType: "image/gif", buffer: gif });
+  await expect(img).toHaveCount(3);
+  await expect.poll(saved(app, page.id)).toMatch(/!\[e2e-dot\]\(images\/[0-9a-f]{64}\.gif\)/);
+
+  // Away and back: read from the folder again.
+  await app.locator("[data-nav=today]").click();
+  body = await openNote(app, page.id);
+  await expect.poll(() => loadedWidth(body.locator(".note-image img").first())).toBe(120);
+  await expect.poll(() => loadedWidth(body.locator(".note-image img").nth(1))).toBe(2000);
+  await expect.poll(() => loadedWidth(body.locator(".note-image img").nth(2))).toBe(1);
+});
+
+test("an image whose file is gone shows as a box naming it, and stays in the note's text", async ({ app }) => {
+  const gone = `images/${"0".repeat(64)}.png`;
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e missing image" });
+  await invoke(app, "page_update", { id: page.id, patch: { content: `Before\n\n![lost](${gone})\n\nAfter` } });
+  const body = await openNote(app, page.id);
+  const box = body.locator("[data-image-missing]");
+  await expect(box).toHaveText(new RegExp(`^(Image not found: |Image introuvable : )${gone}$`));
+  await expect(body.locator(".note-image img")).toHaveCount(0);
+  await body.getByText("After").click();
+  await app.keyboard.press("End");
+  await app.keyboard.type(" all");
+  await expect.poll(saved(app, page.id)).toBe(`Before\n\n![lost](${gone})\n\nAfter all`);
+});
+
+test("an image no note links to goes when its note is deleted for good", async ({ app }) => {
+  const link = await app.evaluate(async () => {
+    const canvas = new OffscreenCanvas(33, 21);
+    canvas.getContext("2d")!.fillRect(0, 0, 33, 21);
+    const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
+    return (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<string> } }).__TAURI_INTERNALS__.invoke("image_save", bytes);
+  });
+  const { db_path } = await invoke<{ db_path: string }>(app, "get_app_status");
+  const file = join(dirname(db_path), "images-dev", link.slice("images/".length));
+  expect(existsSync(file)).toBe(true);
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e image to purge" });
+  await invoke(app, "page_update", { id: page.id, patch: { content: `![](${link})` } });
+  await invoke(app, "page_trash", { id: page.id });
+  // Saved more than an hour ago: a younger file may belong to a note not saved yet.
+  const before = new Date(Date.now() - 2 * 3600_000);
+  utimesSync(file, before, before);
+  await invoke(app, "trash_purge", { id: page.id });
+  expect(existsSync(file)).toBe(false);
 });
 
 test("a space takes an icon and a colour from its page; its notes show their next session", async ({ app }) => {

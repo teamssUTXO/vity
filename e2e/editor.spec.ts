@@ -68,3 +68,16 @@ test("a table written by hand keeps its cells and their alignment", () => {
   const md = "| a | b | c |\n|:--|:-:|--:|\n| 1 | 2 | 3 |\n\nend";
   expect(typed(md)).toBe("| a   | b   | c   |\n| :--- | :---: | ---: |\n| 1   | 2   | 3   |\n\nendx");
 });
+
+const CAT = `images/${"c".repeat(64)}.webp`;
+const DOG = `images/${"d".repeat(64)}.png`;
+
+test("an image is kept as it is written, on its own line or in a sentence", () => {
+  const md = `Before\n\n![a cat](${CAT})\n\n![](${DOG} "Rex") and ![a cat](${CAT}) side by side\n\nend`;
+  expect(typed(md)).toBe(`${md}x`);
+});
+
+test("a line holding an image takes typing", () => {
+  expect(typed(`Look ![a cat](${CAT}) here`)).toBe(`Look ![a cat](${CAT}) herex`);
+  expect(typed(`![a cat](${CAT})`)).toBe(`![a cat](${CAT})x`);
+});

@@ -16,6 +16,7 @@ mod series;
 mod sessions;
 mod sessions_cmd;
 mod tray;
+mod updates;
 mod window;
 
 use std::sync::Mutex;
@@ -206,6 +207,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::Builder::new().args([HIDDEN_ARG]).build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(HotkeyState::default())
         .register_asynchronous_uri_scheme_protocol(images::SCHEME, |_ctx, request, responder| {
             let path = request.uri().path().to_string();
@@ -222,6 +224,7 @@ pub fn run() {
             }
             let shortcut = db::get_setting(&conn, "hotkey")?.unwrap_or_else(|| db::DEFAULT_HOTKEY.into());
             let want_autostart = db::setting_enabled(&conn, "autostart");
+            let updated = updates::take_show_next(&conn);
             let db = Db(Mutex::new(conn));
             let locale = read_locale(&db);
             app.manage(db);
@@ -244,8 +247,9 @@ pub fn run() {
                 }
             }
 
-            // Started at login, it stays in the tray, its page at rest until shown.
-            if std::env::args().any(|a| a == HIDDEN_ARG) {
+            // Started at login, it stays in the tray, its page at rest until shown;
+            // restarted by an update the user asked for, it shows.
+            if std::env::args().any(|a| a == HIDDEN_ARG) && !updated {
                 window::hide(&handle);
             } else {
                 window::show(&handle);
@@ -293,6 +297,9 @@ pub fn run() {
             bar::bar_position_set,
             bar::bar_side,
             bar::bar_fit,
+            updates::updates_check_get,
+            updates::updates_check_set,
+            updates::updates_show_next,
             sessions_cmd::sessions_list,
             sessions_cmd::session_get,
             sessions_cmd::sessions_for_page,

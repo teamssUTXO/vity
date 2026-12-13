@@ -1859,6 +1859,31 @@ test("the days a note stays in the trash are set in Settings and told in the tra
   await expect(app.locator("main header, main").first()).toContainText(/90 (days|jours)/);
 });
 
+test("Settings › Updates: the version running, a check left to the installed build, looking by itself turned off and kept off", async ({ app }) => {
+  const status = await invoke<{ version: string; dev: boolean }>(app, "get_app_status");
+  const was = await invoke<boolean>(app, "updates_check_get");
+  restore.push(() => invoke(app, "updates_check_set", { enabled: was }));
+  await invoke(app, "updates_check_set", { enabled: true });
+
+  await app.locator("[data-nav=settings]").click();
+  const section = app.locator("section").filter({ has: app.getByRole("heading", { name: /^(Updates|Mises à jour)$/ }) });
+  await expect(section).toContainText(`Version ${status.version}`);
+  // A dev build never looks for a new version: its button waits for the installed one.
+  expect(status.dev).toBe(true);
+  await expect(section.locator("[data-update-check]")).toBeDisabled();
+  await expect(section).toContainText(/installed version|version installée/);
+  await expect(app.locator("[data-update-line]")).toHaveCount(0);
+
+  const look = section.getByRole("switch", { name: /^(Look for new versions|Chercher les nouvelles versions)$/ });
+  await expect(look).toHaveAttribute("aria-checked", "true");
+  await look.click();
+  await expect(look).toHaveAttribute("aria-checked", "false");
+  await app.reload();
+  await app.locator("[data-nav=settings]").click();
+  await expect(look).toHaveAttribute("aria-checked", "false");
+  expect(await invoke<boolean>(app, "updates_check_get")).toBe(false);
+});
+
 test("the getting-started guide, end to end: from Settings to the welcome note, each step done for real", async ({ app }) => {
   // The whole guide, with the beats it waits for between its steps (and a loaded machine).
   test.setTimeout(180_000);

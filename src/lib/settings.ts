@@ -4,6 +4,7 @@ import { bar } from "./bar";
 import { notes } from "./notes";
 import { useBump } from "./data";
 import { sessions } from "./sessions";
+import { checkEnabled, setCheckEnabled } from "./updates";
 
 /**
  * A saved setting: its value (null while it loads, or when it can't be read) and a
@@ -44,6 +45,9 @@ export const useBarPosition = () => useSetting(bar.position, bar.setPosition);
 
 /** Minutes on a break before "still on a break?" rings; 0 never. */
 export const usePauseReminder = () => useSetting(sessions.pauseReminder, sessions.setPauseReminder);
+
+/** Look for a new version at launch and every 6 hours. */
+export const useCheckUpdates = () => useSetting(checkEnabled, setCheckEnabled);
 
 /** Days a note stays in the trash before it is deleted for good; 0 never. */
 export const useTrashDays = () => useSetting(notes.trashDays, notes.setTrashDays);

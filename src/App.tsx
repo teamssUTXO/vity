@@ -13,6 +13,7 @@ import { notes } from "./lib/notes";
 import { SESSIONS_CHANGED } from "./lib/sessions";
 import { RouteProvider, useRoute, type Route } from "./lib/route";
 import { useShortcuts } from "./lib/shortcuts";
+import { watchUpdates } from "./lib/updates";
 import { CalendarView } from "./views/CalendarView";
 import { Mcp } from "./views/Mcp";
 import { PageView } from "./views/PageView";
@@ -83,6 +84,10 @@ function Shell() {
     setPalette(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guide.step?.id]);
+
+  // The installed build looks for its next version; a dev build never does.
+  const dev = status?.dev;
+  useEffect(() => (dev === false ? watchUpdates() : undefined), [dev]);
 
   // A new page starts at its top, and fades in.
   const main = useRef<HTMLElement>(null);

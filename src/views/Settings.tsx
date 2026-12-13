@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronDown, Download, FolderOpen, Keyboard, RotateCcw, Upload } from "lucide-react";
+import { ArrowRight, ChevronDown, Download, FolderOpen, Keyboard, RefreshCw, RotateCcw, Upload } from "lucide-react";
 import { CopyBlock, useClients } from "../components/Connect";
 import { DEFAULT_SHORTCUT, ShortcutField } from "../components/ShortcutField";
+import { UpdateDialog, useProgressText } from "../components/Update";
 import { Button, ConfirmDialog, Menu, Row, Section, Switch } from "../components/ui";
 import { LOCALES, useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/en";
@@ -11,7 +12,8 @@ import { useBump, useData } from "../lib/data";
 import { mcp } from "../lib/mcp";
 import { onboarding, type Profile } from "../lib/onboarding";
 import { useRoute } from "../lib/route";
-import { useAutostart, useBarEnabled, useBarPosition, useCarryOver, usePauseReminder, useTrashDays } from "../lib/settings";
+import { useAutostart, useBarEnabled, useBarPosition, useCarryOver, useCheckUpdates, usePauseReminder, useTrashDays } from "../lib/settings";
+import { checkNow, useUpdates } from "../lib/updates";
 
 type Tab = "general" | "ai";
 
@@ -225,7 +227,7 @@ function General({ status, onRestartGuide, onShortcuts }: { status: AppStatus | 
       <Section title={t("settings.sectionStartup")}>
         <Row
           label={t("settings.autostart")}
-          hint={status?.dev ? `${t("settings.autostartHint")} ${t("settings.autostartDev")}` : t("settings.autostartHint")}
+          hint={status?.dev ? `${t("settings.autostartHint")} ${t("settings.installedOnly")}` : t("settings.autostartHint")}
           control={({ labelId, hintId }) => (
             <Switch
               checked={!!autostart}
@@ -295,14 +297,73 @@ function General({ status, onRestartGuide, onShortcuts }: { status: AppStatus | 
           )}
         />
         <BackupRow />
+      </Section>
+
+      <UpdatesSection status={status} />
+    </div>
+  );
+}
+
+/** The version running, what a check found, and whether vity looks by itself. */
+function UpdatesSection({ status }: { status: AppStatus | null }) {
+  const { t } = useI18n();
+  const { state } = useUpdates();
+  const progressText = useProgressText();
+  const [auto, setAuto] = useCheckUpdates();
+  const [open, setOpen] = useState(false);
+  const said = (() => {
+    switch (state.kind) {
+      case "idle":
+        return null;
+      case "checking":
+        return t("settings.checking");
+      case "upToDate":
+        return t("settings.upToDate");
+      case "available":
+        return t("updates.available", { version: state.version });
+      case "installing":
+        return progressText(state);
+      case "failed":
+        return <span className="text-warn">{t("common.failed", { error: state.message })}</span>;
+    }
+  })();
+  return (
+    <>
+      <Section title={t("settings.sectionUpdates")}>
         <Row
-          label={t("settings.version")}
-          control={() => (
-            <span className="text-[13px] text-muted">{status ? status.version : "—"}</span>
+          label={status ? `${t("settings.version")} ${status.version}` : t("settings.version")}
+          hint={said ?? undefined}
+          control={() =>
+            state.kind === "available" ? (
+              <Button onClick={() => setOpen(true)}>{t("updates.see")}</Button>
+            ) : (
+              <Button
+                data-update-check
+                disabled={!status || status.dev || state.kind === "checking" || state.kind === "installing"}
+                onClick={() => void checkNow()}
+              >
+                <RefreshCw aria-hidden className="size-[14px]" />
+                {t("settings.updatesCheck")}
+              </Button>
+            )
+          }
+        />
+        <Row
+          label={t("settings.updatesAuto")}
+          hint={status?.dev ? `${t("settings.updatesAutoHint")} ${t("settings.installedOnly")}` : t("settings.updatesAutoHint")}
+          control={({ labelId, hintId }) => (
+            <Switch
+              checked={!!auto}
+              disabled={auto === null}
+              onChange={setAuto}
+              aria-labelledby={labelId}
+              aria-describedby={hintId}
+            />
           )}
         />
       </Section>
-    </div>
+      {open && <UpdateDialog onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
@@ -396,7 +457,7 @@ function BackupRow() {
   const file = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
-  const failed = (e: unknown) => setNote({ text: t("settings.backupFailed", { error: String(e) }), error: true });
+  const failed = (e: unknown) => setNote({ text: t("common.failed", { error: String(e) }), error: true });
 
   return (
     <>

@@ -48,5 +48,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERBRTYwNDcyRTAwNEJDRUMKUldUc3ZBVGdjZ1RtMm1jMFA2cFpYdHY0UlA3MUx1SXhycythNjI5UWx5R2tXamZoOTYwZUNmS28K",
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

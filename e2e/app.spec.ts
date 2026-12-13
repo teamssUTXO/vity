@@ -1245,6 +1245,49 @@ async function openNote(app: Page, id: number) {
 
 const saved = (app: Page, id: number) => async () => (await invoke<{ content: string }>(app, "page_get", { id })).content;
 
+/** Pastes into the note text copied from elsewhere, with HTML beside it or not. */
+async function pasteText(app: Page, text: string, html = "") {
+  await app.evaluate(
+    ([text, html]) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      if (html) data.setData("text/html", html);
+      document.querySelector(".prose-vity")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    },
+    [text, html] as const,
+  );
+}
+
+test("a Markdown table pasted as text comes in as a table, aligned as written; other text comes in as lines", async ({ app }) => {
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e pasted table" });
+  await invoke(app, "page_update", { id: page.id, patch: { content: "Stock" } });
+  const body = await openNote(app, page.id);
+  await body.getByText("Stock").click();
+  await app.keyboard.press("End");
+  await pasteText(app, "| Produit | En stock | Prix |\n| :------ | :------: | ---: |\n| Livre | Oui | 19.99€ |");
+  const rows = body.locator("table tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator("th")).toHaveText(["Produit", "En stock", "Prix"]);
+  await expect(rows.nth(1).locator("td")).toHaveText(["Livre", "Oui", "19.99€"]);
+  await expect.poll(saved(app, page.id)).toMatch(/^Stock\n\n\| Produit +\| En stock +\| Prix +\|\n\| :-+ \| :-+: \| -+: \|\n\| Livre +\| Oui +\| 19\.99€ +\|\n/);
+
+  // Text with no table (no line of dashes under its first row) goes in line by line, as before.
+  await body.locator("p").last().click();
+  await pasteText(app, "- one\n| a | b |");
+  await expect(body.locator("p").nth(-2)).toHaveText("- one");
+  await expect(body.locator("p").last()).toHaveText("| a | b |");
+  await expect(body.locator("ul")).toHaveCount(0);
+  await expect(body.locator("table")).toHaveCount(1);
+  // Copied from a page (HTML beside the text), the HTML goes in, as before.
+  await pasteText(app, "| a | b |\n| - | - |\n| 1 | 2 |", "<p>from a page</p>");
+  await expect(body.getByText("from a page")).toBeVisible();
+  await expect(body.locator("table")).toHaveCount(1);
+  // In a cell, the text goes in the cell: a table holds no table.
+  await body.getByText("Oui").click();
+  await pasteText(app, "| a | b |\n| - | - |\n| 1 | 2 |");
+  await expect(body.locator("table")).toHaveCount(1);
+});
+
 test("a table goes in from a note's menu, and grows and shrinks from the bar over it", async ({ app }) => {
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e table" });
   await invoke(app, "page_update", { id: page.id, patch: { content: "Groceries" } });

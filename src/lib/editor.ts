@@ -1,3 +1,5 @@
+import { Plugin } from "@tiptap/pm/state";
+import { Extension } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { Placeholder } from "@tiptap/extensions";
@@ -20,6 +22,31 @@ const NoteParagraph = Paragraph.extend({
     const tokens = token.tokens ?? [];
     if (tokens.length === 1 && tokens[0].type === "image") return h.createNode("paragraph", undefined, h.parseInline(tokens));
     return this.parent!(token, h);
+  },
+});
+
+/**
+ * Text pasted with no HTML beside it (from a text editor, a chat) that holds a Markdown
+ * table goes in as Markdown, so the table is a table. Any other text goes in line by line,
+ * as typed; a cell takes its text as it always did.
+ */
+const TablePaste = Extension.create({
+  name: "tablePaste",
+  addProseMirrorPlugins() {
+    const { editor } = this;
+    return [
+      new Plugin({
+        props: {
+          handlePaste: (_view, event) => {
+            const data = event.clipboardData;
+            if (!data || data.types.includes("text/html") || !editor.markdown || editor.isActive("table")) return false;
+            const doc = editor.markdown.parse(data.getData("text/plain"));
+            if (!doc.content?.some((node) => node.type === "table")) return false;
+            return editor.commands.insertContent(doc.content);
+          },
+        },
+      }),
+    ];
   },
 });
 
@@ -79,5 +106,6 @@ export function noteExtensions(placeholder: string, missingImage: (src: string) 
     noteImage(missingImage),
     Placeholder.configure({ placeholder }),
     Markdown,
+    TablePaste,
   ];
 }

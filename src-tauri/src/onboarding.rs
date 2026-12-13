@@ -21,8 +21,9 @@ use crate::notes::{self, Result};
 
 const STEP_KEY: &str = "onboarding";
 const DONE: &str = "done";
-/// A step the guide does not know: it starts from its first one.
-const FROM_THE_START: &str = "start";
+/// The guide's first step (`STEPS[0]` in `src/onboarding/steps.ts`), where a new
+/// database starts it. A made-up name could become a step's id one day.
+const FROM_THE_START: &str = "welcome";
 const WELCOME_KEY: &str = "welcome_page";
 const FIRST_NAME_KEY: &str = "first_name";
 const LAST_NAME_KEY: &str = "last_name";

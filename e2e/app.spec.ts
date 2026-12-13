@@ -58,6 +58,15 @@ test("a day's card plans a session there; dragged onto another day, it opens in 
   await app.mouse.move(from.x + 40, from.y + from.height / 2);
   await app.mouse.down();
   await app.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 20 });
+  // Near the top edge the page scrolls by itself (the day's list may be long): follow
+  // the day, like a person would, until it holds still.
+  for (let box = to, i = 0; i < 20; i++) {
+    await app.waitForTimeout(150);
+    const now = (await target.boundingBox())!;
+    if (now.y === box.y) break;
+    box = now;
+    await app.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+  }
   await app.mouse.up();
   await expect
     .poll(async () => (await invoke<Session[]>(app, "sessions_list", { from: other, to: other })).some((s) => s.title === "e2e typed session"))

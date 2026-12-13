@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   DndContext,
@@ -8,7 +8,6 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
-  type DragMoveEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { useI18n } from "../i18n";
@@ -52,11 +51,6 @@ function timesAt(s: Session | null, start: number) {
   return [fromMin(start), fromMin(Math.min(start + len, 24 * 60 - 1))] as const;
 }
 
-function pointer(e: DragMoveEvent | DragEndEvent) {
-  const start = e.activatorEvent as PointerEvent;
-  return { x: start.clientX + e.delta.x, y: start.clientY + e.delta.y };
-}
-
 type Dragged = { page: PageSummary } | { session: Session };
 
 /** Makes an element (a note row) draggable. Needs NoteDnd above it. */
@@ -95,6 +89,15 @@ export function NoteDnd({ children }: { children: ReactNode }) {
   const [dragged, setDragged] = useState<Dragged | null>(null);
   const [at, setAt] = useState<number | null>(null);
   const hovered = useRef<HTMLElement | null>(null);
+  // Where the pointer really is. The drag's delta counts the page's own scroll too,
+  // so once the page scrolled under the pointer (near an edge, or by the wheel), the
+  // start plus the delta points at another day than the one under it.
+  const point = useRef({ x: 0, y: 0 });
+  useEffect(() => {
+    const follow = (e: PointerEvent) => (point.current = { x: e.clientX, y: e.clientY });
+    window.addEventListener("pointermove", follow, true);
+    return () => window.removeEventListener("pointermove", follow, true);
+  }, []);
   // A small move is needed before a drag starts, so clicks keep opening the note.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
@@ -111,16 +114,15 @@ export function NoteDnd({ children }: { children: ReactNode }) {
   };
 
   const onDragStart = (e: DragStartEvent) => setDragged(e.active.data.current as Dragged);
-  const onDragMove = (e: DragMoveEvent) => {
-    const p = pointer(e);
-    const target = targetAt(p.x, p.y);
+  // Also called when the page scrolls under a still pointer.
+  const onDragMove = () => {
+    const target = targetAt(point.current.x, point.current.y);
     hover(target?.el ?? null);
     setAt(target?.start ?? null);
   };
   const onDragEnd = async (e: DragEndEvent) => {
     const item = e.active.data.current as Dragged;
-    const p = pointer(e);
-    const target = targetAt(p.x, p.y);
+    const target = targetAt(point.current.x, point.current.y);
     reset();
     if (!target) return;
     let work: Promise<unknown> | null = null;

@@ -159,6 +159,9 @@ fn write_zip(path: &Path, data: &[u8], images: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Replaces all the data with a backup file's (a zip, or a `.json` alone), once `keep` saved
+/// the data as it is; then the images folder holds what the new notes link to, from the zip
+/// or already there. A file refused changes nothing.
 pub fn import_file<T>(conn: &Connection, bytes: &[u8], images: &Path, keep: impl FnOnce() -> Result<T>) -> Result<T> {
     let mut zip = match bytes.starts_with(b"PK\x03\x04") {
         true => Some(zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(not_backup)?),
@@ -175,7 +178,7 @@ pub fn import_file<T>(conn: &Connection, bytes: &[u8], images: &Path, keep: impl
     let backup = parse(conn, text.trim_start_matches('\u{feff}'))?;
     let kept = keep()?;
     import(conn, &backup)?;
-    // The data is in: now the images.
+    // Only now, so a file refused leaves the images as they were.
     if let Some(zip) = &mut zip {
         for i in 0..zip.len() {
             let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;

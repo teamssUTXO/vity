@@ -129,7 +129,6 @@ export const fr: Messages = {
   "settings.sectionUpdates": "Mises à jour",
   "settings.updatesCheck": "Vérifier maintenant",
   "settings.upToDate": "À jour",
-  "settings.checking": "Recherche…",
   "settings.updatesAuto": "Chercher les nouvelles versions",
   "settings.updatesAutoHint": "Au lancement, puis toutes les 6 heures. Rien ne s'installe sans toi.",
 

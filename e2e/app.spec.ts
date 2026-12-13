@@ -1859,7 +1859,7 @@ test("the days a note stays in the trash are set in Settings and told in the tra
   await expect(app.locator("main header, main").first()).toContainText(/90 (days|jours)/);
 });
 
-test("Settings › Updates: the version running, a check left to the installed build, looking by itself turned off and kept off", async ({ app }) => {
+test("Settings › Updates: the version running, up to date until a newer one is found, a check left to the installed build, looking by itself turned off and kept off", async ({ app }) => {
   const status = await invoke<{ version: string; dev: boolean }>(app, "get_app_status");
   const was = await invoke<boolean>(app, "updates_check_get");
   restore.push(() => invoke(app, "updates_check_set", { enabled: was }));
@@ -1868,11 +1868,28 @@ test("Settings › Updates: the version running, a check left to the installed b
   await app.locator("[data-nav=settings]").click();
   const section = app.locator("section").filter({ has: app.getByRole("heading", { name: /^(Updates|Mises à jour)$/ }) });
   await expect(section).toContainText(`Version ${status.version}`);
+  // Up to date before vity ever looked.
+  const said = section.locator("[data-update-said]");
+  const check = section.locator("[data-update-check]");
+  await expect(said).toHaveText(/^(Up to date|À jour)$/);
   // A dev build never looks for a new version: its button waits for the installed one.
   expect(status.dev).toBe(true);
-  await expect(section.locator("[data-update-check]")).toBeDisabled();
+  await expect(check).toBeDisabled();
   await expect(section).toContainText(/installed version|version installée/);
   await expect(app.locator("[data-update-line]")).toHaveCount(0);
+
+  // A look that gets no answer (a dev build has no release server, like a computer
+  // offline) tries again, then gives up without a word: still up to date.
+  const lib = await app.evaluate(() =>
+    performance.getEntriesByType("resource").map((e) => e.name).find((n) => new URL(n).pathname === "/src/lib/updates.ts"),
+  );
+  expect(lib).toBeTruthy();
+  await app.evaluate((url) => void import(/* @vite-ignore */ url!).then((m) => m.checkNow()), lib);
+  await expect(check).toHaveAttribute("aria-busy", "true");
+  await expect(said).toHaveText(/^(Up to date|À jour)$/);
+  await expect(check).toHaveAttribute("aria-busy", "false", { timeout: 20_000 });
+  await expect(said).toHaveText(/^(Up to date|À jour)$/);
+  await expect(section).not.toContainText(/Did not work|Ça n'a pas marché|error/i);
 
   const look = section.getByRole("switch", { name: /^(Look for new versions|Chercher les nouvelles versions)$/ });
   await expect(look).toHaveAttribute("aria-checked", "true");

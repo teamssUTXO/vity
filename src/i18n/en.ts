@@ -134,7 +134,6 @@ export const en = {
   "settings.sectionUpdates": "Updates",
   "settings.updatesCheck": "Check now",
   "settings.upToDate": "Up to date",
-  "settings.checking": "Checking…",
   "settings.updatesAuto": "Look for new versions",
   "settings.updatesAutoHint": "At launch, then every 6 hours. Nothing installs without you.",
 

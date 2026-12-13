@@ -313,36 +313,32 @@ function UpdatesSection({ status }: { status: AppStatus | null }) {
   const [open, setOpen] = useState(false);
   const said = (() => {
     switch (state.kind) {
-      case "idle":
-        return null;
-      case "checking":
-        return t("settings.checking");
       case "upToDate":
         return t("settings.upToDate");
       case "available":
         return t("updates.available", { version: state.version });
       case "installing":
         return progressText(state);
-      case "failed":
-        return <span className="text-warn">{t("common.failed", { error: state.message })}</span>;
     }
   })();
+  const checking = state.kind === "upToDate" && state.checking;
   return (
     <>
       <Section title={t("settings.sectionUpdates")}>
         <Row
           label={status ? `${t("settings.version")} ${status.version}` : t("settings.version")}
-          hint={said ?? undefined}
+          hint={<span data-update-said>{said}</span>}
           control={() =>
             state.kind === "available" ? (
               <Button onClick={() => setOpen(true)}>{t("updates.see")}</Button>
             ) : (
               <Button
                 data-update-check
-                disabled={!status || status.dev || state.kind === "checking" || state.kind === "installing"}
+                aria-busy={checking}
+                disabled={!status || status.dev || checking || state.kind === "installing"}
                 onClick={() => void checkNow()}
               >
-                <RefreshCw aria-hidden className="size-[14px]" />
+                <RefreshCw aria-hidden className={`size-[14px] ${checking ? "animate-spin" : ""}`} />
                 {t("settings.updatesCheck")}
               </Button>
             )

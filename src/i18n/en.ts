@@ -221,6 +221,15 @@ export const en = {
   "page.path": "Where this note is",
   "page.titleLabel": "Title",
   "page.more": "More actions",
+  "page.insertTable": "Insert a table",
+  "table.bar": "Table",
+  "table.row": "Row",
+  "table.column": "Column",
+  "table.addRow": "Add a row",
+  "table.deleteRow": "Delete the row",
+  "table.addColumn": "Add a column",
+  "table.deleteColumn": "Delete the column",
+  "table.delete": "Delete the table",
 
   // Today: cover and modules
 

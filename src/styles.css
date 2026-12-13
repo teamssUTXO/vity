@@ -165,6 +165,31 @@ kbd {
   border-top: 1px solid var(--color-line);
   margin: 1.4em 0;
 }
+.prose-vity .tableWrapper {
+  overflow-x: auto;
+}
+.prose-vity table {
+  border-collapse: collapse;
+}
+.prose-vity th,
+.prose-vity td {
+  min-width: 6em;
+  border: 1px solid var(--color-line);
+  padding: 0.35em 0.65em;
+  text-align: left;
+  vertical-align: top;
+}
+.prose-vity th {
+  background: var(--color-side);
+  font-weight: 600;
+}
+.prose-vity th > p,
+.prose-vity td > p {
+  margin: 0;
+}
+.prose-vity .selectedCell {
+  background: var(--color-soft-2);
+}
 .prose-vity p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   color: var(--color-muted);

@@ -211,6 +211,15 @@ export const fr: Messages = {
   "page.titleLabel": "Titre",
   "page.back": "Retour",
   "page.more": "Plus d'actions",
+  "page.insertTable": "Insérer un tableau",
+  "table.bar": "Tableau",
+  "table.row": "Ligne",
+  "table.column": "Colonne",
+  "table.addRow": "Ajouter une ligne",
+  "table.deleteRow": "Supprimer la ligne",
+  "table.addColumn": "Ajouter une colonne",
+  "table.deleteColumn": "Supprimer la colonne",
+  "table.delete": "Supprimer le tableau",
 
 
   "calendar.today": "Aujourd'hui",

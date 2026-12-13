@@ -1221,6 +1221,61 @@ test("the MCP page plays what an assistant can do, one example after another", a
   await expect(app.locator("[data-mcp-use=remind]")).toHaveAttribute("aria-selected", "true", { timeout: 12_000 });
 });
 
+/** Opens a note from the inbox's list. */
+async function openNote(app: Page, id: number) {
+  await app.locator(`[data-drop-place="inbox"]`).click();
+  await app.locator(`[data-page-row="${id}"] button`).first().click();
+  return app.locator(".prose-vity");
+}
+
+const saved = (app: Page, id: number) => async () => (await invoke<{ content: string }>(app, "page_get", { id })).content;
+
+test("a table goes in from a note's menu, and grows and shrinks from the bar over it", async ({ app }) => {
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e table" });
+  await invoke(app, "page_update", { id: page.id, patch: { content: "Groceries" } });
+  const body = await openNote(app, page.id);
+  await body.getByText("Groceries").click();
+  await app.keyboard.press("End");
+  await app.getByRole("button", { name: /^(More actions|Plus d'actions)$/ }).click();
+  await app.getByRole("menuitem", { name: /^(Insert a table|Insérer un tableau)$/ }).click();
+  const rows = body.locator("table tr");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first().locator("th")).toHaveCount(3);
+  // The caret waits in the first cell.
+  await app.keyboard.type("Fruit");
+  await app.keyboard.press("Tab");
+  await app.keyboard.type("Qty");
+  await app.keyboard.press("Tab");
+  await app.keyboard.press("Tab");
+  await app.keyboard.type("Pears");
+
+  const bar = app.locator("[data-table-bar]");
+  await expect(bar).toBeVisible();
+  // A row and a column come after the caret's; each goes again from one of its cells.
+  await bar.getByRole("button", { name: /^(Add a row|Ajouter une ligne)$/ }).click();
+  await expect(rows).toHaveCount(4);
+  await rows.nth(2).locator("td").first().click();
+  await bar.getByRole("button", { name: /^(Delete the row|Supprimer la ligne)$/ }).click();
+  await expect(rows).toHaveCount(3);
+  await bar.getByRole("button", { name: /^(Add a column|Ajouter une colonne)$/ }).click();
+  await expect(rows.first().locator("th")).toHaveCount(4);
+  await rows.first().locator("th").nth(1).click();
+  await bar.getByRole("button", { name: /^(Delete the column|Supprimer la colonne)$/ }).click();
+  await expect(rows.first().locator("th")).toHaveCount(3);
+  // With the empty line after it, to write on below.
+  await expect.poll(saved(app, page.id)).toBe(
+    "Groceries\n\n| Fruit | Qty |     |\n| ----- | --- | --- |\n| Pears |     |     |\n|       |     |     |\n\n",
+  );
+
+  // Out of the table, the bar goes; back in, it comes back, and takes the table away.
+  await body.getByText("Groceries").click();
+  await expect(bar).toHaveCount(0);
+  await body.getByText("Pears").click();
+  await bar.getByRole("button", { name: /^(Delete the table|Supprimer le tableau)$/ }).click();
+  await expect(body.locator("table")).toHaveCount(0);
+  await expect.poll(saved(app, page.id)).toBe("Groceries\n\n");
+});
+
 test("a space takes an icon and a colour from its page; its notes show their next session", async ({ app }) => {
   const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e space look" });
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: space.id, title: "e2e planned later" });

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { ArrowLeft, ChevronDown, ChevronRight, CircleDashed, Ellipsis, FileX2, FolderInput, Hash, Inbox, Pin, Trash2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, CircleDashed, Ellipsis, FileX2, FolderInput, Hash, Inbox, Pin, Table, Trash2, X } from "lucide-react";
 import { MarkdownTips } from "../components/MarkdownTips";
 import { NoteSessions } from "../components/NoteSessions";
 import { SpaceIcon } from "../components/SpaceLook";
+import { TableBar } from "../components/TableBar";
 import { Button, IconButton, Menu, STATUS_LOOK, StatusMark } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData, useRev } from "../lib/data";
@@ -231,6 +232,7 @@ function PageEditor({ page }: { page: Page }) {
   // Opened from a session while in the trash: read only until restored.
   const [trashed, setTrashed] = useState(page.trashed);
   const titleRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const editor = useEditor({
     extensions: noteExtensions(t("page.bodyPlaceholder")),
@@ -361,6 +363,11 @@ function PageEditor({ page }: { page: Page }) {
               )}
               items={[
                 {
+                  label: t("page.insertTable"),
+                  icon: <Table />,
+                  onSelect: () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+                },
+                {
                   label: t("page.trash"),
                   icon: <Trash2 />,
                   danger: true,
@@ -420,7 +427,10 @@ function PageEditor({ page }: { page: Page }) {
           props={props}
           onChange={changeProps}
         />
-        <EditorContent editor={editor} className="flex-1 cursor-text" onClick={() => editor?.commands.focus()} />
+        <div ref={bodyRef} className="relative flex flex-1 flex-col">
+          <EditorContent editor={editor} className="flex-1 cursor-text" onClick={() => editor?.commands.focus()} />
+          {editor && <TableBar editor={editor} box={bodyRef} />}
+        </div>
         <MarkdownTips />
       </div>
     </div>

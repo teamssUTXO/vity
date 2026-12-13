@@ -49,3 +49,22 @@ for (const [name, md, out] of kept) {
     expect(typed(md)).toBe(out);
   });
 }
+
+test("a table is kept as it is written", () => {
+  const md = [
+    "Before",
+    "",
+    "| Name        | Qty | Note             |",
+    "| ----------- | --- | ---------------- |",
+    "| **Eggs**    | 12  | `a \\| b`         |",
+    "| [Milk](m.x) |     | fresh, *organic* |",
+    "",
+    "end",
+  ].join("\n");
+  expect(typed(md)).toBe(`${md}x`);
+});
+
+test("a table written by hand keeps its cells and their alignment", () => {
+  const md = "| a | b | c |\n|:--|:-:|--:|\n| 1 | 2 | 3 |\n\nend";
+  expect(typed(md)).toBe("| a   | b   | c   |\n| :--- | :---: | ---: |\n| 1   | 2   | 3   |\n\nendx");
+});

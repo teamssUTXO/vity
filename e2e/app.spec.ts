@@ -1355,7 +1355,8 @@ test("an image whose file is gone shows as a box naming it, and stays in the not
   await expect.poll(saved(app, page.id)).toBe(`Before\n\n![lost](${gone})\n\nAfter all`);
 });
 
-test("an image no note links to goes when its note is deleted for good", async ({ app }) => {
+/** Stores a small image in vity's folder, as a paste does; returns its link and its file. */
+async function storeImage(app: Page) {
   const link = await app.evaluate(async () => {
     const canvas = new OffscreenCanvas(33, 21);
     canvas.getContext("2d")!.fillRect(0, 0, 33, 21);
@@ -1363,7 +1364,11 @@ test("an image no note links to goes when its note is deleted for good", async (
     return (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<string> } }).__TAURI_INTERNALS__.invoke("image_save", bytes);
   });
   const { db_path } = await invoke<{ db_path: string }>(app, "get_app_status");
-  const file = join(dirname(db_path), "images-dev", link.slice("images/".length));
+  return { link, file: join(dirname(db_path), "images-dev", link.slice("images/".length)) };
+}
+
+test("an image no note links to goes when its note is deleted for good", async ({ app }) => {
+  const { link, file } = await storeImage(app);
   expect(existsSync(file)).toBe(true);
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e image to purge" });
   await invoke(app, "page_update", { id: page.id, patch: { content: `![](${link})` } });
@@ -1480,11 +1485,22 @@ test("the show / hide shortcut is changed by pressing the new keys", async ({ ap
   }
 });
 
-test("Settings save all the data in a JSON file, and take one back only once asked", async ({ app }) => {
-  await invoke(app, "page_create", { spaceId: null, title: "e2e backup note" });
+test("Settings save all the data and its images in a zip, and take one back only once asked", async ({ app }) => {
+  const { link, file } = await storeImage(app);
+  const gone = `images/${"0".repeat(64)}.png`;
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e backup note" });
+  await invoke(app, "page_update", { id: page.id, patch: { content: `![](${link}) ![](${gone})` } });
   const path = await invoke<string>(app, "data_export", { reveal: false });
   try {
-    const backup = JSON.parse(readFileSync(path, "utf8")) as { format: string; tables: Record<string, { title?: string }[]> };
+    expect(path).toMatch(/\.zip$/);
+    // Windows' own tar reads zips.
+    const tar = (...args: string[]) => spawnSync("C:\\Windows\\System32\\tar.exe", args, { maxBuffer: 1 << 30 }).stdout;
+    const listed = tar("-tf", path).toString().split(/\r?\n/);
+    expect(listed).toContain("vity.json");
+    expect(listed).toContain(link);
+    expect(tar("-xOf", path, link).equals(readFileSync(file))).toBe(true);
+    const json = tar("-xOf", path, "vity.json").toString();
+    const backup = JSON.parse(json) as { format: string; tables: Record<string, { title?: string }[]> };
     expect(backup.format).toBe("vity-backup");
     expect(backup.tables.pages.some((p) => p.title === "e2e backup note")).toBe(true);
 
@@ -1496,12 +1512,19 @@ test("Settings save all the data in a JSON file, and take one back only once ask
     await ask.getByRole("button", { name: /^(Cancel|Annuler)$/ }).click();
     await expect(ask).toHaveCount(0);
 
+    // A .json alone, as vity wrote before, an image of it not there: asked the same.
+    await app.locator("[data-backup-file]").setInputFiles({ name: "e2e-backup.json", mimeType: "application/json", buffer: Buffer.from(json) });
+    await expect(ask).toContainText("e2e-backup.json");
+    await ask.getByRole("button", { name: /^(Cancel|Annuler)$/ }).click();
+    await expect(ask).toHaveCount(0);
+
     // A file that is not a backup is refused, with a word why, and nothing is replaced.
     await app.locator("[data-backup-file]").setInputFiles({ name: "e2e-not-a-backup.json", mimeType: "application/json", buffer: Buffer.from("{}") });
     await app.getByRole("alertdialog").getByRole("button", { name: /^(Replace|Remplacer)$/ }).click();
     await expect(app.locator("[data-backup-note]")).toContainText("not a vity backup");
     const pages = await invoke<{ title: string }[]>(app, "pages_list", { scope: "all" });
     expect(pages.some((p) => p.title === "e2e backup note")).toBe(true);
+    expect(existsSync(file)).toBe(true);
   } finally {
     rmSync(path, { force: true });
   }

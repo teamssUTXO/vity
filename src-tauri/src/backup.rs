@@ -1,4 +1,6 @@
-//! Everything the user has in vity as one JSON file, and back.
+//! Everything the user has in vity as one zip file, and back: the data as one JSON
+//! file, `vity.json`, and the notes' images in `images/`. A `.json` alone (as vity
+//! wrote before images) goes back in too.
 //!
 //! A backup lists each table's rows as `{column: value}`. Writing one reads every
 //! table as it is. Reading one replaces every table, in one transaction: either all
@@ -7,6 +9,7 @@
 //! left out. One from a newer vity is refused.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 use rusqlite::types::{Value as Sql, ValueRef};
@@ -16,6 +19,9 @@ use serde_json::{Map, Value};
 use crate::notes::Result;
 
 const FORMAT: &str = "vity-backup";
+/// The data's file in a backup zip; its images are next to it, in `images/`.
+const DATA: &str = "vity.json";
+const NOT_BACKUP: &str = "This file is not a vity backup.";
 
 type Row = Map<String, Value>;
 
@@ -31,6 +37,10 @@ pub struct Backup {
 
 fn err(e: rusqlite::Error) -> String {
     e.to_string()
+}
+
+fn not_backup<E>(_: E) -> String {
+    NOT_BACKUP.into()
 }
 
 fn schema(conn: &Connection) -> Result<i64> {
@@ -112,27 +122,82 @@ fn read_all(conn: &Connection, now: &str) -> Result<Backup> {
     Ok(Backup { format: FORMAT.into(), schema: schema(conn)?, exported_at: now.into(), tables: out })
 }
 
-/// Writes an export to `dir` as `<name>-YYYY-MM-DD-HH-MM-SS.json`, never over
-/// another file: a second one in the same second gets `-2`, `-3`… The copy kept
-/// before an import must survive the next import.
-pub fn save(conn: &Connection, dir: &std::path::Path, name: &str, now: &str) -> Result<std::path::PathBuf> {
-    let text = serde_json::to_vec_pretty(&export(conn, now)?).map_err(|e| e.to_string())?;
+/// Writes a backup to `dir` as `<name>-YYYY-MM-DD-HH-MM-SS.zip`: the data as `vity.json`,
+/// and every image of `images` as `images/<name>`, stored as they are. Never over another
+/// file: a second one in the same second gets `-2`, `-3`… The copy kept before an import
+/// must survive the next import.
+pub fn save(conn: &Connection, dir: &Path, name: &str, now: &str, images: &Path) -> Result<PathBuf> {
+    let data = serde_json::to_vec_pretty(&export(conn, now)?).map_err(|e| e.to_string())?;
     let stem = format!("{name}-{}", now.replace([':', 'T'], "-"));
-    let part = dir.join(format!("{stem}.json.part"));
-    std::fs::write(&part, text).map_err(|e| e.to_string())?;
+    let part = dir.join(format!("{stem}.zip.part"));
+    if let Err(e) = write_zip(&part, &data, images) {
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
     let path = (1..)
-        .map(|n| dir.join(if n == 1 { format!("{stem}.json") } else { format!("{stem}-{n}.json") }))
+        .map(|n| dir.join(if n == 1 { format!("{stem}.zip") } else { format!("{stem}-{n}.zip") }))
         .find(|p| !p.exists())
         .expect("a free name");
     std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
     Ok(path)
 }
 
+fn write_zip(path: &Path, data: &[u8], images: &Path) -> Result<()> {
+    use std::io::Write;
+    use zip::{CompressionMethod, write::SimpleFileOptions};
+    let io = |e: std::io::Error| e.to_string();
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).map_err(io)?);
+    zip.start_file(DATA, SimpleFileOptions::default().compression_method(CompressionMethod::Deflated)).map_err(|e| e.to_string())?;
+    zip.write_all(data).map_err(io)?;
+    // Already compressed: stored as they are.
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    for name in crate::images::names(images)? {
+        zip.start_file(format!("{}{name}", crate::images::PREFIX), stored).map_err(|e| e.to_string())?;
+        std::io::copy(&mut std::fs::File::open(images.join(&name)).map_err(io)?, &mut zip).map_err(io)?;
+    }
+    zip.finish().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn import_file<T>(conn: &Connection, bytes: &[u8], images: &Path, keep: impl FnOnce() -> Result<T>) -> Result<T> {
+    let mut zip = match bytes.starts_with(b"PK\x03\x04") {
+        true => Some(zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(not_backup)?),
+        false => None,
+    };
+    let text = match &mut zip {
+        Some(zip) => {
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut zip.by_name(DATA).map_err(not_backup)?, &mut text).map_err(not_backup)?;
+            text
+        }
+        None => String::from_utf8(bytes.to_vec()).map_err(not_backup)?,
+    };
+    let backup = parse(conn, text.trim_start_matches('\u{feff}'))?;
+    let kept = keep()?;
+    import(conn, &backup)?;
+    // The data is in: now the images.
+    if let Some(zip) = &mut zip {
+        for i in 0..zip.len() {
+            let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
+            let named = entry.name().ok().and_then(|n| n.strip_prefix(crate::images::PREFIX).map(crate::images::is_name));
+            if named != Some(true) {
+                continue;
+            }
+            let mut image = Vec::new();
+            std::io::Read::read_to_end(&mut entry, &mut image).map_err(|e| e.to_string())?;
+            crate::images::save(images, &image)?;
+        }
+    }
+    // None spared: every note is in.
+    crate::images::prune(conn, images, std::time::SystemTime::now() + std::time::Duration::from_secs(60))?;
+    Ok(kept)
+}
+
 /// Reads a backup file's text, refusing anything this vity cannot take in.
 pub fn parse(conn: &Connection, text: &str) -> Result<Backup> {
-    let backup: Backup = serde_json::from_str(text).map_err(|_| "This file is not a vity backup.".to_string())?;
+    let backup: Backup = serde_json::from_str(text).map_err(|_| NOT_BACKUP.to_string())?;
     if backup.format != FORMAT {
-        return Err("This file is not a vity backup.".into());
+        return Err(NOT_BACKUP.into());
     }
     if backup.schema > schema(conn)? {
         return Err("This backup comes from a newer vity: update vity, then import it again.".into());
@@ -217,21 +282,149 @@ mod tests {
         assert_eq!(done.worked_secs, 35 * 60);
     }
 
-    #[test]
-    fn a_saved_copy_is_never_overwritten() {
-        let dir = std::env::temp_dir().join(format!("vity-save-{}", std::process::id()));
+    /// An empty folder of its own for each test.
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("vity-backup-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut all: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        all.sort();
+        all
+    }
+
+    /// A zip's entries: name, stored as is or not, bytes.
+    fn entries(path: &Path) -> Vec<(String, bool, Vec<u8>)> {
+        use std::io::Read;
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+        let mut all: Vec<_> = (0..zip.len())
+            .map(|i| {
+                let mut f = zip.by_index(i).unwrap();
+                let mut bytes = Vec::new();
+                f.read_to_end(&mut bytes).unwrap();
+                (f.name().unwrap().into_owned(), f.compression() == zip::CompressionMethod::Stored, bytes)
+            })
+            .collect();
+        all.sort();
+        all
+    }
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n a tomato";
+    const WEBP: &[u8] = b"RIFF\0\0\0\0WEBPVP8 a bed of leeks";
+
+    #[test]
+    fn a_saved_copy_is_never_overwritten() {
+        let dir = folder("save");
+        let images = folder("save-images");
         let c = filled();
-        let first = save(&c, &dir, "vity-before-import", "2026-12-12T10:00:00").unwrap();
+        let first = save(&c, &dir, "vity-before-import", "2026-12-12T10:00:00", &images).unwrap();
         c.execute("DELETE FROM pages", []).unwrap();
-        let second = save(&c, &dir, "vity-before-import", "2026-12-12T10:00:00").unwrap();
+        let second = save(&c, &dir, "vity-before-import", "2026-12-12T10:00:00", &images).unwrap();
         assert_ne!(first, second);
-        assert!(first.ends_with("vity-before-import-2026-12-12-10-00-00.json"), "{first:?}");
-        let kept = std::fs::read_to_string(&first).unwrap();
+        assert!(first.ends_with("vity-before-import-2026-12-12-10-00-00.zip"), "{first:?}");
+        let kept = String::from_utf8(entries(&first).remove(0).2).unwrap();
         assert!(kept.contains("\"pages\": [\n      {"), "the first copy still holds the notes");
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "no .part left");
+        assert_eq!(names(&dir).len(), 2, "no .part left");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_backup_is_a_zip_of_the_data_and_the_images_stored_as_they_are() {
+        let (dir, images) = (folder("zip"), folder("zip-images"));
+        let c = filled();
+        let tomato = crate::images::save(&images, PNG).unwrap();
+        let leeks = crate::images::save(&images, WEBP).unwrap();
+        std::fs::write(images.join("desktop.ini"), "not an image").unwrap();
+        c.execute("UPDATE pages SET content = ?1", [format!("![]({tomato})")]).unwrap();
+
+        let path = save(&c, &dir, "vity", "2026-12-12T10:00:00", &images).unwrap();
+        let all = entries(&path);
+        let listed: Vec<&str> = all.iter().map(|(n, ..)| n.as_str()).collect();
+        let mut want = vec![tomato.as_str(), leeks.as_str(), "vity.json"];
+        want.sort();
+        assert_eq!(listed, want, "the data and the images, not the folder's other files");
+        for (name, stored, bytes) in &all {
+            match name.as_str() {
+                "vity.json" => assert!(parse(&c, std::str::from_utf8(bytes).unwrap()).is_ok()),
+                _ => {
+                    assert!(*stored, "{name} stored, not compressed again");
+                    assert_eq!(bytes, &std::fs::read(images.join(&name[7..])).unwrap());
+                }
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&images).unwrap();
+    }
+
+    #[test]
+    fn a_zip_goes_back_in_with_its_images_and_only_those_its_notes_link_to_stay() {
+        let (dir, from_images, to_images) = (folder("in"), folder("in-from"), folder("in-to"));
+        let from = filled();
+        let tomato = crate::images::save(&from_images, PNG).unwrap();
+        from.execute("UPDATE pages SET content = ?1", [format!("Water at dusk ![]({tomato})")]).unwrap();
+        let zip = std::fs::read(save(&from, &dir, "vity", "2026-12-12T10:00:00", &from_images).unwrap()).unwrap();
+
+        let to = db();
+        let old = crate::images::save(&to_images, WEBP).unwrap();
+        let mut kept = false;
+        import_file(&to, &zip, &to_images, || Ok(kept = true)).unwrap();
+        assert!(kept, "the data as it was is saved first");
+        assert_eq!(notes::search(&to, "dusk", 5).unwrap().len(), 1);
+        assert_eq!(names(&to_images), vec![tomato[7..].to_string()], "{old} went with the notes linking to it");
+        assert_eq!(std::fs::read(to_images.join(&tomato[7..])).unwrap(), PNG);
+        for d in [dir, from_images, to_images] {
+            std::fs::remove_dir_all(d).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_json_backup_alone_goes_in_even_with_its_images_missing() {
+        let images = folder("json-images");
+        let from = filled();
+        let gone = format!("images/{}.png", "0".repeat(64));
+        from.execute("UPDATE pages SET content = ?1", [format!("![]({gone})")]).unwrap();
+        let text = serde_json::to_string(&export(&from, "2026-12-12T10:00:00").unwrap()).unwrap();
+
+        let to = db();
+        // As vity wrote them before images, and as an editor may save one (with a BOM).
+        for bytes in [text.clone().into_bytes(), format!("\u{feff}{text}").into_bytes()] {
+            import_file(&to, &bytes, &images, || Ok(())).unwrap();
+            assert_eq!(notes::get_page(&to, 1).unwrap().content, format!("![]({gone})"));
+        }
+        assert!(names(&images).is_empty());
+        std::fs::remove_dir_all(&images).unwrap();
+    }
+
+    #[test]
+    fn a_file_refused_changes_neither_the_data_nor_the_images() {
+        let (dir, images) = (folder("refused"), folder("refused-images"));
+        let c = filled();
+        let old = crate::images::save(&images, WEBP).unwrap();
+        // A zip of a backup whose links are broken: refused once read, so nothing changed.
+        let mut broken = export(&c, "2026-12-12T10:00:00").unwrap();
+        broken.tables.insert("pages".into(), vec![]);
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(dir.join("broken.zip")).unwrap());
+        zip.start_file("vity.json", zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut zip, serde_json::to_string(&broken).unwrap().as_bytes()).unwrap();
+        zip.finish().unwrap();
+        let mut kept = 0;
+        for bytes in [std::fs::read(dir.join("broken.zip")).unwrap(), b"PK\x03\x04 not a zip".to_vec(), b"\x89PNG not a backup".to_vec()] {
+            assert!(import_file(&c, &bytes, &images, || Ok(kept += 1)).is_err());
+        }
+        // A zip without the data in it.
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(dir.join("photos.zip")).unwrap());
+        zip.start_file("images/a.png", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.finish().unwrap();
+        let err = import_file(&c, &std::fs::read(dir.join("photos.zip")).unwrap(), &images, || Ok(kept += 1)).unwrap_err();
+        assert!(err.contains("not a vity backup"), "{err}");
+        assert_eq!(rows(&c, "pages"), 1);
+        assert_eq!(names(&images), vec![old[7..].to_string()]);
+        assert_eq!(kept, 1, "only the file read whole (the broken links) got as far as saving a copy");
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&images).unwrap();
     }
 
     #[test]

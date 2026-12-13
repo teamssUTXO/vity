@@ -394,7 +394,7 @@ export function Settings({ status, ...help }: { status: AppStatus | null } & Hel
 function BackupRow() {
   const { t } = useI18n();
   const file = useRef<HTMLInputElement>(null);
-  const [picked, setPicked] = useState<{ name: string; text: string } | null>(null);
+  const [picked, setPicked] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
   const failed = (e: unknown) => setNote({ text: t("settings.backupFailed", { error: String(e) }), error: true });
 
@@ -431,7 +431,7 @@ function BackupRow() {
             <input
               ref={file}
               type="file"
-              accept=".json,application/json"
+              accept=".zip,.json,application/zip,application/json"
               hidden
               data-backup-file
               onChange={async (e) => {
@@ -439,7 +439,7 @@ function BackupRow() {
                 e.target.value = "";
                 if (!f) return;
                 setNote(null);
-                setPicked({ name: f.name, text: await f.text() });
+                setPicked({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
               }}
             />
           </div>
@@ -453,7 +453,7 @@ function BackupRow() {
           onClose={() => setPicked(null)}
           onConfirm={() => {
             // Everything changed: start again from the data now there.
-            api.importData(picked.text).then(() => window.location.reload(), failed);
+            api.importData(picked.bytes).then(() => window.location.reload(), failed);
           }}
         />
       )}

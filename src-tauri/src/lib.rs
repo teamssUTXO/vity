@@ -109,7 +109,7 @@ fn open_data_dir(app: AppHandle) -> Result<(), String> {
     app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
-/// Writes all the data to a JSON file in Downloads; `reveal` shows it in Explorer.
+/// Writes all the data and its images to a zip in Downloads; `reveal` shows it in Explorer.
 #[tauri::command]
 fn data_export(app: AppHandle, db: State<Db>, reveal: Option<bool>) -> Result<String, String> {
     let path = save_backup(&db.0.lock().unwrap(), "vity")?;
@@ -119,15 +119,17 @@ fn data_export(app: AppHandle, db: State<Db>, reveal: Option<bool>) -> Result<St
     Ok(path.display().to_string())
 }
 
-/// Replaces all the data with a backup's, once the data as it is is saved in Downloads
-/// (that file's path is returned). Then what reads the data at start is set up again.
+/// Replaces all the data with a backup file's (sent as the request's body: a zip, or a
+/// `.json` alone), once the data as it is is saved in Downloads (that file's path is
+/// returned). Then what reads the data at start is set up again.
 #[tauri::command]
-fn data_import(app: AppHandle, db: State<Db>, json: String) -> Result<String, String> {
+fn data_import(app: AppHandle, db: State<Db>, request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("data_import takes the backup file's bytes as the request body".into());
+    };
     let (kept, shortcut) = {
         let conn = db.0.lock().unwrap();
-        let backup = backup::parse(&conn, &json)?;
-        let kept = save_backup(&conn, "vity-before-import")?;
-        backup::import(&conn, &backup)?;
+        let kept = backup::import_file(&conn, bytes, &images::dir()?, || save_backup(&conn, "vity-before-import"))?;
         (kept, db::get_setting(&conn, "hotkey")?.unwrap_or_else(|| db::DEFAULT_HOTKEY.into()))
     };
     alert_window::resync(&app);
@@ -137,10 +139,10 @@ fn data_import(app: AppHandle, db: State<Db>, json: String) -> Result<String, St
     Ok(kept.display().to_string())
 }
 
-/// `<name>-YYYY-MM-DD-HH-MM.json` in Downloads, written whole or not at all.
+/// `<name>-YYYY-MM-DD-HH-MM-SS.zip` in Downloads, written whole or not at all.
 fn save_backup(conn: &rusqlite::Connection, name: &str) -> Result<std::path::PathBuf, String> {
     let dir = dirs::download_dir().or_else(dirs::home_dir).ok_or("Downloads folder not found")?;
-    backup::save(conn, &dir, name, &alerts::local_now())
+    backup::save(conn, &dir, name, &alerts::local_now(), &images::dir()?)
 }
 
 /// Changes the show / hide shortcut, keeps it, and re-labels the tray.

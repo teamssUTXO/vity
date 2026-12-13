@@ -75,7 +75,7 @@ pub fn save(dir: &Path, bytes: &[u8]) -> Result<String> {
 /// The file a `vity-image` request asks for (`/<name>`): an image of the folder, nothing else.
 pub fn file_for(dir: &Path, uri_path: &str) -> Option<PathBuf> {
     let name = uri_path.strip_prefix('/')?;
-    (name_at(name) == Some(name)).then(|| dir.join(name))
+    is_name(name).then(|| dir.join(name))
 }
 
 pub fn mime(name: &str) -> &'static str {
@@ -136,18 +136,32 @@ fn linked(conn: &Connection) -> Result<HashSet<String>> {
     Ok(contents.iter().flat_map(|c| refs(c)).map(String::from).collect())
 }
 
+/// Whether `name` is the name of an image file vity made.
+pub fn is_name(name: &str) -> bool {
+    name_at(name) == Some(name)
+}
+
+/// The images of `dir`, by name, in order; any other file is left out.
+pub fn names(dir: &Path) -> Result<Vec<String>> {
+    let mut all: Vec<String> = std::fs::read_dir(dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| is_name(n))
+        .collect();
+    all.sort();
+    Ok(all)
+}
+
 /// Deletes the images of `dir` no note links to, but those changed after `spare_after`.
 /// Returns how many went.
 pub fn prune(conn: &Connection, dir: &Path, spare_after: SystemTime) -> Result<usize> {
     let linked = linked(conn)?;
     let mut gone = 0;
-    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name_at(&name) != Some(name.as_str()) || linked.contains(&name) {
-            continue;
-        }
-        let old = entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < spare_after);
-        if old && std::fs::remove_file(entry.path()).is_ok() {
+    for name in names(dir)?.into_iter().filter(|n| !linked.contains(n)) {
+        let path = dir.join(name);
+        let old = std::fs::metadata(&path).and_then(|m| m.modified()).is_ok_and(|t| t < spare_after);
+        if old && std::fs::remove_file(path).is_ok() {
             gone += 1;
         }
     }

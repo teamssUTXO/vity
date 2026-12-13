@@ -112,7 +112,7 @@ export const fr: Messages = {
   "settings.autostartDev": "S'applique dans la version installée.",
   "settings.dataFolder": "Dossier des données",
   "settings.backup": "Sauvegarde",
-  "settings.backupHint": "Toutes tes notes, sessions, rappels et réglages, dans un fichier JSON.",
+  "settings.backupHint": "Toutes tes notes, avec leurs images, tes sessions, rappels et réglages, dans un fichier zip.",
   "settings.export": "Exporter",
   "settings.import": "Importer",
   "settings.exported": "Enregistré dans {path}",

@@ -117,7 +117,7 @@ export const en = {
   "settings.autostartDev": "Takes effect in the installed version.",
   "settings.dataFolder": "Data folder",
   "settings.backup": "Backup",
-  "settings.backupHint": "All your notes, sessions, reminders and settings, in one JSON file.",
+  "settings.backupHint": "All your notes, with their images, your sessions, reminders and settings, in one zip file.",
   "settings.export": "Export",
   "settings.import": "Import…",
   "settings.exported": "Saved in {path}",

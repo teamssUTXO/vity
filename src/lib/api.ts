@@ -28,10 +28,10 @@ export const api = {
   getAutostart: () => invoke<boolean>("get_autostart_setting"),
   setAutostart: (enabled: boolean) => invoke<boolean>("set_autostart", { enabled }),
   openDataDir: () => invoke<void>("open_data_dir"),
-  /** Writes all the data to a JSON file in Downloads, shown in Explorer; returns its path. */
+  /** Writes all the data and its images to a zip in Downloads, shown in Explorer; returns its path. */
   exportData: () => invoke<string>("data_export"),
-  /** Replaces all the data with a backup file's text; returns where the data before was saved. */
-  importData: (json: string) => invoke<string>("data_import", { json }),
+  /** Replaces all the data with a backup file's (a zip, or a .json alone); returns where the data before was saved. */
+  importData: (file: Uint8Array) => invoke<string>("data_import", file),
   /** Takes the new show / hide shortcut, or fails and keeps the old one. */
   setHotkey: (shortcut: string) => invoke<HotkeyStatus>("set_hotkey", { shortcut }),
   /** Lets go of the shortcut while a new one is typed. */

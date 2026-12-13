@@ -29,3 +29,7 @@ dist-ssr
 # Playwright
 test-results/
 playwright-report/
+
+# Updater signing keys never belong here; the release build writes its updater config itself.
+*.key
+src-tauri/updater.conf.json

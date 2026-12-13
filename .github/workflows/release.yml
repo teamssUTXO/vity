@@ -1,0 +1,74 @@
+name: Release
+
+# A tag vX.Y.Z, made by `pnpm release X.Y.Z` and pushed, builds the Windows
+# installer, signs it for the updater and leaves it in a draft release with its
+# latest.json. Publishing the draft is what makes vity offer the version.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag is the app's version
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          app=$(node -p "require('./package.json').version")
+          crate=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -n 1)
+          if [ "$tag" != "$app" ] || [ "$tag" != "$crate" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME is not the app's version (package.json $app, Cargo.toml $crate). Make releases with pnpm release."
+            exit 1
+          fi
+
+      - name: Release notes from the tag's message
+        id: notes
+        shell: bash
+        run: |
+          # Fetched again: checkout may keep the tag without its message.
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          {
+            echo "text<<VITY_NOTES"
+            if [ "$(git cat-file -t "$GITHUB_REF_NAME")" = tag ]; then git tag -l --format='%(contents)' "$GITHUB_REF_NAME"; fi
+            echo "VITY_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
+      # Kept out of tauri.conf.json, so a local build needs no signing key.
+      - name: Point the updater at this repository's releases
+        shell: bash
+        env:
+          ENDPOINT: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+        run: printf '{"bundle":{"createUpdaterArtifacts":true},"plugins":{"updater":{"endpoints":["%s"]}}}\n' "$ENDPOINT" > src-tauri/updater.conf.json
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: vity ${{ github.ref_name }}
+          releaseBody: ${{ steps.notes.outputs.text }}
+          releaseDraft: true
+          tauriScript: pnpm tauri
+          args: --config src-tauri/updater.conf.json

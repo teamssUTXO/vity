@@ -1283,8 +1283,10 @@ async function pasteImage(app: Page, name: string, width: number, height: number
       const canvas = new OffscreenCanvas(width, height);
       const g = canvas.getContext("2d")!;
       if (noise) {
+        // Seeded: the same picture, so the same file in vity's folder, at each run.
+        let seed = 1;
         const px = g.createImageData(width, height);
-        for (let i = 0; i < px.data.length; i++) px.data[i] = i % 4 === 3 ? 255 : (Math.random() * 256) | 0;
+        for (let i = 0; i < px.data.length; i++) px.data[i] = i % 4 === 3 ? 255 : (seed = (seed * 1664525 + 1013904223) >>> 0) >>> 24;
         g.putImageData(px, 0, 0);
       } else {
         g.fillStyle = "#c2410c";

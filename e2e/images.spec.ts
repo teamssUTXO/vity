@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { imagePlan, imageSize, KEEP_BYTES } from "../src/lib/images";
+import { imagePlan, imageSize, KEEP_BYTES } from "../src/lib/imageEncode";
 
 // What vity reads from an image file's first bytes, and what it then does with it: no app needed.
 

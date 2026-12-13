@@ -368,6 +368,7 @@ export const en = {
   "session.to": "Ends at",
   "session.color": "Colour",
   "session.colorAuto": "Colour of its space",
+  "session.colorChange": "Change colour",
   "session.ring": "Ring",
   "session.ringStart": "When it starts",
   "session.ringEnd": "When it ends",

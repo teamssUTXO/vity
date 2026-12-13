@@ -2,9 +2,10 @@ import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Bell, BellOff, Trash2, X } from "lucide-react";
 import { useI18n } from "../i18n";
-import { COLORS, TINT, type Color, type SessionInput } from "../lib/sessions";
+import type { SessionInput } from "../lib/sessions";
 import { NotePicker } from "./NotePicker";
 import { RepeatPicker } from "./RepeatPicker";
+import { ColorDot } from "./SessionColor";
 import {
   DeleteConfirm,
   DraftError,
@@ -14,36 +15,7 @@ import {
   useSessionDraft,
   type EditorOpen,
 } from "./sessionDraft";
-import { IconButton, Popover } from "./ui";
-
-function Swatch({
-  color,
-  label,
-  checked,
-  onClick,
-}: {
-  color: Color | "gray";
-  label: string;
-  checked: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={checked}
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      style={{ background: TINT[color].bg, color: TINT[color].ink }}
-      className={`grid size-[22px] place-items-center rounded-full transition-shadow ${
-        checked ? "shadow-[0_0_0_2px_#fff,0_0_0_3.5px_currentColor]" : "hover:shadow-[0_0_0_2px_#fff,0_0_0_3.5px_var(--color-line-strong)]"
-      }`}
-    >
-      <span className="size-2.5 rounded-full" style={{ background: TINT[color].ink }} />
-    </button>
-  );
-}
+import { IconButton } from "./ui";
 
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -152,34 +124,7 @@ export function SessionEditor({
           <ScopeQuestion d={d} className="border-t border-line px-4 py-3" />
         ) : (
           <footer className="flex shrink-0 items-center gap-1.5 border-t border-line px-3 py-3">
-            <Popover
-              align="left"
-              side="top"
-              label={t("session.color")}
-              className="p-2.5"
-              trigger={(p) => (
-                <button
-                  type="button"
-                  {...p}
-                  data-session-color
-                  aria-label={`${t("session.color")}: ${draft.color ? t(`color.${draft.color}`) : t("session.colorAuto")}`}
-                  title={t("session.color")}
-                  className="grid size-7 place-items-center rounded-md hover:bg-soft"
-                >
-                  <span className="size-3.5 rounded-full" style={{ background: TINT[d.color].ink }} />
-                </button>
-              )}
-            >
-              {(close) => (
-                <div role="radiogroup" aria-label={t("session.color")} className="flex items-center gap-1">
-                  <Swatch color={d.auto} label={t("session.colorAuto")} checked={draft.color === null} onClick={() => (d.set({ color: null }), close())} />
-                  <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-                  {COLORS.map((c) => (
-                    <Swatch key={c} color={c} label={t(`color.${c}`)} checked={draft.color === c} onClick={() => (d.set({ color: c }), close())} />
-                  ))}
-                </div>
-              )}
-            </Popover>
+            <ColorDot picked={draft.color} auto={d.auto} onPick={(color) => d.set({ color })} side="top" dot="size-3.5" button="size-7" />
             <span title={d.timed ? undefined : t("session.ringNeedsTime")} className="flex gap-1">
               <Ring
                 data-session-ring-start

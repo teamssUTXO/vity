@@ -6,9 +6,7 @@ import { useI18n } from "../i18n";
 import { useCountdown, useMinuteTick } from "../lib/countdown";
 import { useBump } from "../lib/data";
 import {
-  TINT,
   clock,
-  colorOf,
   formatDuration,
   fromMin,
   isActive,
@@ -20,6 +18,7 @@ import {
   type Session,
 } from "../lib/sessions";
 import { NoteLink } from "./NoteLink";
+import { SessionColorDot } from "./SessionColor";
 
 /** Re-renders every second, for live timers. */
 function useTick() {
@@ -232,7 +231,7 @@ function NextSlide({ session, ref }: { session: Session; ref?: Ref<HTMLDivElemen
       session={session}
       label={
         <>
-          <span className="size-2 rounded-full" style={{ background: TINT[colorOf(session)].ink }} />
+          <SessionColorDot session={session} />
           <span className="text-muted">{t("card.next")}</span>
           <span className="text-muted">·</span>
           <span className="text-muted tabular-nums">{session.start}</span>

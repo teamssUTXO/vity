@@ -612,6 +612,61 @@ test("Today: a session to fit in starts with ▶, takes a break, ends done", asy
   expect((await invoke<Session>(app, "session_get", { id: s.id })).state).toBe("done");
 });
 
+test("a session's colour changes from its dot: at once from a list, in the draft from its card; back to its space's", async ({ app }) => {
+  const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e colours" });
+  await invoke(app, "space_set_color", { id: space.id, color: "teal" });
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: space.id, title: "e2e colour note" });
+  const s = await invoke<{ id: number }>(app, "session_create", {
+    input: { title: "e2e colour dot", day: day(0), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
+  });
+  const saved = async () => (await invoke<{ color: Color | null }>(app, "session_get", { id: s.id })).color;
+  const colours = app.getByRole("dialog", { name: /^(Colour|Couleur)$/ });
+  const shows = (dot: Locator, color: Color) => expect(dot.locator("span")).toHaveCSS("background-color", rgb(TINT[color].ink));
+
+  // To fit in, on Today: its space's colour until one is picked, saved as soon as picked.
+  await app.locator("[data-nav=today]").click();
+  const row = app.locator(`[data-fit="${s.id}"]`);
+  const dot = row.locator("[data-session-color]");
+  await expect(dot).toHaveAttribute("data-session-color", "auto");
+  await shows(dot, "teal");
+  await dot.click();
+  await expect(colours.getByRole("radio", { name: /^(Colour of its space|Couleur de son espace)$/ })).toHaveAttribute("aria-checked", "true");
+  await colours.getByRole("radio", { name: "Rose" }).click();
+  await expect.poll(saved).toBe("rose");
+  await shows(dot, "rose");
+  // The press stayed on the dot: the session did not open, nor leave its list.
+  await expect(colours).toHaveCount(0);
+  await expect(app.locator("[data-session-card]")).toHaveCount(0);
+  await expect(row).toBeVisible();
+  // Back to its space's colour.
+  await dot.click();
+  await colours.getByRole("radio", { name: /^(Colour of its space|Couleur de son espace)$/ }).click();
+  await expect.poll(saved).toBe(null);
+  await shows(dot, "teal");
+
+  // In the calendar's list of the day, a row that drags and opens: the same.
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-view=dayGridMonth]").click();
+  await app.locator("[data-cal-today]").click();
+  const listed = app.locator(`main section [data-day-session="${s.id}"]`);
+  await listed.locator("[data-session-color]").click();
+  await colours.getByRole("radio", { name: "Violet" }).click();
+  await expect.poll(saved).toBe("violet");
+  await shows(listed.locator("[data-session-color]"), "violet");
+  await expect(app.locator("[data-session-card]")).toHaveCount(0);
+
+  // In its card, the colour picked is part of what Save keeps.
+  await listed.click();
+  const card = app.locator(`[data-session-card="${s.id}"]`);
+  await card.locator("[data-session-color]").click();
+  await colours.getByRole("radio", { name: /^(Amber|Ambre)$/ }).click();
+  await shows(card.locator("[data-session-color]"), "amber");
+  expect(await saved()).toBe("violet");
+  await card.locator("[data-session-save]").click();
+  await expect(card).toHaveCount(0);
+  await expect.poll(saved).toBe("amber");
+});
+
 test("Today: a session planned from its card moves one note or more forward", async ({ app }) => {
   const notes = [];
   for (const title of ["e2e link one", "e2e link two"]) notes.push(await invoke<{ id: number }>(app, "page_create", { spaceId: null, title }));

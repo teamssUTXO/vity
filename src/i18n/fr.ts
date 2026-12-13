@@ -352,6 +352,7 @@ export const fr: Messages = {
   "session.to": "Fin",
   "session.color": "Couleur",
   "session.colorAuto": "Couleur de son espace",
+  "session.colorChange": "Changer la couleur",
   "session.ring": "Sonner",
   "session.ringStart": "Au début",
   "session.ringEnd": "À la fin",

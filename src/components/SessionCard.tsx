@@ -3,9 +3,10 @@ import type { RefObject } from "react";
 import { Trash2, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { todayIso } from "../lib/dates";
-import { TINT, type Session, type SessionInput } from "../lib/sessions";
+import type { Session, SessionInput } from "../lib/sessions";
 import { NotePicker } from "./NotePicker";
 import { PlayMenu } from "./PlayMenu";
+import { ColorDot } from "./SessionColor";
 import { DeleteConfirm, DraftError, SaveButton, ScopeQuestion, WhenFields, useSessionDraft, type EditorOpen } from "./sessionDraft";
 import { IconButton, useFloating } from "./ui";
 
@@ -61,7 +62,7 @@ export function SessionCard({
         className="animate-pop fixed -top-[9999px] left-0 z-50 flex w-[320px] flex-col gap-3 rounded-2xl border border-line bg-white p-3.5 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.22),0_2px_6px_rgba(0,0,0,0.05)]"
       >
         <div className="flex items-center gap-2">
-          <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: TINT[d.color].ink }} />
+          <ColorDot picked={d.draft.color} auto={d.auto} onPick={(color) => d.set({ color })} dot="size-3" button="size-6 -m-1.5" />
           <input
             ref={title}
             value={d.draft.title}

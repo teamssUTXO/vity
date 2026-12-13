@@ -220,7 +220,7 @@ export function useSessionDraft(open: EditorOpen, onClose: () => void, onDraft?:
 
   return {
     box, session, draft, pages, setPages, repeat, setRepeat, error, busy, ask, setAsk, cancelAsk, confirm, setConfirm,
-    nudge, started, timed, dirty, auto, color: draft.color ?? auto,
+    nudge, started, timed, dirty, auto,
     set, setDay, setTimed, setStart, save, remove, deleting, openNote, onEnter,
     /** For "more options": the editor goes on from here. */
     state: (): DraftState => ({ input: draft, pages, repeat }),

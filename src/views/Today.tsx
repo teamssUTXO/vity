@@ -7,6 +7,7 @@ import { NowCard } from "../components/NowCard";
 import { IconButton } from "../components/ui";
 import { PlayMenu } from "../components/PlayMenu";
 import { SessionCard, type CardOpen } from "../components/SessionCard";
+import { SessionColorDot } from "../components/SessionColor";
 import { SessionEditor } from "../components/SessionEditor";
 import { newInput, type EditorOpen } from "../components/sessionDraft";
 import { useI18n } from "../i18n";
@@ -160,7 +161,7 @@ function FitList({
             }}
             className="group flex cursor-grab touch-none items-start gap-2.5 rounded-xl border border-line bg-white py-2 pr-1.5 pl-3 transition-[border-color,box-shadow] select-none hover:border-line-strong hover:shadow-[0_2px_8px_-4px_rgba(0,0,0,0.15)] active:cursor-grabbing"
           >
-            <span aria-hidden className="mt-[7px] size-2 shrink-0 rounded-full" style={{ background: TINT[colorOf(s)].ink }} />
+            <SessionColorDot session={s} className="mt-[7px]" />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               {/* Pointer presses open it on release (see `up`); this is for the keyboard. */}
               <button

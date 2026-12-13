@@ -1859,6 +1859,21 @@ test("the days a note stays in the trash are set in Settings and told in the tra
   await expect(app.locator("main header, main").first()).toContainText(/90 (days|jours)/);
 });
 
+/**
+ * Looks for a new version now, as the installed build does at launch: through the
+ * page's own src/lib/updates.ts (the one it loaded, at the URL it loaded it from).
+ */
+async function checkNow(app: Page) {
+  await app.evaluate(() => {
+    const url = performance
+      .getEntriesByType("resource")
+      .map((e) => e.name)
+      .find((n) => new URL(n).pathname === "/src/lib/updates.ts");
+    if (!url) throw new Error("src/lib/updates.ts is not loaded");
+    void import(/* @vite-ignore */ url).then((m: { checkNow: () => Promise<void> }) => m.checkNow());
+  });
+}
+
 test("Settings › Updates: the version running, up to date until a newer one is found, a check left to the installed build, looking by itself turned off and kept off", async ({ app }) => {
   const status = await invoke<{ version: string; dev: boolean }>(app, "get_app_status");
   const was = await invoke<boolean>(app, "updates_check_get");
@@ -1876,15 +1891,12 @@ test("Settings › Updates: the version running, up to date until a newer one is
   expect(status.dev).toBe(true);
   await expect(check).toBeDisabled();
   await expect(section).toContainText(/installed version|version installée/);
-  await expect(app.locator("[data-update-line]")).toHaveCount(0);
+  // Nothing newer: no button in the title bar.
+  await expect(app.locator("header [data-update-button]")).toHaveCount(0);
 
   // A look that gets no answer (a dev build has no release server, like a computer
   // offline) tries again, then gives up without a word: still up to date.
-  const lib = await app.evaluate(() =>
-    performance.getEntriesByType("resource").map((e) => e.name).find((n) => new URL(n).pathname === "/src/lib/updates.ts"),
-  );
-  expect(lib).toBeTruthy();
-  await app.evaluate((url) => void import(/* @vite-ignore */ url!).then((m) => m.checkNow()), lib);
+  await checkNow(app);
   await expect(check).toHaveAttribute("aria-busy", "true");
   await expect(said).toHaveText(/^(Up to date|À jour)$/);
   await expect(check).toHaveAttribute("aria-busy", "false", { timeout: 20_000 });
@@ -1899,6 +1911,60 @@ test("Settings › Updates: the version running, up to date until a newer one is
   await app.locator("[data-nav=settings]").click();
   await expect(look).toHaveAttribute("aria-checked", "false");
   expect(await invoke<boolean>(app, "updates_check_get")).toBe(false);
+});
+
+test("a newer version shows as a button at the right of the title bar: it opens its dialog, an install that fails says so, Later hides it", async ({ app }) => {
+  // The release server, stood in for where the page calls the updater: it offers
+  // vity 9.9.9, whose download fails. Installing marks the next start, and unmarks
+  // it on failure.
+  restore.push(() => invoke(app, "updates_show_next", { show: false }));
+  restore.push(() => app.unrouteAll());
+  const updater = (cmd: string, ok: boolean, body: unknown) =>
+    app.route(`http://ipc.localhost/plugin%3Aupdater%7C${cmd}`, (route) =>
+      route.fulfill({
+        headers: {
+          "Content-Type": "application/json",
+          "Tauri-Response": ok ? "ok" : "error",
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Expose-Headers": "Tauri-Response",
+        },
+        body: JSON.stringify(body),
+      }),
+    );
+  await updater("check", true, { rid: -1, currentVersion: "0.0.0", version: "9.9.9", body: "e2e what is new", rawJson: {} });
+  await updater("download_and_install", false, "e2e no download");
+  await checkNow(app);
+
+  const button = app.locator("header [data-update-button]");
+  await expect(button).toHaveText(/^vity 9\.9\.9 (is available|est disponible)$/);
+  // At the right of the title bar, before the window's buttons, with room between them.
+  const minimize = app.locator("header").getByRole("button", { name: /^(Minimize|Réduire)$/ });
+  const [at, next] = [(await button.boundingBox())!, (await minimize.boundingBox())!];
+  expect(at.x).toBeGreaterThan((await app.evaluate(() => innerWidth)) / 2);
+  expect(next.x - (at.x + at.width)).toBeGreaterThanOrEqual(8);
+  // Not in the sidebar any more.
+  await expect(app.locator("aside", { has: app.locator("[data-nav=settings]") })).not.toContainText("9.9.9");
+
+  // The title bar moves the window, yet the button takes a click.
+  await button.click();
+  const dialog = app.locator("[data-update-dialog]");
+  await expect(dialog).toContainText(/vity 9\.9\.9 (is available|est disponible)/);
+  await expect(dialog).toContainText("e2e what is new");
+  const installBtn = dialog.getByRole("button", { name: /^(Install and restart|Installer et redémarrer)$/ });
+  await installBtn.click();
+  await expect(app.locator("[data-toast]")).toContainText("e2e no download");
+  // Still found, to try again.
+  await expect(installBtn).toBeEnabled();
+  await expect(button).toBeVisible();
+
+  await dialog.getByRole("button", { name: /^(Later|Plus tard)$/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(button).toHaveCount(0);
+  // Settings still has it.
+  await app.locator("[data-nav=settings]").click();
+  const section = app.locator("section").filter({ has: app.getByRole("heading", { name: /^(Updates|Mises à jour)$/ }) });
+  await expect(section.locator("[data-update-said]")).toHaveText(/^vity 9\.9\.9 (is available|est disponible)$/);
+  await expect(section.getByRole("button", { name: /^(See|Voir)$/ })).toBeVisible();
 });
 
 test("the getting-started guide, end to end: from Settings to the welcome note, each step done for real", async ({ app }) => {

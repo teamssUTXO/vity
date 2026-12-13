@@ -12,7 +12,7 @@ export type UpdateState =
   | { kind: "available"; version: string; notes: string }
   | { kind: "installing"; version: string; done: number; total: number | null };
 
-/** `later`: "Later" was picked, the sidebar keeps quiet until the next launch. */
+/** `later`: "Later" was picked, the title bar keeps quiet until the next launch. */
 type Snapshot = { state: UpdateState; later: boolean };
 
 const FIRST_CHECK_MS = 30_000;
@@ -100,7 +100,7 @@ export async function install() {
   }
 }
 
-/** Hides the sidebar's line until vity starts again. */
+/** Hides the title bar's button until vity starts again. */
 export const later = () => set({ later: true });
 
 /** Looks 30 s after launch, then every 6 hours, while the setting is on. Returns the stop. */

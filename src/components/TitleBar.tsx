@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PanelLeft } from "lucide-react";
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
+import { UpdateButton } from "./Update";
 
 // Resolved on click so the UI also renders outside Tauri (plain browser preview).
 const win = () => getCurrentWindow();
@@ -58,7 +59,8 @@ export function TitleBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolea
         </button>
         <Clock />
       </div>
-      <div className="flex h-full">
+      <div className="flex h-full items-center">
+        <UpdateButton />
         <ControlButton label={t("titlebar.minimize")} onClick={() => win().minimize()}>
           <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" /></svg>
         </ControlButton>

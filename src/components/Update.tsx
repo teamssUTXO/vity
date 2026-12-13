@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { CircleArrowUp } from "lucide-react";
 import { useI18n } from "../i18n";
 import { toast } from "../lib/toast";
 import { install, later, useUpdates, type UpdateState } from "../lib/updates";
@@ -82,21 +83,26 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** At the bottom of the sidebar once a newer version is found, until "Later". */
-export function UpdateLine() {
+/**
+ * In the title bar, at the right before the window's buttons, once a newer version
+ * is found: opens its dialog. "Later" hides it until vity starts again.
+ */
+export function UpdateButton() {
   const { t } = useI18n();
   const { state, later: hidden } = useUpdates();
   const [open, setOpen] = useState(false);
   return (
     <>
-      {state.kind === "available" && !hidden && (
-        <p data-update-line className="mt-2 flex items-center gap-1.5 px-2.5 text-[12px] text-muted">
-          <span className="min-w-0 truncate">{t("updates.available", { version: state.version })}</span>
-          <span aria-hidden>·</span>
-          <button type="button" onClick={() => setOpen(true)} className="shrink-0 font-medium text-ink hover:underline">
-            {t("updates.see")}
-          </button>
-        </p>
+      {(state.kind === "available" || state.kind === "installing") && !hidden && (
+        <button
+          type="button"
+          data-update-button
+          onClick={() => setOpen(true)}
+          className="mr-3 flex h-6 items-center gap-1.5 rounded-md border border-line bg-white px-2 text-[12px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-soft"
+        >
+          <CircleArrowUp aria-hidden className="size-3.5 shrink-0" strokeWidth={2} />
+          {t("updates.available", { version: state.version })}
+        </button>
       )}
       {open && <UpdateDialog onClose={() => setOpen(false)} />}
     </>

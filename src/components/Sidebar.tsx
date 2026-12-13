@@ -24,7 +24,6 @@ import { ariaKeys, withKeys, type ShortcutId } from "../lib/shortcuts";
 import { TINT } from "../lib/sessions";
 import { SpaceIcon } from "./SpaceLook";
 import { ConfirmDialog, IconButton, Menu, PageIcon } from "./ui";
-import { UpdateLine } from "./Update";
 
 function NavButton({
   icon,
@@ -344,7 +343,6 @@ export function Sidebar({
           onClick={() => go({ view: "settings" })}
         />
       </nav>
-      <UpdateLine />
     </aside>
   );
 }

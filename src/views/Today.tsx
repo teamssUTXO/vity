@@ -134,10 +134,10 @@ function FitList({
         <div
           ref={form}
           data-fit-form
-          // Enter adds and stays open for the next one (from the notes' search, once its list
-          // is closed); Escape closes. Left with nothing in it, it closes too.
+          // Enter in a field adds and stays open for the next one (in the notes' search, once
+          // its list is closed); Escape closes. Left with nothing in it, it closes too.
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.defaultPrevented) {
+            if (e.key === "Enter" && !e.defaultPrevented && (e.target as HTMLElement).tagName === "INPUT") {
               e.preventDefault();
               void add();
             }

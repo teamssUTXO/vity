@@ -726,6 +726,12 @@ test("Today: a session added to \"to fit in\" takes notes found by their title; 
   await title.press("Enter");
   await expect.poll(async () => (await plannedAs(app, "e2e fit note two"))?.pages.map((p) => p.id)).toEqual([notes[1].id]);
 
+  // Enter on a note's cross takes the note off, and adds nothing.
+  await link("e2e fit note one");
+  await form.getByRole("button", { name: /^(Remove|Retirer) e2e fit note one$/ }).press("Enter");
+  await expect(form.locator("[data-note-link]")).toHaveCount(0);
+  expect(await plannedAs(app, "e2e fit note one")).toBeUndefined();
+
   // Escape closes it.
   await title.press("Escape");
   await expect(form).toHaveCount(0);

@@ -8,7 +8,8 @@
     "build": "tsc && tsc -p e2e && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@daypicker/react": "10.0.2",

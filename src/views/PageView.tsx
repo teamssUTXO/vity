@@ -5,7 +5,7 @@ import { EditorMenu, editorMenuAt } from "../components/EditorMenu";
 import { MarkdownTips } from "../components/MarkdownTips";
 import { NoteSessions } from "../components/NoteSessions";
 import { SpaceIcon } from "../components/SpaceLook";
-import { TableBar } from "../components/TableBar";
+import { TableHandles } from "../components/TableHandles";
 import { Button, IconButton, Menu, STATUS_LOOK, StatusMark } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useBump, useData, useRev } from "../lib/data";
@@ -447,7 +447,7 @@ function PageEditor({ page }: { page: Page }) {
           {editor && menuAt && (
             <EditorMenu editor={editor} at={menuAt} onClose={closeMenu} pickImage={() => imageInput.current?.click()} />
           )}
-          {editor && <TableBar editor={editor} box={bodyRef} />}
+          {editor && <TableHandles editor={editor} box={bodyRef} />}
           <input
             ref={imageInput}
             type="file"

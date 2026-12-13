@@ -296,6 +296,7 @@ export function Popover({
   label,
   className = "",
   around,
+  onOpenChange,
 }: {
   trigger: (props: TriggerProps) => ReactNode;
   children: (close: () => void) => ReactNode;
@@ -306,8 +307,12 @@ export function Popover({
   className?: string;
   /** Opens by this ancestor of the trigger (a selector), so it leaves all of it in view. */
   around?: string;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const changed = useRef(onOpenChange);
+  changed.current = onOpenChange;
+  useEffect(() => changed.current?.(open), [open]);
   const box = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const anchor = useRef<HTMLElement | null>(null);
@@ -376,13 +381,15 @@ export function Menu({
   trigger,
   items,
   align = "right",
+  onOpenChange,
 }: {
   trigger: (props: TriggerProps) => ReactNode;
   items: MenuItem[];
   align?: "left" | "right";
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
-    <Popover trigger={trigger} align={align} role="menu" className={menuPanel}>
+    <Popover trigger={trigger} align={align} role="menu" className={menuPanel} onOpenChange={onOpenChange}>
       {(close) => <MenuItems items={items} close={close} />}
     </Popover>
   );

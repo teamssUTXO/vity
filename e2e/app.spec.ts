@@ -1372,15 +1372,17 @@ test("a right click in a note opens its menu there: cut, copy, paste, and a tabl
   await expect(body.locator("p").first()).toHaveText(/^\s?beta$/);
 });
 
-test("a table goes in from the right click menu, and grows and shrinks from the bar over it", async ({ app }) => {
+test("a table grows from the bars along its edges; a row or a column changes from its grip", async ({ app }) => {
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e table" });
   await invoke(app, "page_update", { id: page.id, patch: { content: "Groceries" } });
   const body = await openNote(app, page.id);
   await rightClickAfter(body.getByText("Groceries"));
   await app.getByRole("menuitem", { name: /^(Insert a table|Insérer un tableau)$/ }).click();
   const rows = body.locator("table tr");
+  const head = rows.first().locator("th");
+  const firstCells = body.locator("table tr > :first-child");
   await expect(rows).toHaveCount(3);
-  await expect(rows.first().locator("th")).toHaveCount(3);
+  await expect(head).toHaveCount(3);
   // The caret waits in the first cell.
   await app.keyboard.type("Fruit");
   await app.keyboard.press("Tab");
@@ -1389,31 +1391,106 @@ test("a table goes in from the right click menu, and grows and shrinks from the 
   await app.keyboard.press("Tab");
   await app.keyboard.type("Pears");
 
-  const bar = app.locator("[data-table-bar]");
-  await expect(bar).toBeVisible();
-  // A row and a column come after the caret's; each goes again from one of its cells.
-  await bar.getByRole("button", { name: /^(Add a row|Ajouter une ligne)$/ }).click();
+  // Nothing shows over the table until the pointer is on it.
+  const handles = app.locator("[data-table-handles]");
+  await app.locator("[data-page-title]").hover();
+  await expect(handles).toHaveCount(0);
+  // A bar along its bottom adds a row, one along its right side a column; the caret goes in.
+  await body.getByText("Pears").hover();
+  await app.getByRole("button", { name: /^(Add a row|Ajouter une ligne)$/ }).click();
   await expect(rows).toHaveCount(4);
-  await rows.nth(2).locator("td").first().click();
-  await bar.getByRole("button", { name: /^(Delete the row|Supprimer la ligne)$/ }).click();
-  await expect(rows).toHaveCount(3);
-  await bar.getByRole("button", { name: /^(Add a column|Ajouter une colonne)$/ }).click();
-  await expect(rows.first().locator("th")).toHaveCount(4);
-  await rows.first().locator("th").nth(1).click();
-  await bar.getByRole("button", { name: /^(Delete the column|Supprimer la colonne)$/ }).click();
-  await expect(rows.first().locator("th")).toHaveCount(3);
+  await app.keyboard.type("Plums");
+  await app.getByRole("button", { name: /^(Add a column|Ajouter une colonne)$/ }).click();
+  await expect(head).toHaveCount(4);
+  await app.keyboard.type("Note");
+  await expect(head).toHaveText(["Fruit", "Qty", "", "Note"]);
+  await expect(firstCells).toHaveText(["Fruit", "Pears", "", "Plums"]);
+
+  // A cell's grips sit on its column's top edge and its row's left edge, clear of the line above.
+  await head.nth(1).hover();
+  const grip = (await app.locator("[data-table-grip=col]").boundingBox())!;
+  const cell = (await head.nth(1).boundingBox())!;
+  const above = await app.evaluate(() => {
+    const range = document.createRange();
+    range.selectNodeContents([...document.querySelectorAll(".prose-vity p")].find((p) => p.textContent === "Groceries")!);
+    return range.getBoundingClientRect().bottom;
+  });
+  expect(grip.y).toBeGreaterThanOrEqual(above);
+  expect(Math.abs(grip.x + grip.width / 2 - (cell.x + cell.width / 2))).toBeLessThanOrEqual(1);
+  await expect(app.locator("[data-table-grip=row]")).toBeVisible();
+
+  /** Opens, from its grip, the menu of the row or the column of a cell; it is outlined meanwhile. */
+  const lineMenu = async (axis: "row" | "col", of: Locator) => {
+    await app.locator("[data-page-title]").hover();
+    await of.hover();
+    await app.locator(`[data-table-grip=${axis}]`).click();
+    await expect(app.locator(`[data-table-line=${axis}]`)).toBeVisible();
+    return app.getByRole("menu");
+  };
+  const pick = async (menu: Locator, name: RegExp) => menu.getByRole("menuitem", { name }).click();
+
+  let menu = await lineMenu("col", head.nth(1));
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    /^(Insert left|Insérer à gauche)$/,
+    /^(Insert right|Insérer à droite)$/,
+    /^(Duplicate|Dupliquer)$/,
+    /^(Clear contents|Effacer le contenu)$/,
+    /^(Delete|Supprimer)$/,
+  ]);
+  await pick(menu, /^(Duplicate|Dupliquer)$/);
+  await expect(head).toHaveText(["Fruit", "Qty", "Qty", "", "Note"]);
+  await pick(await lineMenu("col", head.nth(3)), /^(Delete|Supprimer)$/);
+  await expect(head).toHaveText(["Fruit", "Qty", "Qty", "Note"]);
+  await pick(await lineMenu("col", head.nth(2)), /^(Insert right|Insérer à droite)$/);
+  await app.keyboard.type("Size");
+  await pick(await lineMenu("col", head.nth(2)), /^(Insert left|Insérer à gauche)$/);
+  await app.keyboard.type("Kind");
+  await expect(head).toHaveText(["Fruit", "Qty", "Kind", "Qty", "Size", "Note"]);
+  await pick(await lineMenu("col", head.nth(3)), /^(Clear contents|Effacer le contenu)$/);
+  await expect(head).toHaveText(["Fruit", "Qty", "Kind", "", "Size", "Note"]);
+
+  menu = await lineMenu("row", firstCells.nth(1));
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    /^(Insert above|Insérer au-dessus)$/,
+    /^(Insert below|Insérer en dessous)$/,
+    /^(Duplicate|Dupliquer)$/,
+    /^(Clear contents|Effacer le contenu)$/,
+    /^(Delete|Supprimer)$/,
+  ]);
+  await pick(menu, /^(Duplicate|Dupliquer)$/);
+  await expect(firstCells).toHaveText(["Fruit", "Pears", "Pears", "", "Plums"]);
+  await pick(await lineMenu("row", firstCells.nth(3)), /^(Delete|Supprimer)$/);
+  await pick(await lineMenu("row", firstCells.nth(2)), /^(Clear contents|Effacer le contenu)$/);
+  await expect(firstCells).toHaveText(["Fruit", "Pears", "", "Plums"]);
+  await pick(await lineMenu("row", firstCells.nth(2)), /^(Insert above|Insérer au-dessus)$/);
+  await app.keyboard.type("Figs");
+  await pick(await lineMenu("row", firstCells.nth(1)), /^(Insert below|Insérer en dessous)$/);
+  await app.keyboard.type("Kiwis");
+  await expect(firstCells).toHaveText(["Fruit", "Pears", "Kiwis", "Figs", "", "Plums"]);
   // With the empty line after it, to write on below.
   await expect.poll(saved(app, page.id)).toBe(
-    "Groceries\n\n| Fruit | Qty |     |\n| ----- | --- | --- |\n| Pears |     |     |\n|       |     |     |\n\n",
+    [
+      "Groceries",
+      "",
+      "| Fruit | Qty | Kind |     | Size | Note |",
+      "| ----- | --- | ---- | --- | ---- | ---- |",
+      "| Pears |     |      |     |      |      |",
+      "| Kiwis |     |      |     |      |      |",
+      "| Figs  |     |      |     |      |      |",
+      "|       |     |      |     |      |      |",
+      "| Plums |     |      |     |      |      |",
+      "",
+      "",
+    ].join("\n"),
   );
 
-  // Out of the table, the bar goes; back in, it comes back, and takes the table away.
-  await body.getByText("Groceries").click();
-  await expect(bar).toHaveCount(0);
-  await body.getByText("Pears").click();
-  await bar.getByRole("button", { name: /^(Delete the table|Supprimer le tableau)$/ }).click();
-  await expect(body.locator("table")).toHaveCount(0);
-  await expect.poll(saved(app, page.id)).toBe("Groceries\n\n");
+  // The last column of a table takes the table with it.
+  const single = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e table single" });
+  await invoke(app, "page_update", { id: single.id, patch: { content: "| One |\n| --- |\n| 1   |\n\nAfter" } });
+  const other = await openNote(app, single.id);
+  await pick(await lineMenu("col", other.locator("th")), /^(Delete|Supprimer)$/);
+  await expect(other.locator("table")).toHaveCount(0);
+  await expect.poll(saved(app, single.id)).toBe("After");
 });
 
 /** Pastes into the note an image drawn in the page: a flat one, or noise (heavy as a photo). */

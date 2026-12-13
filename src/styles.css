@@ -190,10 +190,44 @@ kbd {
 .prose-vity .selectedCell {
   background: var(--color-soft-2);
 }
+.prose-vity .note-image {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
 .prose-vity .note-image img {
   display: inline-block;
   max-width: 100%;
   border-radius: 8px;
+}
+/* A pill on each side of an image, while the pointer is on it, to make it wider or narrower. */
+.prose-vity .note-image-handle {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 48px;
+  max-height: 60%;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.prose-vity .note-image-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0 5px;
+  border-radius: 999px;
+  border: 1px solid #fff;
+  background: rgb(10 10 10 / 0.6);
+}
+.prose-vity .note-image-handle[data-image-handle="left"] { left: 4px; }
+.prose-vity .note-image-handle[data-image-handle="right"] { right: 4px; }
+.prose-vity[contenteditable="true"] .note-image:hover .note-image-handle,
+.prose-vity .note-image.resizing .note-image-handle {
+  opacity: 1;
+}
+.prose-vity[contenteditable="false"] .note-image-handle {
+  display: none;
 }
 .prose-vity .note-image.ProseMirror-selectednode img,
 .prose-vity .note-image.ProseMirror-selectednode .note-image-missing {

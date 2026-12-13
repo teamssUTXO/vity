@@ -1615,16 +1615,73 @@ test("an image whose file is gone shows as a box naming it, and stays in the not
 });
 
 /** Stores a small image in vity's folder, as a paste does; returns its link and its file. */
-async function storeImage(app: Page) {
-  const link = await app.evaluate(async () => {
-    const canvas = new OffscreenCanvas(33, 21);
-    canvas.getContext("2d")!.fillRect(0, 0, 33, 21);
-    const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
-    return (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<string> } }).__TAURI_INTERNALS__.invoke("image_save", bytes);
-  });
+async function storeImage(app: Page, width = 33, height = 21) {
+  const link = await app.evaluate(
+    async ([width, height]) => {
+      const canvas = new OffscreenCanvas(width, height);
+      canvas.getContext("2d")!.fillRect(0, 0, width, height);
+      const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
+      return (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<string> } }).__TAURI_INTERNALS__.invoke("image_save", bytes);
+    },
+    [width, height] as const,
+  );
   const { db_path } = await invoke<{ db_path: string }>(app, "get_app_status");
   return { link, file: join(dirname(db_path), "images-dev", link.slice("images/".length)) };
 }
+
+test("an image is resized from the handles on its sides: its width goes in the note's Markdown, its height follows", async ({ app }) => {
+  const { link } = await storeImage(app, 600, 300);
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e resize" });
+  await invoke(app, "page_update", { id: page.id, patch: { content: `Before\n\n![plan](${link})\n\nAfter` } });
+  let body = await openNote(app, page.id);
+  const img = body.locator(".note-image img").first();
+  await expect.poll(() => loadedWidth(img)).toBe(600);
+  const size = async () => {
+    const box = (await img.boundingBox())!;
+    return [Math.round(box.width), Math.round(box.height)];
+  };
+  expect(await size()).toEqual([600, 300]);
+
+  // Its handles show while the pointer is on it.
+  const right = body.locator("[data-image-handle=right]");
+  const left = body.locator("[data-image-handle=left]");
+  await body.getByText("Before").hover();
+  await expect(right).toHaveCSS("opacity", "0");
+  await img.hover();
+  await expect(right).toHaveCSS("opacity", "1");
+  await expect(left).toHaveCSS("opacity", "1");
+
+  /** Drags a handle sideways by `dx` px, in steps, as a hand does. */
+  const drag = async (handle: Locator, dx: number) => {
+    await img.hover();
+    const box = (await handle.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await app.mouse.move(x, y);
+    await app.mouse.down();
+    await app.mouse.move(x + dx, y, { steps: 8 });
+    await app.mouse.up();
+  };
+  await drag(right, -100);
+  expect(await size()).toEqual([500, 250]);
+  await expect.poll(saved(app, page.id)).toBe(`Before\n\n![plan|500](${link})\n\nAfter`);
+  // The left one mirrors it: dragged outwards, the image grows.
+  await drag(left, -40);
+  expect(await size()).toEqual([540, 270]);
+  // Never under 80 px, nor wider than the note.
+  await drag(right, -1000);
+  expect(await size()).toEqual([80, 40]);
+  const column = await body.evaluate((el) => el.clientWidth);
+  await drag(right, column - 80 + 20);
+  expect(await size()).toEqual([column, column / 2]);
+  await expect.poll(saved(app, page.id)).toBe(`Before\n\n![plan|${column}](${link})\n\nAfter`);
+
+  // Opened again, it shows at its width; one written wider than the note fits in it.
+  await invoke(app, "page_update", { id: page.id, patch: { content: `Before\n\n![plan|320](${link})\n\n![wide|3000](${link})` } });
+  await app.locator("[data-nav=today]").click();
+  body = await openNote(app, page.id);
+  await expect.poll(size).toEqual([320, 160]);
+  await expect.poll(async () => Math.round((await body.locator(".note-image img").nth(1).boundingBox())!.width)).toBe(column);
+});
 
 test("an image no note links to goes when its note is deleted for good", async ({ app }) => {
   const { link, file } = await storeImage(app);

@@ -244,6 +244,14 @@ mod tests {
     }
 
     #[test]
+    fn an_image_given_a_width_is_found_all_the_same() {
+        let (a, b) = ("a".repeat(64), "b".repeat(64));
+        // Its width follows its text, as Obsidian writes it; in a table cell, the bar is escaped.
+        let md = format!("![plan|320](images/{a}.webp)\n\n| Photo |\n| --- |\n| ![|80](images/{b}.png) ![x\\|80](images/{a}.gif) |");
+        assert_eq!(refs(&md), vec![format!("{a}.webp"), format!("{b}.png"), format!("{a}.gif")]);
+    }
+
+    #[test]
     fn an_image_goes_once_no_note_links_to_it_and_not_while_a_trashed_one_does() {
         let dir = folder("prune");
         let c = Connection::open_in_memory().unwrap();

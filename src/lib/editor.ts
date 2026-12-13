@@ -50,20 +50,72 @@ const TablePaste = Extension.create({
   },
 });
 
+/** An image's width, after its text as Obsidian writes it: `![a cat|320](images/…)`. */
+const WIDTH = /^(.*)\|([1-9]\d*)$/s;
+/** The narrowest an image is made from its handles. */
+const MIN_WIDTH = 80;
+
 /**
  * An image of the note: its Markdown keeps `images/…`, the page shows it from vity's
- * images folder, and a file gone shows as a quiet box naming it.
+ * images folder, and a file gone shows as a quiet box naming it. A handle on each side
+ * makes it wider or narrower, never past the note's width; with no width given, it
+ * shows as it is, as wide as the note at most.
  */
 const noteImage = (missing: (src: string) => string) =>
   Image.extend({
+    parseMarkdown: (token, h) => {
+      const sized = WIDTH.exec(token.text ?? "");
+      return h.createNode("image", { src: token.href, title: token.title, alt: sized ? sized[1] : token.text, width: sized ? Number(sized[2]) : null });
+    },
+    renderMarkdown: (node) => {
+      const { src, alt, title, width } = node.attrs ?? {};
+      const text = `${alt ?? ""}${width ? `|${width}` : ""}`;
+      return title ? `![${text}](${src ?? ""} "${title}")` : `![${text}](${src ?? ""})`;
+    },
     addNodeView() {
-      return ({ node }) => {
+      return ({ node, view, getPos, editor }) => {
         const dom = document.createElement("span");
         dom.className = "note-image";
+        let current = node;
         let src = "";
+        let img: HTMLImageElement | null = null;
+        const sizeTo = (width: number | null) => img && (img.style.width = width ? `${width}px` : "");
+
+        // Dragged out or in from a handle, the image follows; its width is saved once let go.
+        const resize = (e: MouseEvent, sign: 1 | -1) => {
+          if (e.button !== 0 || !editor.isEditable || !img) return;
+          e.preventDefault();
+          const from = e.clientX;
+          const start = img.getBoundingClientRect().width;
+          const max = view.dom.clientWidth;
+          let width: number | null = null;
+          const move = (ev: MouseEvent) => {
+            width = Math.round(Math.min(max, Math.max(MIN_WIDTH, start + sign * (ev.clientX - from))));
+            sizeTo(width);
+          };
+          const up = () => {
+            window.removeEventListener("mousemove", move);
+            dom.classList.remove("resizing");
+            const pos = getPos();
+            if (width !== null && width !== current.attrs.width && typeof pos === "number") {
+              view.dispatch(view.state.tr.setNodeAttribute(pos, "width", width));
+            }
+          };
+          dom.classList.add("resizing");
+          window.addEventListener("mousemove", move);
+          window.addEventListener("mouseup", up, { once: true });
+        };
+        const handle = (side: "left" | "right") => {
+          const el = document.createElement("span");
+          el.className = "note-image-handle";
+          el.dataset.imageHandle = side;
+          el.addEventListener("mousedown", (e) => resize(e, side === "right" ? 1 : -1));
+          return el;
+        };
+
         const show = (n: typeof node) => {
           src = n.attrs.src ?? "";
-          const img = document.createElement("img");
+          img = document.createElement("img");
           img.src = imageUrl(src);
           img.alt = n.attrs.alt ?? "";
           if (n.attrs.title) img.title = n.attrs.title;
@@ -71,13 +123,15 @@ const noteImage = (missing: (src: string) => string) =>
           img.decoding = "async";
           img.draggable = false;
           img.onerror = () => {
+            img = null;
             const box = document.createElement("span");
             box.className = "note-image-missing";
             box.dataset.imageMissing = src;
             box.textContent = missing(src);
             dom.replaceChildren(box);
           };
-          dom.replaceChildren(img);
+          sizeTo(n.attrs.width);
+          dom.replaceChildren(img, handle("left"), handle("right"));
         };
         show(node);
         return {
@@ -85,8 +139,12 @@ const noteImage = (missing: (src: string) => string) =>
           update: (next) => {
             if (next.type !== node.type) return false;
             if ((next.attrs.src ?? "") !== src) show(next);
+            else sizeTo(next.attrs.width);
+            current = next;
             return true;
           },
+          // The handles are the image's own: a press on one is no click in the text.
+          stopEvent: (e) => e.target instanceof Element && e.target.closest(".note-image-handle") !== null,
         };
       };
     },

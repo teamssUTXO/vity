@@ -655,6 +655,19 @@ mod tests {
     }
 
     #[test]
+    fn an_image_given_a_width_is_listed_all_the_same() {
+        let c = db();
+        let png = b"\x89PNG\r\n\x1a\n resized";
+        let link = crate::images::save(&images_dir(), png).unwrap();
+        let content = format!("![plan|320]({link})");
+        let id = call(&c, "create_note", json!({ "title": "Sized", "content": content })).unwrap()["id"].clone();
+        let note = call(&c, "read_note", json!({ "id": id })).unwrap();
+        assert_eq!(note["images"][0]["link"], link);
+        assert_eq!(std::fs::read(note["images"][0]["path"].as_str().unwrap()).unwrap(), png);
+        assert_eq!(note["content"], content);
+    }
+
+    #[test]
     fn tables_written_over_mcp_stay_as_they_are() {
         let c = db();
         let table = "| Bed | Crop   |\n| --- | ------ |\n| A   | Leeks  |\n| B   | Onions |";

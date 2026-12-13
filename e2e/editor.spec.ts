@@ -81,3 +81,22 @@ test("a line holding an image takes typing", () => {
   expect(typed(`Look ![a cat](${CAT}) here`)).toBe(`Look ![a cat](${CAT}) herex`);
   expect(typed(`![a cat](${CAT})`)).toBe(`![a cat](${CAT})x`);
 });
+
+test("an image's width is kept as Obsidian writes it, after its text, and read as its width", () => {
+  expect(typed("![a|320](images/x.webp)")).toBe("![a|320](images/x.webp)x");
+  expect(typed(`Look ![|80](${DOG} "Rex") here`)).toBe(`Look ![|80](${DOG} "Rex") herex`);
+  // In a table, its bar is escaped, as any bar in a cell.
+  expect(typed(String.raw`| Photo |
+| --- |
+| ![a\|320](images/x.webp) |`)).toBe(String.raw`| Photo                     |
+| ------------------------- |
+| ![a\|320](images/x.webp)x |`);
+  const editor = new Editor({ element: null, extensions: noteExtensions(""), content: "![a|320](images/x.webp) ![b](images/y.webp)", contentType: "markdown" });
+  const images: Record<string, unknown>[] = [];
+  editor.state.doc.descendants((node) => void (node.type.name === "image" && images.push(node.attrs)));
+  editor.destroy();
+  expect(images).toEqual([
+    expect.objectContaining({ src: "images/x.webp", alt: "a", width: 320 }),
+    expect.objectContaining({ src: "images/y.webp", alt: "b", width: null }),
+  ]);
+});

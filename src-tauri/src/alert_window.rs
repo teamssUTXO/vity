@@ -101,6 +101,7 @@ fn read(app: &AppHandle) -> Option<Now> {
     match notes::sweep_trash(&conn, chrono::Utc::now()) {
         Ok(0) => {}
         Ok(_) => {
+            crate::images::clean(&conn);
             let _ = app.emit(sessions_cmd::CHANGED, ());
         }
         Err(e) => eprintln!("[vity] trash: {e}"),

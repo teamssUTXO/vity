@@ -7,6 +7,7 @@ mod bar_window;
 mod db;
 mod hotkey;
 mod i18n;
+mod images;
 mod mcp;
 mod notes;
 mod notes_cmd;
@@ -204,6 +205,10 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::Builder::new().args([HIDDEN_ARG]).build())
         .manage(HotkeyState::default())
+        .register_asynchronous_uri_scheme_protocol(images::SCHEME, |_ctx, request, responder| {
+            let path = request.uri().path().to_string();
+            tauri::async_runtime::spawn_blocking(move || responder.respond(images::serve(&path)));
+        })
         .setup(|app| {
             let conn = db::open().map_err(|e| {
                 let message = format!("Database: {e}");
@@ -264,6 +269,7 @@ pub fn run() {
             open_data_dir,
             data_export,
             data_import,
+            images::image_save,
             set_hotkey,
             pause_hotkey,
             hide_main_window,

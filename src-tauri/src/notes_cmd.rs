@@ -92,7 +92,11 @@ pub fn trash_list(db: State<Db>) -> Result<Vec<PageSummary>> {
 
 #[tauri::command]
 pub fn trash_purge(db: State<Db>, id: Option<i64>) -> Result<()> {
-    with(&db, |c| notes::purge(c, id))
+    with(&db, |c| {
+        notes::purge(c, id)?;
+        crate::images::clean(c);
+        Ok(())
+    })
 }
 
 #[tauri::command]

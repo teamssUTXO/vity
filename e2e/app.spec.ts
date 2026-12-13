@@ -1378,6 +1378,24 @@ test("an image dropped in a note goes where it is dropped, and the caret stays w
   await expect.poll(saved(app, page.id)).toMatch(/^First line!\n\n!\[e2e-drop\]\(images\/[0-9a-f]{64}\.png\)\n\nSecond line$/);
 });
 
+test("a file dropped where a note does not take it stays out of the window", async ({ app }) => {
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e drop away" });
+  await invoke(app, "page_update", { id: page.id, patch: { content: "Text" } });
+  await openNote(app, page.id);
+  // Left to the page, a file dropped opens in the window in place of vity.
+  const kept = await app.evaluate(() => {
+    const send = (type: string, on: Element) => {
+      const data = new DataTransfer();
+      data.items.add(new File(["%PDF-1.7"], "e2e.pdf", { type: "application/pdf" }));
+      const taken = !on.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+      return `${type} ${taken ? "taken" : "left"} ${data.dropEffect}`;
+    };
+    const nav = document.querySelector("nav")!;
+    return [send("dragover", nav), send("drop", nav), send("drop", document.querySelector(".prose-vity")!)];
+  });
+  expect(kept).toEqual(["dragover taken none", "drop taken none", "drop taken none"]);
+});
+
 test("an image whose file is gone shows as a box naming it, and stays in the note's text", async ({ app }) => {
   const gone = `images/${"0".repeat(64)}.png`;
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e missing image" });

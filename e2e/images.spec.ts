@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { imagePlan, imageSize, KEEP_BYTES } from "../src/lib/imageEncode";
 
@@ -48,4 +49,12 @@ test("an image light enough is kept as it came; a heavy or big one goes to WebP,
   expect(imagePlan(size("gif", 4000, 4000), 9_000_000)).toEqual({ keep: true });
   // A format only the browser reads (BMP, AVIF…): encoded, scaled once its size is known.
   expect(imagePlan(null, 50_000)).toEqual({ keep: false });
+});
+
+test("the main window leaves files dropped from the system to the page, so a note takes them", () => {
+  const conf = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
+  const main = conf.app.windows.find((w: { label: string }) => w.label === "main");
+  // On by default, Tauri's own drop takes the files: the page never sees them. A test
+  // in the page cannot tell, its events are made there.
+  expect(main.dragDropEnabled).toBe(false);
 });

@@ -131,6 +131,24 @@ function Shell() {
     };
   }, [bump]);
 
+  // Files dropped from the system reach the page (a note takes images), so one dropped
+  // where nothing takes it is refused here: left alone, it opens in the window in vity's place.
+  useEffect(() => {
+    const files = (e: DragEvent) => e.dataTransfer?.types.includes("Files");
+    const over = (e: DragEvent) => {
+      if (!files(e) || e.defaultPrevented) return;
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = "none";
+    };
+    const drop = (e: DragEvent) => files(e) && e.preventDefault();
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
+
   // The backend asks for a view: "mcp" (tray menu), "today" (the bar) or "page:<id>" (a reminder's note).
   useEffect(() => {
     if (!isTauri()) return;

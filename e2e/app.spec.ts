@@ -1341,6 +1341,28 @@ test("an image pasted in a note shows, is kept in vity's folder, and is there ag
   await expect.poll(() => loadedWidth(body.locator(".note-image img").nth(2))).toBe(1);
 });
 
+test("an image dropped in a note goes where it is dropped, and the caret stays where it was", async ({ app }) => {
+  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e drop" });
+  await invoke(app, "page_update", { id: page.id, patch: { content: "First line\n\nSecond line" } });
+  const body = await openNote(app, page.id);
+  await body.getByText("First line").click();
+  await app.keyboard.press("End");
+  const second = (await body.getByText("Second line").boundingBox())!;
+  await app.evaluate(
+    async ([x, y]) => {
+      const canvas = new OffscreenCanvas(50, 40);
+      canvas.getContext("2d")!.fillRect(0, 0, 50, 40);
+      const data = new DataTransfer();
+      data.items.add(new File([await canvas.convertToBlob({ type: "image/png" })], "e2e-drop.png", { type: "image/png" }));
+      document.querySelector(".prose-vity")!.dispatchEvent(new DragEvent("drop", { dataTransfer: data, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    },
+    [second.x + 1, second.y + second.height / 2] as const,
+  );
+  await expect(body.locator(".note-image img")).toHaveCount(1);
+  await app.keyboard.type("!");
+  await expect.poll(saved(app, page.id)).toMatch(/^First line!\n\n!\[e2e-drop\]\(images\/[0-9a-f]{64}\.png\)\n\nSecond line$/);
+});
+
 test("an image whose file is gone shows as a box naming it, and stays in the note's text", async ({ app }) => {
   const gone = `images/${"0".repeat(64)}.png`;
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e missing image" });

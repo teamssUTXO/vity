@@ -66,7 +66,8 @@ export function insertImages(editor: Editor, files: File[], at: number, failed: 
         content: [{ type: "image", attrs: { src, alt: files[i].name.replace(/\.[^.]*$/, "") } }],
       }));
       // The caret moves past them only if it was left where they go.
-      editor.commands.insertContentAt(mapping.map(at, -1), lines, { updateSelection: mapping.maps.length === 0 });
+      const left = mapping.maps.length === 0 && editor.state.selection.from === at;
+      editor.commands.insertContentAt(mapping.map(at, -1), lines, { updateSelection: left });
     }, failed)
     .finally(() => editor.off("transaction", track));
 }

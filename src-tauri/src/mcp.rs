@@ -8,6 +8,7 @@
 //! `alert_window`) and refreshes. What the AI creates is marked with `source = "mcp"`.
 
 use std::io::{BufRead, Write};
+use std::path::Path;
 
 use chrono::Duration;
 use rusqlite::Connection;
@@ -47,6 +48,7 @@ How to help:
 /// Reads requests from stdin until it closes, answering each on stdout.
 pub fn serve() -> Result<()> {
     let conn = db::open()?;
+    let images = crate::images::dir()?;
     let stdin = std::io::stdin();
     let mut out = std::io::stdout().lock();
     for line in stdin.lock().lines() {
@@ -55,7 +57,7 @@ pub fn serve() -> Result<()> {
             continue;
         }
         let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(msg) => handle(&conn, &msg),
+            Ok(msg) => handle(&conn, &images, &msg),
             Err(e) => Some(error(Value::Null, -32700, &format!("Parse error: {e}"))),
         };
         if let Some(reply) = reply {
@@ -66,7 +68,7 @@ pub fn serve() -> Result<()> {
 }
 
 /// One message in, its answer out; notifications get none.
-fn handle(conn: &Connection, msg: &Value) -> Option<Value> {
+fn handle(conn: &Connection, images: &Path, msg: &Value) -> Option<Value> {
     let id = msg.get("id").cloned();
     let method = msg.get("method").and_then(Value::as_str);
     let params = msg.get("params").cloned().unwrap_or(Value::Null);
@@ -78,7 +80,7 @@ fn handle(conn: &Connection, msg: &Value) -> Option<Value> {
         "initialize" => Ok(initialize(conn, &params)),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": tools() })),
-        "tools/call" => Ok(call_tool(conn, &params)),
+        "tools/call" => Ok(call_tool(conn, images, &params)),
         _ => Err((-32601, format!("Method not found: {method}"))),
     };
     Some(match result {
@@ -108,11 +110,11 @@ fn initialize(conn: &Connection, params: &Value) -> Value {
 }
 
 /// A tool's failure is its result, flagged, so the model reads why and can retry.
-fn call_tool(conn: &Connection, params: &Value) -> Value {
+fn call_tool(conn: &Connection, images: &Path, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
     let empty = Map::new();
     let args = Args(params.get("arguments").and_then(Value::as_object).unwrap_or(&empty));
-    match run(conn, name, &args) {
+    match run(conn, images, name, &args) {
         Ok(out) => json!({ "content": [{ "type": "text", "text": out.to_string() }] }),
         Err(e) => json!({ "content": [{ "type": "text", "text": e }], "isError": true }),
     }
@@ -159,7 +161,7 @@ fn tools() -> Vec<Value> {
             json!({ "query": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } }), &["query"], Kind::Read),
         tool("list_notes", "List notes", "Notes of one space, of the inbox, pinned to the sidebar, or all of them; latest edited first (pinned: in their order).",
             json!({ "space_id": id("A space's id; leave out to use `in`"), "in": { "type": "string", "enum": ["inbox", "pinned", "all"], "default": "inbox" } }), &[], Kind::Read),
-        tool("read_note", "Read a note", "A note's Markdown text, status, tags, space, and the sessions planned for it.", json!({ "id": id("The note's id") }), &["id"], Kind::Read),
+        tool("read_note", "Read a note", "A note's Markdown text, status, tags, space, the sessions planned for it, and the images it shows, each with the path of its file to open.", json!({ "id": id("The note's id") }), &["id"], Kind::Read),
         tool("create_note", "Create a note", "Creates a note (Markdown). An idea gets status \"idea\". Without space_id it lands in the inbox.",
             json!({ "title": { "type": "string" }, "content": { "type": "string", "description": "Markdown" }, "space_id": id("Its space; leave out for the inbox"), "status": status, "tags": tags }),
             &["title"], Kind::Write),
@@ -196,7 +198,7 @@ fn tools() -> Vec<Value> {
     ]
 }
 
-fn run(conn: &Connection, name: &str, a: &Args) -> Result<Value> {
+fn run(conn: &Connection, images: &Path, name: &str, a: &Args) -> Result<Value> {
     let now = local_now();
     let today = &now[..10];
     match name {
@@ -226,8 +228,19 @@ fn run(conn: &Connection, name: &str, a: &Args) -> Result<Value> {
             let id = a.id("id")?;
             let page = notes::get_page(conn, id)?;
             let planned = sessions::list_for_page(conn, id)?;
+            let shows: Vec<Value> = crate::images::refs(&page.content)
+                .into_iter()
+                .map(|name| {
+                    let link = format!("{}{name}", crate::images::PREFIX);
+                    match images.join(name) {
+                        file if file.exists() => json!({ "link": link, "path": db::shown(&file) }),
+                        _ => json!({ "link": link, "missing": true }),
+                    }
+                })
+                .collect();
             let mut out = to_value(page)?;
             out["sessions"] = planned.iter().map(session).collect();
+            out["images"] = shows.into();
             Ok(out)
         }
         "create_note" => {
@@ -515,8 +528,15 @@ mod tests {
         conn
     }
 
+    /// The images folder the tests' notes use, of its own.
+    fn images_dir() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("vity-mcp-images-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
     fn ask(c: &Connection, id: i64, method: &str, params: Value) -> Value {
-        handle(c, &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })).unwrap()
+        handle(c, &images_dir(), &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })).unwrap()
     }
 
     /// A tool's answer: its JSON, or its error text.
@@ -536,7 +556,7 @@ mod tests {
         assert_eq!(newer["result"]["protocolVersion"], PROTOCOLS[0]);
         assert!(db::get_setting(&c, CLIENT_KEY).unwrap().unwrap().contains("An MCP client"), "the last one to connect");
 
-        assert!(handle(&c, &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
+        assert!(handle(&c, &images_dir(), &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
         assert_eq!(ask(&c, 3, "ping", Value::Null)["result"], json!({}));
         assert_eq!(ask(&c, 4, "nope", Value::Null)["error"]["code"], -32601);
 
@@ -615,5 +635,33 @@ mod tests {
         assert_eq!((destructive("update_note"), destructive("rewrite_note")), (json!(false), json!(true)));
         let id = call(&c, "create_note", json!({ "title": "List", "content": "- eggs" })).unwrap()["id"].clone();
         assert_eq!(call(&c, "rewrite_note", json!({ "id": id, "content": "- milk" })).unwrap()["content"], "- milk");
+    }
+
+    #[test]
+    fn a_note_s_images_are_listed_with_the_file_a_client_opens() {
+        let c = db();
+        let png = b"\x89PNG\r\n\x1a\n raised beds";
+        let link = crate::images::save(&images_dir(), png).unwrap();
+        let gone = format!("images/{}.png", "0".repeat(64));
+        let content = format!("![plan]({link})\n\nThen ![]({gone})");
+        let id = call(&c, "create_note", json!({ "title": "Beds", "content": content })).unwrap()["id"].clone();
+        let note = call(&c, "read_note", json!({ "id": id })).unwrap();
+        let listed = note["images"].as_array().unwrap();
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0]["link"], link);
+        assert_eq!(std::fs::read(listed[0]["path"].as_str().unwrap()).unwrap(), png);
+        assert_eq!(listed[1], json!({ "link": gone, "missing": true }));
+        assert_eq!(note["content"], content, "the text as written");
+    }
+
+    #[test]
+    fn tables_written_over_mcp_stay_as_they_are() {
+        let c = db();
+        let table = "| Bed | Crop   |\n| --- | ------ |\n| A   | Leeks  |\n| B   | Onions |";
+        let id = call(&c, "create_note", json!({ "title": "Plan", "content": table })).unwrap()["id"].clone();
+        assert_eq!(call(&c, "read_note", json!({ "id": id })).unwrap()["content"], table);
+        let more = "| Month | Task |\n| ----- | ---- |\n| May   | Sow  |";
+        assert_eq!(call(&c, "update_note", json!({ "id": id, "append": more })).unwrap()["content"], format!("{table}\n\n{more}"));
+        assert_eq!(call(&c, "rewrite_note", json!({ "id": id, "content": more })).unwrap()["content"], more);
     }
 }

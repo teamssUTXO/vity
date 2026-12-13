@@ -31,12 +31,16 @@ pub fn db_path() -> Result<PathBuf, String> {
 /// LocalCache; Explorer, outside the package, only sees them there. Windows tells
 /// where an open file really is.
 pub fn shown_db_path() -> Result<PathBuf, String> {
-    let path = db_path()?;
+    Ok(shown(&db_path()?))
+}
+
+/// Where a file of vity's folder really is, for another program to open it (see above).
+pub fn shown(path: &std::path::Path) -> PathBuf {
     #[cfg(windows)]
-    if let Some(real) = std::fs::File::open(&path).ok().and_then(|f| final_path(&f)) {
-        return Ok(real);
+    if let Some(real) = std::fs::File::open(path).ok().and_then(|f| final_path(&f)) {
+        return real;
     }
-    Ok(path)
+    path.to_path_buf()
 }
 
 #[cfg(windows)]

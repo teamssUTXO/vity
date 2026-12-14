@@ -23,6 +23,8 @@ export const SHORTCUTS = {
   goInbox: { keys: "Ctrl+5", label: "nav.inbox", group: "goTo" },
   goSettings: { keys: "Ctrl+,", label: "nav.settings", group: "goTo" },
   add: { keys: "N", label: "shortcuts.add", group: "page" },
+  /** Handled by the session open in its card or panel (see useSessionDraft), outside a field. */
+  deleteSession: { keys: "Delete", label: "shortcuts.deleteSession", group: "page" },
   calToday: { keys: "T", label: "calendar.today", group: "calendar" },
   calPrev: { keys: "ArrowLeft", label: "calendar.prev", group: "calendar" },
   calNext: { keys: "ArrowRight", label: "calendar.next", group: "calendar" },

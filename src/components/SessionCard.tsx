@@ -47,7 +47,8 @@ export function SessionCard({
   );
   useFloating(anchor, d.box, true, open.below ? { align: "right", gap: 8 } : { side: "beside", gap: 10 });
   const title = useRef<HTMLInputElement>(null);
-  useEffect(() => title.current?.focus(), []);
+  // A new one, to name; one that exists opens to read, the focus on the card, so Delete deletes it.
+  useEffect(() => (session ? d.box.current : title.current)?.focus(), []);
   const startable = session?.state === "planned" && session.day === todayIso() && day && !d.dirty;
 
   return (
@@ -57,9 +58,10 @@ export function SessionCard({
         role="dialog"
         aria-label={session ? session.title : t("session.new")}
         data-session-card={session?.id ?? "new"}
+        tabIndex={-1}
         onKeyDown={d.onEnter}
         // Off screen until placed by its anchor.
-        className="animate-pop fixed -top-[9999px] left-0 z-50 flex w-[320px] flex-col gap-3 rounded-2xl border border-line bg-white p-3.5 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.22),0_2px_6px_rgba(0,0,0,0.05)]"
+        className="animate-pop fixed -top-[9999px] left-0 z-50 flex w-[320px] flex-col gap-3 rounded-2xl border border-line bg-white p-3.5 outline-none shadow-[0_16px_40px_-12px_rgba(0,0,0,0.22),0_2px_6px_rgba(0,0,0,0.05)]"
       >
         <div className="flex items-center gap-2">
           <ColorDot picked={d.draft.color} auto={d.auto} onPick={(color) => d.set({ color })} dot="size-3" button="size-6 -m-1.5" />
@@ -96,7 +98,7 @@ export function SessionCard({
               {t("session.more")}
             </button>
             {session && (
-              <IconButton label={t("session.delete")} data-session-delete onClick={() => (session.series_id ? d.setAsk("delete") : d.deleting(false))}>
+              <IconButton label={t("session.delete")} data-session-delete onClick={d.trash}>
                 <Trash2 />
               </IconButton>
             )}

@@ -285,6 +285,7 @@ export const en = {
   "shortcuts.search": "Search",
   "shortcuts.help": "Show keyboard shortcuts",
   "shortcuts.add": "New session or reminder",
+  "shortcuts.deleteSession": "Delete the open session",
   "shortcuts.anywhere": "Anywhere",
   "shortcuts.page": "On Today, Calendar and Reminders",
   "shortcuts.periods": "Calendar and Review",
@@ -308,6 +309,7 @@ export const en = {
   "key.shift": "Shift",
   "key.esc": "Esc",
   "key.enter": "Enter",
+  "key.delete": "Delete",
   // Alerts
   "alerts.message": "Message",
   "alerts.messagePlaceholder": "What should vity remind you of?",
@@ -382,6 +384,7 @@ export const en = {
   "toast.planned": "Planned: {title}, {when}",
   "toast.moved": "{title} → {when}",
   "toast.saved": "Session saved",
+  "toast.deleted": "Deleted: {title}",
   "session.delete": "Delete session",
   "session.deleteConfirm": "The time worked on it goes with it.",
   "session.carried": "From {day}",

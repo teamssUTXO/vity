@@ -138,7 +138,7 @@ export function SessionEditor({
             </span>
             <span className="ml-auto flex items-center gap-1.5">
               {session && (
-                <IconButton label={t("session.delete")} data-session-delete onClick={() => (session.series_id ? d.setAsk("delete") : d.deleting(false))}>
+                <IconButton label={t("session.delete")} data-session-delete onClick={d.trash}>
                   <Trash2 />
                 </IconButton>
               )}

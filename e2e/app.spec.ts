@@ -918,6 +918,61 @@ test("Today: a dropped block shows where it lands at once, keeps its length; dra
   await expect.poll(times).toBe("22:45–23:45");
 });
 
+test("Delete deletes the session open in its card, with Undo; typing in its title, it types", async ({ app }) => {
+  type Kept = Session & { day: string; color: Color | null };
+  const s = await invoke<Kept>(app, "session_create", {
+    input: { title: "e2e delete key", day: day(0), start: null, end: null, color: "teal", page_ids: [], alert_start: false, alert_end: false },
+  });
+  const there = async () => (await invoke<Kept[]>(app, "sessions_list", { from: day(0), to: day(0) })).filter((x) => x.title === "e2e delete key");
+  await app.locator("[data-nav=today]").click();
+  const row = () => app.locator("[data-fit]", { hasText: "e2e delete key" });
+  const card = app.locator("[data-session-card]");
+  const title = card.locator("[data-session-title]");
+
+  // Open to read: the card holds the focus, not its title.
+  await row().click({ position: { x: 60, y: 12 } });
+  await expect(card).toBeFocused();
+  // In its title, Delete deletes a letter, and the session stays.
+  await title.click();
+  await app.keyboard.press("Home");
+  await app.keyboard.press("Delete");
+  await expect(title).toHaveValue("2e delete key");
+  expect(await there()).toHaveLength(1);
+  await app.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+
+  // Opened again, Delete deletes it; Undo brings it back as it was.
+  await row().click({ position: { x: 60, y: 12 } });
+  await expect(card).toBeFocused();
+  await app.keyboard.press("Delete");
+  await expect(card).toHaveCount(0);
+  await expect(row()).toHaveCount(0);
+  expect(await there()).toHaveLength(0);
+  await expect(app.locator("[data-toast]")).toContainText(/(Deleted|Supprimée) ?: e2e delete key/);
+  await app.locator("[data-toast-undo]").click();
+  await expect(row()).toBeVisible();
+  const [back] = await there();
+  expect([back.day, back.start, back.end, back.color, back.state]).toEqual([s.day, s.start, s.end, "teal", "planned"]);
+
+  // A block of the day, opened: the same.
+  const at = new Date().getHours() < 22 ? ["22:00", "23:00"] : ["06:00", "07:00"];
+  const timed = await invoke<Session>(app, "session_create", {
+    input: { title: "e2e delete block", day: day(0), start: at[0], end: at[1], color: null, page_ids: [], alert_start: false, alert_end: false },
+  });
+  await app.reload();
+  await app.locator(`[data-agenda] [data-session-block="${timed.id}"]`).click();
+  await expect(app.locator(`[data-session-card="${timed.id}"]`)).toBeFocused();
+  await app.keyboard.press("Delete");
+  await expect(app.locator(`[data-session-block="${timed.id}"]`)).toHaveCount(0);
+  await expect(app.locator("[data-toast]")).toContainText("e2e delete block");
+
+  // The shortcuts help lists it, by the key's name on the keyboard.
+  await app.keyboard.press("?");
+  const help = app.locator("[data-shortcuts] dl > div", { hasText: /^(Delete the open session|Supprimer la session ouverte)/ });
+  await expect(help.locator("kbd")).toHaveText(/^(Delete|Suppr)$/);
+  await app.keyboard.press("Escape");
+});
+
 test("Today: a session opens to read in its card, the day keeping its width; Save shows once changed", async ({ app }) => {
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e quick note" });
   const s = await invoke<Session>(app, "session_create", {

@@ -270,6 +270,7 @@ export const fr: Messages = {
   "shortcuts.search": "Rechercher",
   "shortcuts.help": "Voir les raccourcis clavier",
   "shortcuts.add": "Nouvelle session ou nouveau rappel",
+  "shortcuts.deleteSession": "Supprimer la session ouverte",
   "shortcuts.anywhere": "Partout",
   "shortcuts.periods": "Calendrier et Bilan",
   "shortcuts.page": "Dans Aujourd'hui, Calendrier et Rappels",
@@ -292,6 +293,7 @@ export const fr: Messages = {
   "key.shift": "Maj",
   "key.esc": "Échap",
   "key.enter": "Entrée",
+  "key.delete": "Suppr",
   // Alertes
   "alerts.message": "Message",
   "alerts.messagePlaceholder": "Tu veux penser à quoi ?",
@@ -366,6 +368,7 @@ export const fr: Messages = {
   "toast.planned": "Prévue : {title}, {when}",
   "toast.moved": "{title} → {when}",
   "toast.saved": "Session enregistrée",
+  "toast.deleted": "Supprimée : {title}",
   "session.delete": "Supprimer la session",
   "session.deleteConfirm": "Le temps travaillé dessus part avec elle.",
   "session.carried": "Du {day}",

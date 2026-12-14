@@ -4,6 +4,7 @@ import { useI18n } from "../i18n";
 import { useBump, useData } from "../lib/data";
 import { notes } from "../lib/notes";
 import { useRoute } from "../lib/route";
+import { SHORTCUTS, matches } from "../lib/shortcuts";
 import {
   formatDuration,
   fromMin,
@@ -192,11 +193,14 @@ export function useSessionDraft(open: EditorOpen, onClose: () => void, onDraft?:
       setBusy(false);
     }
   };
+  // Deleted, with a way back when it comes back as it was: no series, no time worked.
   const remove = async (following: boolean) => {
     if (!session) return;
     await sessions.remove(session.id, following);
     bump();
     onClose();
+    const back = !session.series_id && !session.worked_secs;
+    toast(t("toast.deleted", { title: session.title }), back ? () => sessions.create(inputOf(session)) : undefined);
   };
   // Opening a note leaves it: what changed is saved first.
   const openNote = (p: NoteRef) => {
@@ -204,6 +208,24 @@ export function useSessionDraft(open: EditorOpen, onClose: () => void, onDraft?:
     void save();
   };
   const deleting = (following: boolean) => (session?.worked_secs ? setConfirm(following) : void remove(following));
+  /** Its bin, or Delete: for a session of a series, asks which ones first. */
+  const trash = () => (session?.series_id ? setAsk("delete") : deleting(false));
+  const trashed = useRef(trash);
+  trashed.current = trash;
+  // Delete (Suppr) deletes the session open here, unless it is typed in a field, a list or the note.
+  useEffect(() => {
+    if (!session || confirm !== null || ask) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || !matches(e, SHORTCUTS.deleteSession.keys)) return;
+      const at = e.target as HTMLElement | null;
+      if (at?.closest("input, textarea, select, [contenteditable=true], [role=menu], [role=listbox]")) return;
+      if (document.querySelector("[aria-modal=true]")) return;
+      e.preventDefault();
+      trashed.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [session, confirm, ask]);
   const cancelAsk = () => {
     setAsk(null);
     then.current = null;
@@ -221,7 +243,7 @@ export function useSessionDraft(open: EditorOpen, onClose: () => void, onDraft?:
   return {
     box, session, draft, pages, setPages, repeat, setRepeat, error, busy, ask, setAsk, cancelAsk, confirm, setConfirm,
     nudge, started, timed, dirty, auto,
-    set, setDay, setTimed, setStart, save, remove, deleting, openNote, onEnter,
+    set, setDay, setTimed, setStart, save, remove, deleting, trash, openNote, onEnter,
     /** For "more options": the editor goes on from here. */
     state: (): DraftState => ({ input: draft, pages, repeat }),
   };

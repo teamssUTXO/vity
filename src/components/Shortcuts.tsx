@@ -6,11 +6,12 @@ import { IconButton, useEscape } from "./ui";
 
 /** A shortcut's keys, one cap each. */
 export function Keys({ id, className = "" }: { id: ShortcutId; className?: string }) {
+  const { t } = useI18n();
   return (
     <span className={`inline-flex shrink-0 items-center gap-1 ${className}`}>
       {keyLabels(SHORTCUTS[id].keys).map((k) => (
         <kbd key={k} className="min-w-[22px] text-center">
-          {k}
+          {k === "Delete" ? t("key.delete") : k}
         </kbd>
       ))}
     </span>

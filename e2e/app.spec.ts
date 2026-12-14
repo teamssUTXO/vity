@@ -2097,12 +2097,24 @@ test("Settings › Updates: the version running, up to date until a newer one is
 
   // A look that gets no answer (a dev build has no release server, like a computer
   // offline) tries again, then gives up without a word: still up to date.
+  // Its arrows turn like a loader while it looks, and stop once it is over.
+  const turning = () => check.locator("svg").evaluate((el) => el.getAnimations().some((a) => a.playState === "running"));
   await checkNow(app);
   await expect(check).toHaveAttribute("aria-busy", "true");
+  await expect.poll(turning).toBe(true);
   await expect(said).toHaveText(/^(Up to date|À jour)$/);
   await expect(check).toHaveAttribute("aria-busy", "false", { timeout: 20_000 });
+  await expect.poll(turning).toBe(false);
   await expect(said).toHaveText(/^(Up to date|À jour)$/);
   await expect(section).not.toContainText(/Did not work|Ça n'a pas marché|error/i);
+  // With less motion asked for, they stay still.
+  restore.push(() => app.emulateMedia({ reducedMotion: null }));
+  await app.emulateMedia({ reducedMotion: "reduce" });
+  await checkNow(app);
+  await expect(check).toHaveAttribute("aria-busy", "true");
+  expect(await turning()).toBe(false);
+  await expect(check).toHaveAttribute("aria-busy", "false", { timeout: 20_000 });
+  await app.emulateMedia({ reducedMotion: null });
 
   const look = section.getByRole("switch", { name: /^(Look for new versions|Chercher les nouvelles versions)$/ });
   await expect(look).toHaveAttribute("aria-checked", "true");

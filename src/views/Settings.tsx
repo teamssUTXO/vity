@@ -304,6 +304,23 @@ function General({ status, onRestartGuide, onShortcuts }: { status: AppStatus | 
   );
 }
 
+/**
+ * The arrows of "Check now": they turn like a loader while it looks, and once it
+ * is over they end their turn rather than snap back. With less motion asked for,
+ * they stay still (styles.css).
+ */
+function CheckIcon({ turning }: { turning: boolean }) {
+  const [spin, setSpin] = useState(turning);
+  if (turning && !spin) setSpin(true);
+  return (
+    <RefreshCw
+      aria-hidden
+      onAnimationIteration={() => !turning && setSpin(false)}
+      className={`size-[14px] ${spin ? "animate-spin" : ""}`}
+    />
+  );
+}
+
 /** The version running, what a check found, and whether vity looks by itself. */
 function UpdatesSection({ status }: { status: AppStatus | null }) {
   const { t } = useI18n();
@@ -338,7 +355,7 @@ function UpdatesSection({ status }: { status: AppStatus | null }) {
                 disabled={!status || status.dev || checking || state.kind === "installing"}
                 onClick={() => void checkNow()}
               >
-                <RefreshCw aria-hidden className={`size-[14px] ${checking ? "animate-spin" : ""}`} />
+                <CheckIcon turning={checking} />
                 {t("settings.updatesCheck")}
               </Button>
             )

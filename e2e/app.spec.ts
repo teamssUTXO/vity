@@ -932,7 +932,8 @@ test("Today: a session opens to read in its card, the day keeping its width; Sav
   const width = async () => (await agenda.boundingBox())!.width;
   const before = await width();
   const openIt = async () => {
-    await app.locator(`[data-fit="${s.id}"]`).click({ position: { x: 12, y: 12 } });
+    // Its row, past its colour dot (which opens its colours).
+    await app.locator(`[data-fit="${s.id}"]`).click({ position: { x: 60, y: 12 } });
     await expect(title).toHaveValue("e2e quick look");
   };
 
@@ -941,7 +942,7 @@ test("Today: a session opens to read in its card, the day keeping its width; Sav
   await expect(save).toHaveCount(0);
   expect(await width()).toBe(before);
   // Its date picks from a calendar shown whole, not cut by the panel.
-  await editor.locator("button[aria-expanded]").first().click();
+  await editor.locator("button[aria-expanded]:not([data-session-color])").first().click();
   await expect(editor.locator("[role=dialog]")).toBeInViewport({ ratio: 1 });
   await app.keyboard.press("Escape");
   await expect(editor.locator("[role=dialog]")).toHaveCount(0);

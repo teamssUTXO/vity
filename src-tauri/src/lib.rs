@@ -7,6 +7,7 @@ mod bar_window;
 mod db;
 mod hotkey;
 mod i18n;
+mod icon;
 mod images;
 mod mcp;
 mod notes;
@@ -229,6 +230,9 @@ pub fn run() {
             let locale = read_locale(&db);
             app.manage(db);
 
+            if let Some(main) = app.get_webview_window(window::MAIN) {
+                icon::set_for(&main.as_ref().window());
+            }
             let handle = app.handle().clone();
             // The clock: moves sessions along, rings, and shows the bar.
             alert_window::start(&handle);
@@ -256,14 +260,14 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(|win, event| {
+        .on_window_event(|win, event| match event {
             // The close button sends the app back to the tray; "Quit" lives in the tray menu.
-            if win.label() == window::MAIN {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    window::hide(win.app_handle());
-                }
+            WindowEvent::CloseRequested { api, .. } if win.label() == window::MAIN => {
+                api.prevent_close();
+                window::hide(win.app_handle());
             }
+            WindowEvent::ScaleFactorChanged { .. } => icon::set_for(win),
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             get_app_status,

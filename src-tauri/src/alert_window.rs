@@ -244,7 +244,9 @@ pub fn build(app: &AppHandle, label: &str, hash: &str) -> Option<WebviewWindow> 
         // The card and the bar float on screen, and leave the focus where it is.
         window = window.transparent(true).focused(false);
     }
-    window.build().ok()
+    let window = window.build().ok()?;
+    crate::icon::set_for(&window.as_ref().window());
+    Some(window)
 }
 
 /// Shows a window, unless it is a full-screen one and calls no longer take the

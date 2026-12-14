@@ -53,8 +53,8 @@ pub fn create(app: &App, locale: Locale, shortcut: &str) -> tauri::Result<()> {
             }
         });
 
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
+    if let Some(icon) = crate::icon::tray(app) {
+        builder = builder.icon(icon);
     }
     builder.build(app)?;
     app.manage(TrayMenu { open, mcp, quit });

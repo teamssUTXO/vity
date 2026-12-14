@@ -38,6 +38,8 @@
       "nsis": {
         "languages": ["French", "English"],
         "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
         "installerHooks": "./windows/installer-hooks.nsh"
       }
     },

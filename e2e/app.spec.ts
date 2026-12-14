@@ -1427,6 +1427,43 @@ test("the MCP page plays what an assistant can do, one example after another", a
   await expect(app.locator("[data-mcp-use=remind]")).toHaveAttribute("aria-selected", "true", { timeout: 12_000 });
 });
 
+test("the MCP page with nothing from an assistant yet: one assistant's mark, then the next slides in", async ({ app }) => {
+  // The activity is emptied in the page only: the app answers mcp_status without it.
+  await app.locator("[data-nav=today]").click();
+  await app.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = async (input, init) => {
+      const res = await real(input, init);
+      if (!String(input).endsWith("/mcp_status")) return res;
+      return new Response(JSON.stringify({ ...(await res.json()), activity: [] }), { headers: res.headers });
+    };
+  });
+  // The mark that sits in the frame ("" while two slide past each other).
+  const inFrame = () =>
+    app.evaluate(() => {
+      const frame = document.querySelector("[data-mcp-reel]")!.getBoundingClientRect();
+      const marks = [...document.querySelectorAll<HTMLElement>("[data-mcp-reel] [data-logo]")];
+      return marks.find((m) => Math.abs(m.getBoundingClientRect().top - frame.top) < 1)?.dataset.logo ?? "";
+    });
+
+  await app.locator("[data-nav=mcp]").click();
+  await expect(app.getByRole("img", { name: "Claude, ChatGPT, Gemini, DeepSeek, Mistral" })).toBeVisible();
+  await expect.poll(inFrame).toBe("Claude");
+  await expect.poll(inFrame, { timeout: 5_000 }).toBe("ChatGPT");
+
+  // With less motion asked for, the first one stays.
+  await app.emulateMedia({ reducedMotion: "reduce" });
+  try {
+    await app.locator("[data-nav=today]").click();
+    await app.locator("[data-nav=mcp]").click();
+    await expect.poll(inFrame).toBe("Claude");
+    await app.waitForTimeout(4_500);
+    expect(await inFrame()).toBe("Claude");
+  } finally {
+    await app.emulateMedia({ reducedMotion: null });
+  }
+});
+
 test("with reduced motion, an example on the MCP page shows played already", async ({ app }) => {
   await app.emulateMedia({ reducedMotion: "reduce" });
   try {

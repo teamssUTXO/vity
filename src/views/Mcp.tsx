@@ -1,6 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { ArrowRight, BellPlus, CalendarPlus, Check, ChevronDown, FolderTree, Lightbulb, LoaderCircle, RotateCw, Search, Sparkles } from "lucide-react";
+import claude from "@lobehub/icons-static-svg/icons/claude-color.svg";
+import deepseek from "@lobehub/icons-static-svg/icons/deepseek-color.svg";
+import gemini from "@lobehub/icons-static-svg/icons/gemini-color.svg";
+import mistral from "@lobehub/icons-static-svg/icons/mistral-color.svg";
+import openai from "@lobehub/icons-static-svg/icons/openai.svg";
+import { ArrowRight, BellPlus, CalendarPlus, Check, ChevronDown, FolderTree, Lightbulb, LoaderCircle, RotateCw, Search } from "lucide-react";
 import { Logo } from "../components/TitleBar";
 import { Button, Segmented } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -577,9 +582,7 @@ function Activity({ status, error, onRetry }: { status: McpStatus | undefined; e
   } else if (made.length === 0) {
     body = (
       <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-line px-6 py-14 text-center">
-        <span aria-hidden className="grid size-10 place-items-center rounded-xl bg-soft text-muted [&>svg]:size-[18px]">
-          <Sparkles />
-        </span>
+        <AssistantReel />
         <div className="flex max-w-[380px] flex-col gap-1">
           <span className="font-medium">{t("mcp.emptyTitle")}</span>
           <span className="text-[13px] leading-relaxed text-muted">{t("mcp.emptyText")}</span>
@@ -640,6 +643,55 @@ function Activity({ status, error, onRetry }: { status: McpStatus | undefined; e
     <PageSection id="mcp-activity" title={t("mcp.sectionActivity")} action={filters}>
       {body}
     </PageSection>
+  );
+}
+
+/** Assistants that can connect, by their own marks (Lobe Icons, MIT). */
+const ASSISTANTS = [
+  { name: "Claude", logo: claude },
+  { name: "ChatGPT", logo: openai },
+  { name: "Gemini", logo: gemini },
+  { name: "DeepSeek", logo: deepseek },
+  { name: "Mistral", logo: mistral },
+];
+
+/** How long each mark stays, its slide included. */
+const REEL_MS = 3_500;
+
+/**
+ * The marks of assistants that can connect, one at a time: each stays three seconds, then
+ * slides down out of the frame as the next comes in from the top. Only the one leaving and
+ * the one coming move; the others wait above, out of sight. With less motion asked for,
+ * the first one stays.
+ */
+function AssistantReel() {
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    if (reducedMotion()) return;
+    const timer = window.setInterval(() => setAt((i) => (i + 1) % ASSISTANTS.length), REEL_MS);
+    return () => clearInterval(timer);
+  }, []);
+  const leaving = (at + ASSISTANTS.length - 1) % ASSISTANTS.length;
+
+  return (
+    <span
+      role="img"
+      aria-label={ASSISTANTS.map((a) => a.name).join(", ")}
+      data-mcp-reel
+      className="relative size-10 overflow-hidden rounded-xl bg-soft"
+    >
+      {ASSISTANTS.map((a, i) => (
+        <span
+          key={a.name}
+          aria-hidden
+          data-logo={a.name}
+          className={`absolute inset-0 grid place-items-center ${i === at || i === leaving ? "transition-transform duration-500 ease-out" : ""}`}
+          style={{ transform: i === at ? "none" : i === leaving ? "translateY(100%)" : "translateY(-100%)" }}
+        >
+          <img src={a.logo} alt="" className="size-[22px]" />
+        </span>
+      ))}
+    </span>
   );
 }
 

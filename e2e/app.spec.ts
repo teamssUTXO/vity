@@ -1406,16 +1406,41 @@ test("the MCP page plays what an assistant can do, one example after another", a
   await expect(app.getByRole("tablist", { name: /Examples|Exemples/ }).getByRole("tab")).toHaveCount(5);
   await expect(app.locator("[data-mcp-use=capture]")).toHaveAttribute("aria-selected", "true");
 
-  // Picked, an example plays: what it made lands in the card of where it writes.
+  // Picked, an example plays in the chat: each tool it calls lights up the card it writes
+  // to while it runs, then shows checked; what it made comes under the reply, with its kind.
   await app.locator("[data-mcp-use=plan]").click();
-  const made = /Work on the report|Avancer le rapport/;
-  await expect(app.locator("[data-mcp-out=sessions]")).toContainText(made, { timeout: 8_000 });
-  await expect(app.locator("[data-mcp-out=notes]")).not.toContainText(made);
+  const chat = app.locator("[data-mcp-transcript=plan]");
+  await expect(app.locator("[data-mcp-out=sessions][data-lit]")).toBeVisible({ timeout: 8_000 });
+  const made = chat.locator("[data-mcp-chat-made=session]");
+  await expect(made).toBeVisible();
+  await expect(made).toContainText(/Work on the report|Avancer le rapport/, { timeout: 8_000 });
+  await expect(made).toContainText("Session");
+  await expect(chat.locator("[data-mcp-tool]")).toHaveText(["vity · get_today", "vity · list_sessions", "vity · plan_session"]);
+  await expect(chat.locator("[data-mcp-tool][data-state=done]")).toHaveCount(3);
+  // The cards on the right only light up: they hold nothing, and rest once it is done.
+  await expect(app.locator("[data-mcp-out]")).toHaveText(["Notes", /Spaces|Espaces/, "Sessions", /Reminders|Rappels/]);
+  await expect(app.locator("[data-mcp-out][data-lit]")).toHaveCount(0);
 
   // The arrows go from one example to the next; left alone, the next one follows.
   await app.keyboard.press("ArrowRight");
   await expect(app.locator("[data-mcp-use=find]")).toHaveAttribute("aria-selected", "true");
   await expect(app.locator("[data-mcp-use=remind]")).toHaveAttribute("aria-selected", "true", { timeout: 12_000 });
+});
+
+test("with reduced motion, an example on the MCP page shows played already", async ({ app }) => {
+  await app.emulateMedia({ reducedMotion: "reduce" });
+  try {
+    await app.locator("[data-nav=mcp]").click();
+    await app.locator("[data-mcp-use=remind]").click();
+    // Played, it takes over six seconds: here it is all there at once.
+    const chat = app.locator("[data-mcp-transcript=remind]");
+    await expect(chat.locator("[data-mcp-chat-made][data-state=done]")).toHaveCount(2, { timeout: 2_000 });
+    await expect(chat.locator("[data-mcp-tool][data-state=done]")).toHaveCount(3, { timeout: 2_000 });
+    await expect(chat).toContainText(/Two reminders set|Deux rappels posés/, { timeout: 2_000 });
+    await expect(app.locator("[data-mcp-out][data-lit]")).toHaveCount(0);
+  } finally {
+    await app.emulateMedia({ reducedMotion: null });
+  }
 });
 
 /** Opens a note from the inbox's list. */

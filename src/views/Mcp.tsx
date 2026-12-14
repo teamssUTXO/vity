@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { ArrowRight, BellPlus, CalendarPlus, ChevronDown, FolderTree, Lightbulb, RotateCw, Search, Sparkles } from "lucide-react";
+import { ArrowRight, BellPlus, CalendarPlus, Check, ChevronDown, FolderTree, Lightbulb, LoaderCircle, RotateCw, Search, Sparkles } from "lucide-react";
 import { Logo } from "../components/TitleBar";
 import { Button, Segmented } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -21,11 +21,11 @@ type Out = "notes" | "spaces" | "sessions" | "reminders";
 /** A kind's colour as a mark: a dot, a beam, a card lit up. */
 const MARK: Record<Kind, string> = { note: "var(--color-info)", session: "var(--color-ok)", reminder: TINT.amber.ink };
 
-const OUTS: { id: Out; color: string; tint: string }[] = [
-  { id: "notes", color: MARK.note, tint: "bg-info-bg" },
-  { id: "spaces", color: "var(--color-ink)", tint: "bg-soft" },
-  { id: "sessions", color: MARK.session, tint: "bg-ok-bg" },
-  { id: "reminders", color: MARK.reminder, tint: "bg-warn-bg" },
+const OUTS: { id: Out; color: string }[] = [
+  { id: "notes", color: MARK.note },
+  { id: "spaces", color: "var(--color-ink)" },
+  { id: "sessions", color: MARK.session },
+  { id: "reminders", color: MARK.reminder },
 ];
 
 /** The vity tools an example calls, and the card each one touches. */
@@ -43,11 +43,9 @@ const TOOL_OUT = {
 } as const satisfies Record<string, Out>;
 type Tool = keyof typeof TOOL_OUT;
 
-const KIND_OUT: Record<Kind, Out> = { note: "notes", session: "sessions", reminder: "reminders" };
-
 /**
- * One thing to ask, played back: the request, the tools the assistant calls on it (each
- * lights its card up in turn), its answer, and what it made, shown in its card.
+ * One thing to ask, played back in the chat: the request, the tools the assistant calls
+ * on it (each lights its card up while it runs), its answer, and what it made.
  */
 type Use = {
   id: "capture" | "plan" | "find" | "remind" | "organize";
@@ -141,30 +139,14 @@ const USE_MS = 10_000;
 
 /**
  * What it can do, in one piece: the examples as tabs across the top; the one on show
- * types its request in a chat on the left, a line runs from it to vity, then on to the
- * cards of what vity writes. Each tool it calls lights its card up; the answer comes,
- * and what it made shows in its card. Examples follow one another; picking one plays
- * it and goes on from there.
+ * plays in a chat on the left, joined by a line to vity, then on to the cards of what
+ * vity writes. Examples follow one another; picking one plays it and goes on from there.
  */
 function Uses() {
   const { t } = useI18n();
   const [at, setAt] = useState(0);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const use = USES[at];
-  const ask = t(`mcp.use.${use.id}.ask`);
-  const reply = t(`mcp.use.${use.id}.reply`);
-  const shown = useReplay(use, ask);
-
-  // While it works, the card of the tool it just called; once done, where it wrote.
-  const lit = new Set<Out>(
-    shown.reply
-      ? use.made.length
-        ? use.made.map((m) => KIND_OUT[m.kind])
-        : [TOOL_OUT[use.tools[use.tools.length - 1]]]
-      : shown.tools
-        ? [TOOL_OUT[use.tools[shown.tools - 1]]]
-        : [],
-  );
 
   const onKey = (e: KeyboardEvent) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -218,14 +200,22 @@ function Uses() {
         })}
       </div>
 
-      <Stage use={use} ask={ask} reply={reply} shown={shown} lit={lit} />
+      <Stage use={use} />
     </div>
   );
 }
 
-/** The chat, vity, and the cards it writes to, joined by lines measured from the boxes. */
-function Stage({ use, ask, reply, shown, lit }: { use: Use; ask: string; reply: string; shown: Replay; lit: ReadonlySet<Out> }) {
+/**
+ * The chat, vity, and the cards it writes to, joined by lines measured from the boxes.
+ * While a tool runs, the card it touches lights up.
+ */
+function Stage({ use }: { use: Use }) {
   const { t } = useI18n();
+  const ask = t(`mcp.use.${use.id}.ask`);
+  const reply = t(`mcp.use.${use.id}.reply`);
+  const frame = useReplay(use, ask.length, words(reply).length);
+  const running = frame.tools.indexOf("run");
+  const lit: Out | null = running < 0 ? null : TOOL_OUT[use.tools[running]];
   const box = useRef<HTMLDivElement>(null);
   const chat = useRef<HTMLDivElement>(null);
   const hub = useRef<HTMLSpanElement>(null);
@@ -252,13 +242,11 @@ function Stage({ use, ask, reply, shown, lit }: { use: Use; ask: string; reply: 
       ]);
     };
     measure();
-    // A card growing with what was made, or the page resizing, moves the ends.
+    // The page resizing moves the ends.
     const watch = new ResizeObserver(measure);
     for (const n of [el, chat.current, ...cards.current]) if (n) watch.observe(n);
     return () => watch.disconnect();
   }, []);
-
-  const made = (out: Out) => (shown.reply ? use.made.filter((m) => KIND_OUT[m.kind] === out) : []);
 
   return (
     <div
@@ -274,7 +262,7 @@ function Stage({ use, ask, reply, shown, lit }: { use: Use; ask: string; reply: 
       <svg aria-hidden className="pointer-events-none absolute inset-0 hidden size-full overflow-visible @[760px]:block">
         {paths.map((d, i) => {
           const out = i === 0 ? null : OUTS[i - 1];
-          const on = out !== null && lit.has(out.id);
+          const on = out !== null && lit === out.id;
           return (
             <g key={i}>
               <path d={d} fill="none" stroke={on ? "var(--color-line-strong)" : "var(--color-line)"} strokeWidth={1.5} />
@@ -293,16 +281,16 @@ function Stage({ use, ask, reply, shown, lit }: { use: Use; ask: string; reply: 
         })}
       </svg>
 
+      {/* Every example sits in the chat, the others hidden, so it keeps the height of the
+          longest one: nothing on the page moves while they play. */}
       <div
         ref={chat}
         aria-hidden
-        className="relative flex min-h-[300px] flex-col justify-center gap-[18px] rounded-[18px] border border-line bg-white p-7 shadow-[0_10px_30px_-18px_rgba(0,0,0,0.25)]"
+        className="relative grid min-h-[300px] items-center rounded-[18px] border border-line bg-white p-7 shadow-[0_10px_30px_-18px_rgba(0,0,0,0.25)] [&>*]:col-start-1 [&>*]:row-start-1"
       >
-        <p className="max-w-[85%] self-end rounded-[16px_16px_4px_16px] bg-ink px-3.5 py-2.5 text-[14px] leading-relaxed text-white">
-          {ask.slice(0, shown.chars)}
-          {shown.chars < ask.length && <span className="mcp-caret" />}
-        </p>
-        {shown.reply && <p className="vity-rise text-[15px] leading-relaxed">{reply}</p>}
+        {USES.map((u) => (
+          <Transcript key={u.id} use={u} frame={u === use ? frame : null} />
+        ))}
       </div>
 
       <span aria-hidden className="relative hidden place-items-center @[760px]:grid">
@@ -313,12 +301,13 @@ function Stage({ use, ask, reply, shown, lit }: { use: Use; ask: string; reply: 
 
       <div aria-hidden className="relative grid grid-cols-2 items-start gap-3 @[760px]:flex @[760px]:flex-col @[760px]:items-stretch">
         {OUTS.map((out, i) => {
-          const on = lit.has(out.id);
+          const on = lit === out.id;
           return (
             <div
               key={out.id}
               ref={(n) => void (cards.current[i] = n)}
               data-mcp-out={out.id}
+              data-lit={on || undefined}
               className="rounded-[14px] border bg-white px-3 py-2.5 shadow-[0_2px_12px_-8px_rgba(0,0,0,0.25)] transition-[border-color,box-shadow,transform] duration-300"
               style={
                 on
@@ -330,16 +319,6 @@ function Stage({ use, ask, reply, shown, lit }: { use: Use; ask: string; reply: 
                 <span className="size-2 rounded-full" style={{ background: out.color }} />
                 {t(`mcp.flow.${out.id}`)}
               </span>
-              {made(out.id).map((m, j) => (
-                <span
-                  key={j}
-                  className={`vity-rise mt-2 ml-4 flex flex-col rounded-lg px-2 py-1.5 text-[12.5px] ${out.tint}`}
-                  style={{ animationDelay: `${j * 120}ms` }}
-                >
-                  {t(m.title)}
-                  <span className="text-[11.5px] text-muted">{t(m.detail)}</span>
-                </span>
-              ))}
             </div>
           );
         })}
@@ -348,26 +327,152 @@ function Stage({ use, ask, reply, shown, lit }: { use: Use; ask: string; reply: 
   );
 }
 
-type Replay = { chars: number; tools: number; reply: boolean };
+/**
+ * One example in the chat: the ask, a pill for each tool called, the reply, and a card
+ * for each thing made. With no `frame` it is hidden, at its full length.
+ */
+function Transcript({ use, frame }: { use: Use; frame: Frame | null }) {
+  const { t } = useI18n();
+  const ask = t(`mcp.use.${use.id}.ask`);
+  const reply = words(t(`mcp.use.${use.id}.reply`));
+  const f = frame ?? frameAt(use, ask.length, reply.length, Infinity);
 
-/** How far an example's playback has got: letters typed, tools called, answer shown. */
-function useReplay(use: Use, ask: string): Replay {
-  const [shown, setShown] = useState<Replay>({ chars: 0, tools: 0, reply: false });
+  return (
+    <div data-mcp-transcript={frame ? use.id : undefined} className={`flex flex-col gap-4 ${frame ? "" : "invisible"}`}>
+      <p className="max-w-[85%] self-end rounded-[16px_16px_4px_16px] bg-ink px-3.5 py-2.5 text-[14px] leading-relaxed text-white">
+        {ask.slice(0, f.chars)}
+        {f.chars < ask.length && <span className="mcp-caret" />}
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {use.tools.map((tool, i) => (
+          <span
+            key={i}
+            data-mcp-tool={tool}
+            data-state={f.tools[i]}
+            className={`inline-flex items-center gap-1.5 rounded-full bg-soft px-2.5 py-1 font-mono text-[11.5px] text-muted [&>svg]:size-3 ${
+              f.tools[i] === "wait" ? "invisible" : "vity-rise"
+            }`}
+          >
+            {f.tools[i] === "done" ? <Check /> : <LoaderCircle className="animate-spin" />}
+            vity · {tool}
+          </span>
+        ))}
+      </div>
+      {/* Written word by word, in the room the whole reply takes. */}
+      <p className="text-[15px] leading-relaxed">
+        {reply.map((w, i) => (
+          <span key={i} className={i < f.words ? "animate-fade" : "opacity-0"}>
+            {w}
+          </span>
+        ))}
+      </p>
+      {use.made.length > 0 && (
+        <div className="flex flex-col gap-2">
+          {use.made.map((m, i) => (
+            <MadeCard key={i} made={m} step={f.made[i]} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Something the example made, in the chat: a skeleton first, then its title, detail and kind. */
+function MadeCard({ made, step }: { made: Use["made"][number]; step: Step }) {
+  const { t } = useI18n();
+  return (
+    <div
+      data-mcp-chat-made={made.kind}
+      data-state={step}
+      className={`flex items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5 shadow-[0_2px_12px_-8px_rgba(0,0,0,0.25)] ${
+        step === "wait" ? "invisible" : "vity-rise"
+      }`}
+    >
+      <span className="size-2 shrink-0 rounded-full" style={{ background: MARK[made.kind] }} />
+      {step === "done" ? (
+        <>
+          <span className="animate-fade flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-[13.5px] leading-5 font-medium">{t(made.title)}</span>
+            <span className="truncate text-[12px] leading-4 text-muted">{t(made.detail)}</span>
+          </span>
+          <span className={`animate-fade shrink-0 rounded-full px-2 py-px text-[12px] font-medium ${BADGE[made.kind]}`}>
+            {t(`mcp.kind.${made.kind}`)}
+          </span>
+        </>
+      ) : (
+        <span className="flex flex-1 animate-pulse flex-col">
+          <span className="flex h-5 items-center">
+            <span className="h-2.5 w-3/5 rounded bg-soft-2" />
+          </span>
+          <span className="flex h-4 items-center">
+            <span className="h-2 w-1/3 rounded bg-soft" />
+          </span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A step of the playback: not yet, under way (a tool running, a thing made as a skeleton), done. */
+type Step = "wait" | "run" | "done";
+
+/** How far an example's playback has got: letters of the ask, each tool, words of the reply, each thing made. */
+type Frame = { chars: number; tools: Step[]; words: number; made: Step[] };
+
+/** A reply's words, each with the space after it, so they join back as written. */
+const words = (s: string) => s.split(/(?<= )/);
+
+const TOOL_MS = 500;
+const SKELETON_MS = 700;
+
+/**
+ * When each step of an example plays, in ms from its start: the ask types itself, each
+ * tool runs, the reply writes itself word by word, then each thing made shows.
+ */
+function timeline(use: Use, letters: number, wordCount: number) {
+  const letter = (n: number) => 200 + n * 22;
+  const tool = (i: number) => letter(letters) + 300 + i * (TOOL_MS + 150);
+  const word = (n: number) => tool(use.tools.length) + n * 45;
+  const made = (i: number) => word(wordCount) + 250 + i * 150;
+  return { letter, tool, word, made };
+}
+
+/** The playback `ms` after its start. */
+function frameAt(use: Use, letters: number, wordCount: number, ms: number): Frame {
+  const at = timeline(use, letters, wordCount);
+  const step = (from: number, length: number): Step => (ms < from ? "wait" : ms < from + length ? "run" : "done");
+  const count = (n: number, time: (k: number) => number) => {
+    let k = 0;
+    while (k < n && time(k + 1) <= ms) k++;
+    return k;
+  };
+  return {
+    chars: count(letters, at.letter),
+    tools: use.tools.map((_, i) => step(at.tool(i), TOOL_MS)),
+    words: count(wordCount, at.word),
+    made: use.made.map((_, i) => step(at.made(i), SKELETON_MS)),
+  };
+}
+
+/** Plays an example from its start, one step at a time; with reduced motion, it is played already. */
+function useReplay(use: Use, letters: number, wordCount: number): Frame {
+  const [clock, setClock] = useState({ use, ms: 0 });
+  const still = reducedMotion();
   useEffect(() => {
-    if (reducedMotion()) {
-      setShown({ chars: ask.length, tools: use.tools.length, reply: true });
-      return;
-    }
-    setShown({ chars: 0, tools: 0, reply: false });
-    const timers: number[] = [];
-    const at = (ms: number, f: () => void) => timers.push(window.setTimeout(f, ms));
-    for (let c = 1; c <= ask.length; c++) at(200 + c * 22, () => setShown((s) => ({ ...s, chars: c })));
-    const toolsAt = 500 + ask.length * 22;
-    use.tools.forEach((_, i) => at(toolsAt + i * 520, () => setShown((s) => ({ ...s, tools: i + 1 }))));
-    at(toolsAt + use.tools.length * 520 + 120, () => setShown((s) => ({ ...s, reply: true })));
+    if (still) return;
+    setClock({ use, ms: 0 });
+    const at = timeline(use, letters, wordCount);
+    const upTo = (n: number, time: (k: number) => number) => Array.from({ length: n }, (_, k) => time(k + 1));
+    const beats = [
+      ...upTo(letters, at.letter),
+      ...use.tools.flatMap((_, i) => [at.tool(i), at.tool(i) + TOOL_MS]),
+      ...upTo(wordCount, at.word),
+      ...use.made.flatMap((_, i) => [at.made(i), at.made(i) + SKELETON_MS]),
+    ];
+    const timers = beats.map((ms) => window.setTimeout(() => setClock({ use, ms }), ms));
     return () => timers.forEach(clearTimeout);
-  }, [use, ask]);
-  return shown;
+  }, [use, letters, wordCount, still]);
+  return frameAt(use, letters, wordCount, still ? Infinity : clock.use === use ? clock.ms : 0);
 }
 
 /** Which assistant connected last, and the way to Settings to connect one. */

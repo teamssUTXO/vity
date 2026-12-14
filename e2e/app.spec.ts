@@ -1174,6 +1174,32 @@ test("drag a note from a list onto a space in the sidebar", async ({ app }) => {
   await expect(row).toHaveCount(0);
 });
 
+test("the sidebar: a line always sets the inbox apart, from the spaces or from the word that there are none", async ({ app }) => {
+  const sidebar = app.locator("aside", { has: app.locator("[data-nav=settings]") });
+  const inbox = sidebar.locator('[data-drop-place="inbox"]');
+  const line = sidebar.locator("[data-spaces-line]");
+  /** Top to bottom, each under the one before. */
+  const inOrder = async (...items: Locator[]) => {
+    const boxes = await Promise.all(items.map(async (l) => (await l.boundingBox())!));
+    return boxes.every((b, i) => i === 0 || b.y >= boxes[i - 1].y + boxes[i - 1].height);
+  };
+
+  // With spaces: the inbox, the line, the spaces.
+  const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e line space" });
+  await app.reload();
+  await expect(sidebar.locator(`[data-drop-place="${space.id}"]`)).toBeVisible();
+  const first = sidebar.locator("nav [data-drop-place]").nth(1);
+  expect(await inOrder(inbox, line, first)).toBe(true);
+
+  // With none yet: the inbox, the line, the word that there are none.
+  await standIn(app, "spaces_list", []);
+  await app.reload();
+  const none = sidebar.locator("[data-spaces-empty]");
+  await expect(none).toHaveText(/^(No spaces yet|Aucun espace)/);
+  await expect(line).toBeVisible();
+  expect(await inOrder(inbox, line, none)).toBe(true);
+});
+
 test("a note pinned from its list shows in the sidebar, opens from there and is unpinned there", async ({ app }) => {
   const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e pinned note" });
   await app.reload();
@@ -1960,6 +1986,25 @@ test("the days a note stays in the trash are set in Settings and told in the tra
 });
 
 /**
+ * Stands in for a command of the app (a Rust one, or a plugin's) where the page
+ * calls it, until the test ends: it answers `body`, or fails with it.
+ */
+async function standIn(app: Page, cmd: string, body: unknown, ok = true) {
+  restore.push(() => app.unroute(`http://ipc.localhost/${encodeURIComponent(cmd)}`));
+  await app.route(`http://ipc.localhost/${encodeURIComponent(cmd)}`, (route) =>
+    route.fulfill({
+      headers: {
+        "Content-Type": "application/json",
+        "Tauri-Response": ok ? "ok" : "error",
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers": "Tauri-Response",
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+/**
  * Looks for a new version now, as the installed build does at launch: through the
  * page's own src/lib/updates.ts (the one it loaded, at the URL it loaded it from).
  */
@@ -2018,21 +2063,8 @@ test("a newer version shows as a button at the right of the title bar: it opens 
   // vity 9.9.9, whose download fails. Installing marks the next start, and unmarks
   // it on failure.
   restore.push(() => invoke(app, "updates_show_next", { show: false }));
-  restore.push(() => app.unrouteAll());
-  const updater = (cmd: string, ok: boolean, body: unknown) =>
-    app.route(`http://ipc.localhost/plugin%3Aupdater%7C${cmd}`, (route) =>
-      route.fulfill({
-        headers: {
-          "Content-Type": "application/json",
-          "Tauri-Response": ok ? "ok" : "error",
-          "Access-Control-Allow-Origin": "*",
-          "Access-Control-Expose-Headers": "Tauri-Response",
-        },
-        body: JSON.stringify(body),
-      }),
-    );
-  await updater("check", true, { rid: -1, currentVersion: "0.0.0", version: "9.9.9", body: "e2e what is new", rawJson: {} });
-  await updater("download_and_install", false, "e2e no download");
+  await standIn(app, "plugin:updater|check", { rid: -1, currentVersion: "0.0.0", version: "9.9.9", body: "e2e what is new", rawJson: {} });
+  await standIn(app, "plugin:updater|download_and_install", "e2e no download", false);
   await checkNow(app);
 
   const button = app.locator("header [data-update-button]");

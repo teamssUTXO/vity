@@ -307,8 +307,8 @@ export function Sidebar({
             onClick={() => go({ view: "place", place: "inbox" })}
             trailing={<Count n={inbox.length} />}
           />
-          {/* A short, light line: the inbox apart from the spaces. */}
-          {spaces.length > 0 && <div aria-hidden className="mx-6 my-1.5 h-px bg-line/60" />}
+          {/* A short, light line: the inbox apart from the spaces, or from the word that there are none yet. */}
+          <div aria-hidden data-spaces-line className="mx-6 my-1.5 h-px bg-line/60" />
           {spaces.map((s) => (
             <SpaceItem key={s.id} space={s} active={inPlace(s.id)} />
           ))}
@@ -326,7 +326,7 @@ export function Sidebar({
             </div>
           )}
           {!creating && spaces.length === 0 && (
-            <p className="px-2.5 pt-1 text-[13px] leading-snug text-muted">{t("nav.spacesEmpty")}</p>
+            <p data-spaces-empty className="px-2.5 text-[13px] leading-snug text-muted">{t("nav.spacesEmpty")}</p>
           )}
         </nav>
       </div>

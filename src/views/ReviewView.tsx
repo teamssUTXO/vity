@@ -291,7 +291,7 @@ function ByDay({ days, stacks, today }: { days: string[]; stacks: Slice[][]; tod
             role="listitem"
             tabIndex={i === Math.min(stop, days.length - 1) ? 0 : -1}
             data-review-day={d}
-            aria-label={`${formatDay(d, intl)}: ${formatDuration(t, secs[i])}`}
+            aria-label={t("common.labelled", { label: formatDay(d, intl), value: formatDuration(t, secs[i]) })}
             className={`group flex h-full flex-1 cursor-default flex-col items-center justify-end gap-1.5 rounded-t-lg outline-offset-2 ${
               d === today ? "bg-linear-to-t from-soft to-transparent" : ""
             }`}
@@ -376,7 +376,7 @@ function BySeries({ series }: { series: Series[] }) {
                 <span
                   key={x.id}
                   role="img"
-                  aria-label={`${formatDay(x.day, intl)}: ${t(`session.state.${x.state}`)}`}
+                  aria-label={t("common.labelled", { label: formatDay(x.day, intl), value: t(`session.state.${x.state}`) })}
                   title={`${formatDay(x.day, intl)} · ${t(`session.state.${x.state}`)}`}
                   style={{
                     ...nth(i),

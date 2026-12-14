@@ -144,6 +144,7 @@ export const fr: Messages = {
   "common.delete": "Supprimer",
   "common.restore": "Restaurer",
   "common.untitled": "Sans titre",
+  "common.labelled": "{label} : {value}",
   "common.justNow": "à l'instant",
   "common.pagesOne": "1 note",
   "common.pagesOther": "{count} notes",

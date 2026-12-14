@@ -151,6 +151,7 @@ export const en = {
   "common.delete": "Delete",
   "common.restore": "Restore",
   "common.untitled": "Untitled",
+  "common.labelled": "{label}: {value}",
   "common.justNow": "just now",
   "common.pagesOne": "1 note",
   "common.pagesOther": "{count} notes",

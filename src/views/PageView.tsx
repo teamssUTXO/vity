@@ -158,7 +158,7 @@ function StatusPicker({ status, onChange }: { status: Status | null; onChange: (
             type="button"
             {...p}
             data-page-status={status}
-            aria-label={`${t("page.status")}: ${t(`pageStatus.${status}`)}`}
+            aria-label={t("common.labelled", { label: t("page.status"), value: t(`pageStatus.${status}`) })}
             className="inline-flex h-7 items-center gap-1 rounded-md border border-line pr-1.5 pl-2 transition-colors hover:bg-soft"
           >
             <StatusMark status={status} className="text-[13px] text-ink" />

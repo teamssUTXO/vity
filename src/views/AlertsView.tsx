@@ -86,7 +86,7 @@ function RepeatMenu({ value, onChange }: { value: Recurrence | null; onChange: (
           type="button"
           {...p}
           aria-haspopup="menu"
-          aria-label={`${t("alerts.repeat")}: ${t(REPEAT_LABEL[value ?? "none"])}`}
+          aria-label={t("common.labelled", { label: t("alerts.repeat"), value: t(REPEAT_LABEL[value ?? "none"]) })}
           data-alert-repeat
           className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] transition-colors hover:bg-soft aria-expanded:bg-soft"
         >

@@ -7,10 +7,19 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies and build output
 node_modules
 dist
 dist-ssr
 *.local
+*.tsbuildinfo
+.vite/
+vite.config.ts.timestamp-*
+.eslintcache
+
+# Rust (src-tauri/.gitignore ignores target/)
+**/*.rs.bk
+*.pdb
 
 # Editor directories and files
 .vscode/*
@@ -23,13 +32,28 @@ dist-ssr
 *.sln
 *.sw?
 
+# Windows
+Thumbs.db
+[Dd]esktop.ini
+
 # Local Claude Code config
 .claude/
 
-# Playwright
+# Tests
 test-results/
 playwright-report/
+blob-report/
+playwright/.cache/
+coverage/
 
-# Updater signing keys never belong here; the release build writes its updater config itself.
+# Secrets never belong here: updater signing keys and their passwords,
+# certificates, environment files. The release build writes its updater config itself.
 *.key
+*.password
+*.pem
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example
 src-tauri/updater.conf.json

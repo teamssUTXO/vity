@@ -1,77 +1,121 @@
-# vity
+<p align="center">
+  <img src="src-tauri/icons/icon.png" width="104" alt="vity">
+</p>
 
-Capture an idea in a second, fit your work into your day, and let vity tell you when to start and when to stop. Notes, sessions and reminders for Windows, driven by your AI assistant over MCP. Everything stays on your PC.
+<h1 align="center">vity</h1>
 
-- `Alt + Space` (or the shortcut you pick) shows vity over any app.
-- Starts with Windows and lives in the notification area.
-- Looks for new versions and installs them when you say so. That is the only time vity goes online, and you can turn it off in Settings › Updates.
-- Local data: `%APPDATA%\vity\vity.db` (development builds use `vity-dev.db`).
-- English and French, picked from Windows at first launch.
+<p align="center">
+  <b>Notes, day sessions and reminders for Windows, driven by your AI assistant.</b><br>
+  Capture an idea in a second, fit your work into your day, and let vity tell you when to start and when to stop.
+</p>
 
-## Development
+<p align="center">
+  <a href="https://github.com/teamssUTXO/vity/releases/latest"><img src="https://img.shields.io/github/v/release/teamssUTXO/vity?style=flat-square&color=0A0A0A&label=release" alt="Latest release"></a>
+  <a href="https://github.com/teamssUTXO/vity/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/teamssUTXO/vity/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/MCP-ready-6366F1?style=flat-square" alt="MCP ready">
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-16A34A?style=flat-square" alt="MIT license"></a>
+</p>
 
-Requirements: Rust stable (MSVC), Visual Studio Build Tools 2022, Node 20+, pnpm, WebView2.
+<p align="center">
+  <b>English</b> · <a href="README.fr.md">Français</a>
+</p>
 
-```powershell
-pnpm install
-pnpm tauri dev
-```
+<p align="center">
+  <a href="#features">Features</a> •
+  <a href="#download">Download</a> •
+  <a href="#your-ai-assistant-mcp">AI assistant</a> •
+  <a href="#privacy">Privacy</a> •
+  <a href="CONTRIBUTING.md">Build from source</a> •
+  <a href="#license">License</a>
+</p>
 
-A development build keeps its data in `%APPDATA%\vity`, or in the folder `VITY_DATA_DIR` names (a full path), for example outside AppData: `$env:VITY_DATA_DIR="D:\vity-dev"; pnpm tauri dev`. An MCP client running the dev build (`src-tauri\target\debug\vity.exe --mcp`) needs the same variable in its `env`. Installed builds ignore it.
+<p align="center">
+  <img src="docs/readme/en/demo.gif" width="100%" alt="vity: the day, the week, a note and the MCP page">
+</p>
 
-`pnpm icons` redraws every icon size from `src-tauri\icons\app-icon.svg`.
+## Features
 
-Rust core tests:
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Your day at a glance</h3>
+      <p>The session under way, what comes next and what is still to fit in. Start, take a break, finish: vity counts the time.</p>
+      <img src="docs/readme/en/today.png" alt="Today">
+    </td>
+    <td width="50%" valign="top">
+      <h3>Plan by dragging</h3>
+      <p>Draw a session on the week, drop a note on a day, move a block to another hour. Year, month and week views.</p>
+      <img src="docs/readme/en/week.png" alt="The week">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Notes in Markdown</h3>
+      <p>Spaces, status and tags, checklists, tables, images. Each note shows the sessions that move it forward.</p>
+      <img src="docs/readme/en/note.png" alt="A note">
+    </td>
+    <td width="50%" valign="top">
+      <h3>Reminders you can't miss</h3>
+      <p>A soft chime when a session starts, a card in the corner, or the whole screen for what really matters.</p>
+      <img src="docs/readme/en/alert.png" alt="An important reminder">
+    </td>
+  </tr>
+</table>
 
-```powershell
-cd src-tauri; cargo test
-```
+### And also
 
-Windows installer (NSIS):
+- **`Alt + Space`** shows vity over any app, or the shortcut you pick.
+- **`Ctrl + K`** finds any note by its words and jumps anywhere.
+- **Review** of the week: time per space, per hour, how each series held.
+- Starts with Windows and waits in the notification area.
+- Backups as a zip, images included.
+- English and French, picked from Windows.
 
-```powershell
-pnpm tauri build
-```
+## Download
 
-Share only the installers the Release workflow builds (`.github/workflows/release.yml`): a local build keeps your Windows user folder in the paths of Rust's error messages.
+Get the installer (`vity_x.y.z_x64-setup.exe`) from the **[latest release](https://github.com/teamssUTXO/vity/releases/latest)**. Windows 10 and 11, no admin rights needed.
 
-## AI assistants (MCP)
+> [!NOTE]
+> The installer is not code signed yet, so Windows SmartScreen may warn you: click **More info**, then **Run anyway**.
 
-`vity.exe --mcp` is an MCP server on stdio over the same database: an AI client
-starts it when it needs it, vity does not have to be open. Its tools read and
-write notes, spaces, sessions and reminders; the running app shows the changes
-at once. Settings › AI assistants gives the exact command, for example:
+vity looks for new versions on its own and installs them when you say so.
+
+## Your AI assistant (MCP)
+
+<img src="docs/readme/en/mcp.png" alt="The MCP page" width="100%">
+
+vity comes with an [MCP](https://modelcontextprotocol.io) server: Claude, or any assistant that speaks MCP, can write down your ideas, find your notes, plan sessions and set reminders, right where you do. vity does not even have to be open.
+
+**Settings › AI assistants** gives the exact setup for your client. With Claude Code:
 
 ```powershell
 claude mcp add --scope user vity -- "%LOCALAPPDATA%\vity\vity.exe" --mcp
 ```
 
-The MCP page (sidebar) shows the last client connected and what it created.
+<details>
+<summary>The tools your assistant gets</summary>
 
-## Stack
+| Notes | Spaces | Sessions | Reminders |
+| :--- | :--- | :--- | :--- |
+| `create_note` `read_note` `update_note` `rewrite_note` `search_notes` `list_notes` `trash_note` | `list_spaces` `create_space` | `get_today` `list_sessions` `plan_session` `update_session` `delete_session` | `create_reminder` `list_reminders` `delete_reminder` |
 
-Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusqlite, WAL).
+</details>
 
-## Testing
+The MCP page shows the last assistant connected and everything it made.
 
-- `cargo test` in `src-tauri` covers the Rust core: database, notes, sessions, reminders, backups, MCP server. Runs in CI with `pnpm build` (type check of the app and e2e, then frontend build), see `.github/workflows/ci.yml`.
-- `pnpm test` (Vitest, a second or two): frontend logic with no app, the Markdown the editor writes back, the words under Today's greeting, how an image is read and kept. Runs in CI too.
-- `pnpm e2e` (local only, not in CI): Playwright checks of what unit tests can't see: dragging a note onto a calendar day, how planned notes show, and full-screen alert windows (open, snooze, done). Each run builds and starts a debug app of its own (identifier `app.vity.e2e`, built in `src-tauri\target\e2e`, serving its frontend itself: no Vite server, a page loads in a few files) on a fresh data folder under `test-results\`, attaches to its WebView2 over remote debugging (no browser download), then stops it and deletes the folder. Your dev app and its data are never used, and it can stay open during a run; if the test app reports any other data folder, the run stops before the first test. The first run builds for about two minutes, later ones start in about twenty seconds.
+## Privacy
 
-## What's in it
+Everything stays on your PC, in `%APPDATA%\vity`. No account, no cloud, no tracking. The only time vity goes online is to look for updates on GitHub, and you can turn that off in **Settings › Updates**.
 
-- Notes: Markdown pages in spaces or the inbox, status and tags, tables and images, search, trash.
-- Day planning: sessions at set times or "to fit in", drag and drop, week and month views, carry-over of missed work.
-- Rings at a session's start and end, reminders as a corner card or over the whole screen.
-- Review of the time spent, and a getting-started guide.
-- MCP server: your AI assistant reads and writes your notes, sessions and reminders.
-- Backup: export and import as a zip, with images.
-- Windows installer with updates from GitHub Releases.
+## Build from source
 
-## Later
+Tauri 2 (Rust) · React 19 · TypeScript · Tailwind CSS 4 · SQLite. See **[CONTRIBUTING.md](CONTRIBUTING.md)** to build, test and package it.
 
-Linux and macOS, sessions past midnight, always-on-top sticky notes.
+## Roadmap
+
+Linux and macOS, sessions past midnight, sticky notes that stay on top.
 
 ## License
 
-MIT, see [LICENSE.md](LICENSE.md).
+[MIT](LICENSE.md) © teamssUTXO. Found a security issue? See [SECURITY.md](SECURITY.md).

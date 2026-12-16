@@ -1,4 +1,4 @@
-// Draws vity's icon files from src-tauri/icons/app-icon.svg: `node scripts/icons.mjs`.
+// Draws vity's icon files from src-tauri/icons/app-icon.svg: `pnpm icons`.
 //
 // The icon is a few rounded rectangles, so each size is drawn here rather than shrunk from
 // one big picture: every edge is moved to the nearest whole pixel first, so the bars stay

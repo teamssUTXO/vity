@@ -19,6 +19,8 @@ pnpm tauri dev
 
 A development build keeps its data in `%APPDATA%\vity`, or in the folder `VITY_DATA_DIR` names (a full path), for example outside AppData: `$env:VITY_DATA_DIR="D:\vity-dev"; pnpm tauri dev`. An MCP client running the dev build (`src-tauri\target\debug\vity.exe --mcp`) needs the same variable in its `env`. Installed builds ignore it.
 
+`pnpm icons` redraws every icon size from `src-tauri\icons\app-icon.svg`.
+
 Rust core tests:
 
 ```powershell

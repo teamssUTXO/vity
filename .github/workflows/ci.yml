@@ -29,6 +29,8 @@ jobs:
 
       # Type check (app and e2e) and frontend build.
       - run: pnpm build
+      # Frontend logic: Markdown, the day line, images.
+      - run: pnpm test
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:

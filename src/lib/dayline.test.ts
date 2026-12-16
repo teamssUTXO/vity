@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
-import type { Alert } from "../src/lib/alerts";
-import { dayLine } from "../src/lib/dayline";
-import type { Session } from "../src/lib/sessions";
+import { expect, test } from "vitest";
+import type { Alert } from "./alerts";
+import { dayLine } from "./dayline";
+import type { Session } from "./sessions";
 
 // The words under Today's greeting, case by case, on a fixed clock: no app needed.
 

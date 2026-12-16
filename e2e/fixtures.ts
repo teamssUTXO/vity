@@ -140,7 +140,7 @@ const HOTKEY = "Ctrl+Alt+Shift+F10";
  * nothing the user makes (spaces, notes, sessions, reminders), the test shortcut. The
  * data is the run's own (see app.ts), so it all goes.
  */
-export async function reset(page: Page) {
+async function reset(page: Page) {
   if ((await invoke(page, "onboarding_get")) !== null) await invoke(page, "onboarding_finish");
   if ((await invoke<{ hotkey: { shortcut: string } }>(page, "get_app_status")).hotkey.shortcut !== HOTKEY) {
     await invoke(page, "set_hotkey", { shortcut: HOTKEY });

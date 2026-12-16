@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "vitest";
 import { Editor } from "@tiptap/react";
-import { noteExtensions } from "../src/lib/editor";
+import { noteExtensions } from "./editor";
 
 // A note's Markdown as the editor writes it back at the next keystroke: no app needed.
 

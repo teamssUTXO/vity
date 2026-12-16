@@ -102,6 +102,23 @@ export const at = (minutes = 0) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
+export type Session = { id: number; title: string; state: string; start: string | null; end: string | null; call_at: string | null };
+
+/** A session as `session_create` takes it; `plan` fills in what a test leaves out. */
+type SessionInput = { title: string; day: string; start: string | null; end: string | null; color: string | null; page_ids: number[]; alert_start: boolean; alert_end: boolean };
+
+/** Plans a session: today, at no set time, no colour, no notes, silent, unless said otherwise. */
+export function plan<T = Session>(page: Page, input: Partial<SessionInput> & { title: string }, repeat?: { weekdays: number; until: string | null }) {
+  const full: SessionInput = { day: day(0), start: null, end: null, color: null, page_ids: [], alert_start: false, alert_end: false, ...input };
+  return invoke<T>(page, "session_create", repeat ? { input: full, repeat } : { input: full });
+}
+
+/** A new space. */
+export const newSpace = (page: Page, name: string) => invoke<{ id: number; name: string }>(page, "space_create", { name });
+
+/** A new note, in the inbox unless a space is given. */
+export const newNote = (page: Page, title: string, spaceId: number | null = null) => invoke<{ id: number; title: string }>(page, "page_create", { spaceId, title });
+
 export const test = base.extend<{ app: Page }>({
   // The app's own window, reached over remote debugging (no new browser is launched).
   app: async ({}, use) => {

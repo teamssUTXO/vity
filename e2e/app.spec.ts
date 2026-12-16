@@ -2,13 +2,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { at, cleanup, day, expect, invoke, shownWindows, takesClicks, test, windows } from "./fixtures";
+import { at, cleanup, day, expect, invoke, newNote, newSpace, plan, shownWindows, takesClicks, test, windows, type Session } from "./fixtures";
 import { TINT, type Color } from "../src/lib/sessions";
 
 /** "#e11d48" as computed styles give it, "rgb(225, 29, 72)". */
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
-
-type Session = { id: number; title: string; state: string; start: string | null; end: string | null; call_at: string | null };
 
 test.describe.configure({ mode: "serial" });
 
@@ -85,12 +83,8 @@ test("a day's card plans a session there; dragged onto another day, it opens in 
 });
 
 test("the week shows each day's sessions by the hour, and those at no set time on top", async ({ app }) => {
-  const timed = await invoke<Session>(app, "session_create", {
-    input: { title: "e2e week block", day: day(0), start: "10:00", end: "11:30", color: "rose", page_ids: [], alert_start: false, alert_end: false },
-  });
-  const untimed = await invoke<Session>(app, "session_create", {
-    input: { title: "e2e week any time", day: day(0), start: null, end: null, color: null, page_ids: [], alert_start: false, alert_end: false },
-  });
+  const timed = await plan(app, { title: "e2e week block", start: "10:00", end: "11:30", color: "rose" });
+  const untimed = await plan(app, { title: "e2e week any time" });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=week]").click();
   const week = app.locator("[data-week]");
@@ -137,9 +131,7 @@ test("the month has as many rows as weeks it touches, none all in another month"
 });
 
 test("the year: a day's session count steps aside when pointed at, so its date shows", async ({ app }) => {
-  await invoke(app, "session_create", {
-    input: { title: "e2e year count", day: day(0), start: null, end: null, color: null, page_ids: [], alert_start: false, alert_end: false },
-  });
+  await plan(app, { title: "e2e year count" });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=multiMonthYear]").click();
   await app.locator("[data-cal-today]").click();
@@ -153,9 +145,7 @@ test("the year: a day's session count steps aside when pointed at, so its date s
 });
 
 test("the year goes to the next and back, its days' session counts drawn again", async ({ app }) => {
-  await invoke(app, "session_create", {
-    input: { title: "e2e year counts", day: day(0), start: null, end: null, color: null, page_ids: [], alert_start: false, alert_end: false },
-  });
+  await plan(app, { title: "e2e year counts" });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=multiMonthYear]").click();
   await app.locator("[data-cal-today]").click();
@@ -227,9 +217,7 @@ test("Today slides back the way time goes: from a later period leftwards, from a
 
 test("a drag past the hours shown scrolls them: a session moved down the week, a new one drawn up on Today", async ({ app }) => {
   // Next week: the session is still to come, so it moves.
-  const s = await invoke<Session>(app, "session_create", {
-    input: { title: "e2e edge drag", day: day(7), start: "10:00", end: "11:00", color: "sky", page_ids: [], alert_start: false, alert_end: false },
-  });
+  const s = await plan(app, { title: "e2e edge drag", day: day(7), start: "10:00", end: "11:00", color: "sky" });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=week]").click();
   await app.locator("[data-cal-today]").click();
@@ -395,9 +383,7 @@ test("a session repeats every day; changed from one on, then deleted with the ne
     (await invoke<Session[]>(app, "sessions_list", { from: day(from), to: day(to) }))
       .filter((s) => s.title.startsWith("e2e"))
       .map((s) => s.title);
-  await invoke(app, "session_create", {
-    input: { title: "e2e daily", day: day(1), start: "21:00", end: "21:30", color: null, page_ids: [], alert_start: false, alert_end: false },
-  });
+  await plan(app, { title: "e2e daily", day: day(1), start: "21:00", end: "21:30" });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
   // Its day picked, then the session's row: its card.
@@ -433,10 +419,7 @@ test("a session repeats every day; changed from one on, then deleted with the ne
 
 test("the review shows how a series held", async ({ app }) => {
   test.skip(at(0).slice(11) < "00:05", "Too early in the day: its session is not over yet.");
-  const s = await invoke<Session & { series_id: number }>(app, "session_create", {
-    input: { title: "e2e series review", day: day(0), start: "00:00", end: "00:01", color: null, page_ids: [], alert_start: false, alert_end: false },
-    repeat: { weekdays: 0b111_1111, until: null },
-  });
+  const s = await plan<Session & { series_id: number }>(app, { title: "e2e series review", start: "00:00", end: "00:01" }, { weekdays: 0b111_1111, until: null });
   // The clock finds its slot gone by.
   await expect.poll(async () => (await invoke<Session>(app, "session_get", { id: s.id })).state).toBe("missed");
   await app.locator("[data-nav=review]").click();
@@ -447,11 +430,9 @@ test("the review counts the sessions of the week, per project, per hour and in t
   const active = await invoke<Session | null>(app, "session_active");
   test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");
   test.skip(at(0).slice(11) > "23:30", "Too late in the day for a session.");
-  const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e review space" });
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: space.id, title: "e2e review note" });
-  const s = await invoke<Session>(app, "session_create", {
-    input: { title: "", day: day(0), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
-  });
+  const space = await newSpace(app, "e2e review space");
+  const page = await newNote(app, "e2e review note", space.id);
+  const s = await plan(app, { title: "", page_ids: [page.id] });
   await invoke(app, "session_start", { id: s.id, until: at(30).slice(11) });
   // A project shows only with time worked: two seconds of it.
   await app.waitForTimeout(2_000);
@@ -492,10 +473,8 @@ test("the review counts the sessions of the week, per project, per hour and in t
 
 test("a note planned in a session shows on its day, on Today and in the note", async ({ app }) => {
   const today = day(0);
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e planned note" });
-  await invoke(app, "session_create", {
-    input: { title: "", day: today, start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
-  });
+  const page = await newNote(app, "e2e planned note");
+  await plan(app, { title: "", day: today, page_ids: [page.id] });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=dayGridMonth]").click();
   await app.locator("[data-cal-today]").click();
@@ -517,10 +496,8 @@ test("a note planned in a session shows on its day, on Today and in the note", a
 });
 
 test("a note in the trash stays in its session, marked; opens read only, from there or the trash, and comes back; a new session does not find it", async ({ app }) => {
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e trashed note" });
-  await invoke(app, "session_create", {
-    input: { title: "e2e with a trashed note", day: day(0), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
-  });
+  const page = await newNote(app, "e2e trashed note");
+  await plan(app, { title: "e2e with a trashed note", page_ids: [page.id] });
   await invoke(app, "page_trash", { id: page.id });
   // Trashed from outside the app: Today, shown again, reads it anew.
   await app.locator("[data-nav=calendar]").click();
@@ -575,9 +552,7 @@ test("Today: a session to fit in starts with ▶, takes a break, ends done", asy
   const active = await invoke<Session | null>(app, "session_active");
   test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");
   test.skip(new Date().getHours() === 23 && new Date().getMinutes() >= 29, "Too late in the day to start a 30 minute session.");
-  const s = await invoke<Session>(app, "session_create", {
-    input: { title: "e2e fit me", day: day(0), start: null, end: null, color: "teal", page_ids: [], alert_start: false, alert_end: false },
-  });
+  const s = await plan(app, { title: "e2e fit me", color: "teal" });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-nav=today]").click();
   const fit = app.locator(`[data-fit="${s.id}"]`);
@@ -613,12 +588,10 @@ test("Today: a session to fit in starts with ▶, takes a break, ends done", asy
 });
 
 test("a session's colour changes from its dot: at once from a list, in the draft from its card; back to its space's", async ({ app }) => {
-  const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e colours" });
+  const space = await newSpace(app, "e2e colours");
   await invoke(app, "space_set_color", { id: space.id, color: "teal" });
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: space.id, title: "e2e colour note" });
-  const s = await invoke<{ id: number }>(app, "session_create", {
-    input: { title: "e2e colour dot", day: day(0), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
-  });
+  const page = await newNote(app, "e2e colour note", space.id);
+  const s = await plan<{ id: number }>(app, { title: "e2e colour dot", page_ids: [page.id] });
   const saved = async () => (await invoke<{ color: Color | null }>(app, "session_get", { id: s.id })).color;
   const colours = app.getByRole("dialog", { name: /^(Colour|Couleur)$/ });
   const shows = (dot: Locator, color: Color) => expect(dot.locator("span")).toHaveCSS("background-color", rgb(TINT[color].ink));
@@ -669,7 +642,7 @@ test("a session's colour changes from its dot: at once from a list, in the draft
 
 test("Today: a session planned from its card moves one note or more forward", async ({ app }) => {
   const notes = [];
-  for (const title of ["e2e link one", "e2e link two"]) notes.push(await invoke<{ id: number }>(app, "page_create", { spaceId: null, title }));
+  for (const title of ["e2e link one", "e2e link two"]) notes.push(await newNote(app, title));
   await app.locator("[data-nav=today]").click();
   await app.keyboard.press("n");
   const card = app.locator('[data-session-card="new"]');
@@ -694,7 +667,7 @@ test("Today: a session planned from its card moves one note or more forward", as
 
 test("Today: a session added to \"to fit in\" takes notes found by their title; a note alone names it", async ({ app }) => {
   const notes = [];
-  for (const title of ["e2e fit note one", "e2e fit note two"]) notes.push(await invoke<{ id: number }>(app, "page_create", { spaceId: null, title }));
+  for (const title of ["e2e fit note one", "e2e fit note two"]) notes.push(await newNote(app, title));
   await app.locator("[data-nav=today]").click();
   await app.locator("[data-fit-add]").click();
   const form = app.locator("[data-fit-form]");
@@ -741,9 +714,7 @@ test("Today: a session of the day dropped on \"to fit in\" loses its time, and U
   const hour = new Date().getHours();
   test.skip(hour >= 22, "Too late in the day for a session still to come.");
   const at = (h: number) => `${String(h).padStart(2, "0")}:00`;
-  const s = await invoke<Session>(app, "session_create", {
-    input: { title: "e2e back to fit", day: day(0), start: at(hour + 1), end: at(hour + 2), color: "violet", page_ids: [], alert_start: true, alert_end: false },
-  });
+  const s = await plan(app, { title: "e2e back to fit", start: at(hour + 1), end: at(hour + 2), color: "violet", alert_start: true });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-nav=today]").click();
   const block = app.locator(`[data-agenda] [data-session-block="${s.id}"]`);
@@ -782,9 +753,7 @@ test("Today: a session of the day dropped on \"to fit in\" loses its time, and U
 });
 
 test("Today: a session to fit in dragged onto the day gets the hour it lands on", async ({ app }) => {
-  const s = await invoke<Session>(app, "session_create", {
-    input: { title: "e2e fit dragged", day: day(0), start: null, end: null, color: "teal", page_ids: [], alert_start: false, alert_end: false },
-  });
+  const s = await plan(app, { title: "e2e fit dragged", color: "teal" });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-nav=today]").click();
   const row = app.locator(`[data-fit="${s.id}"]`);
@@ -824,9 +793,7 @@ test("Today: dragging on the day plans a session there", async ({ app }) => {
 
 test("Today: the wheel scrolls the day with the pointer on a session", async ({ app }) => {
   // Early in the night, out of the way of the user's day.
-  await invoke(app, "session_create", {
-    input: { title: "e2e under the wheel", day: day(0), start: "02:00", end: "04:00", color: null, page_ids: [], alert_start: false, alert_end: false },
-  });
+  await plan(app, { title: "e2e under the wheel", start: "02:00", end: "04:00" });
   await app.reload();
   await app.locator("[data-nav=today]").click();
   const scroller = app.locator("[data-agenda]");
@@ -842,12 +809,8 @@ test("Today: the wheel scrolls the day with the pointer on a session", async ({ 
 test("Today: a session opened among others stays in its column", async ({ app }) => {
   // Clear of now: a session reached by the clock starts.
   test.skip(new Date().getHours() < 3, "Too early in the day for two sessions past at 01:00.");
-  const plan = (title: string, start: string, end: string) =>
-    invoke<Session>(app, "session_create", {
-      input: { title, day: day(0), start, end, color: "teal", page_ids: [], alert_start: false, alert_end: false },
-    });
-  const a = await plan("e2e first", "01:00", "02:00");
-  const b = await plan("e2e second", "01:30", "02:30");
+  const a = await plan(app, { title: "e2e first", start: "01:00", end: "02:00", color: "teal" });
+  const b = await plan(app, { title: "e2e second", start: "01:30", end: "02:30", color: "teal" });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-nav=today]").click();
   const blockA = app.locator(`[data-session-block="${a.id}"]`);
@@ -868,9 +831,7 @@ test("Today: a dropped block shows where it lands at once, keeps its length; dra
   const now = new Date();
   // Its last move, to 21:45, is saved too: the clock must not reach it.
   test.skip(now.getHours() * 60 + now.getMinutes() >= 21 * 60 + 30, "Too late in the day to drag a session to 21:45.");
-  const s = await invoke<Session & { start: string; end: string }>(app, "session_create", {
-    input: { title: "e2e dragged", day: day(0), start: "22:00", end: "23:00", color: "teal", page_ids: [], alert_start: false, alert_end: false },
-  });
+  const s = await plan<Session & { start: string; end: string }>(app, { title: "e2e dragged", start: "22:00", end: "23:00", color: "teal" });
   const times = async () => {
     const x = await invoke<{ start: string; end: string }>(app, "session_get", { id: s.id });
     return `${x.start}–${x.end}`;
@@ -920,9 +881,7 @@ test("Today: a dropped block shows where it lands at once, keeps its length; dra
 
 test("Delete deletes the session open in its card, with Undo; typing in its title, it types", async ({ app }) => {
   type Kept = Session & { day: string; color: Color | null };
-  const s = await invoke<Kept>(app, "session_create", {
-    input: { title: "e2e delete key", day: day(0), start: null, end: null, color: "teal", page_ids: [], alert_start: false, alert_end: false },
-  });
+  const s = await plan<Kept>(app, { title: "e2e delete key", color: "teal" });
   const there = async () => (await invoke<Kept[]>(app, "sessions_list", { from: day(0), to: day(0) })).filter((x) => x.title === "e2e delete key");
   await app.locator("[data-nav=today]").click();
   const row = () => app.locator("[data-fit]", { hasText: "e2e delete key" });
@@ -956,9 +915,7 @@ test("Delete deletes the session open in its card, with Undo; typing in its titl
 
   // A block of the day, opened: the same.
   const at = new Date().getHours() < 22 ? ["22:00", "23:00"] : ["06:00", "07:00"];
-  const timed = await invoke<Session>(app, "session_create", {
-    input: { title: "e2e delete block", day: day(0), start: at[0], end: at[1], color: null, page_ids: [], alert_start: false, alert_end: false },
-  });
+  const timed = await plan(app, { title: "e2e delete block", start: at[0], end: at[1] });
   await app.reload();
   await app.locator(`[data-agenda] [data-session-block="${timed.id}"]`).click();
   await expect(app.locator(`[data-session-card="${timed.id}"]`)).toBeFocused();
@@ -974,10 +931,8 @@ test("Delete deletes the session open in its card, with Undo; typing in its titl
 });
 
 test("Today: a session opens to read in its card, the day keeping its width; Save shows once changed", async ({ app }) => {
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e quick note" });
-  const s = await invoke<Session>(app, "session_create", {
-    input: { title: "e2e quick look", day: day(0), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
-  });
+  const page = await newNote(app, "e2e quick note");
+  const s = await plan(app, { title: "e2e quick look", page_ids: [page.id] });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-nav=today]").click();
   const agenda = app.locator("[data-agenda]");
@@ -1102,9 +1057,7 @@ test("a session rings when it starts; started, the bar follows it until done", a
     return n;
   };
   const before = await chimes();
-  const s = await invoke<Session>(app, "session_create", {
-    input: { title: "e2e write the intro", day: day(0), start: start.slice(11), end, color: null, page_ids: [], alert_start: true, alert_end: false },
-  });
+  const s = await plan(app, { title: "e2e write the intro", start: start.slice(11), end, alert_start: true });
   await expect.poll(async () => (await shownWindows(app, "#alert")).length, { timeout: 10_000 }).toBeGreaterThan(0);
   const screen = (await shownWindows(app, "#alert"))[0];
   await expect(screen.locator("h1")).toHaveText("e2e write the intro");
@@ -1210,8 +1163,8 @@ test("an alert being edited opens in its row and is left as it was by clicking e
 });
 
 test("drag a note from a list onto a space in the sidebar", async ({ app }) => {
-  const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e space" });
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e moving note" });
+  const space = await newSpace(app, "e2e space");
+  const page = await newNote(app, "e2e moving note");
   await app.reload();
   await app.locator(`[data-drop-place="inbox"]`).click();
   const row = app.locator(`[data-page-row="${page.id}"]`);
@@ -1241,7 +1194,7 @@ test("the sidebar: a line always sets the inbox apart, from the spaces or from t
   };
 
   // With spaces: the inbox, the line, the spaces.
-  const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e line space" });
+  const space = await newSpace(app, "e2e line space");
   await app.reload();
   await expect(sidebar.locator(`[data-drop-place="${space.id}"]`)).toBeVisible();
   const first = sidebar.locator("nav [data-drop-place]").nth(1);
@@ -1257,7 +1210,7 @@ test("the sidebar: a line always sets the inbox apart, from the spaces or from t
 });
 
 test("a note pinned from its list shows in the sidebar, opens from there and is unpinned there", async ({ app }) => {
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e pinned note" });
+  const page = await newNote(app, "e2e pinned note");
   await app.reload();
   await app.locator(`[data-drop-place="inbox"]`).click();
   const row = app.locator(`[data-page-row="${page.id}"]`);
@@ -1336,7 +1289,7 @@ function mcpCall(name: string, args: Record<string, unknown>) {
 }
 
 test("a note open while an assistant adds to it: its line comes in, and what was being typed is kept", async ({ app }) => {
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e shared list" });
+  const page = await newNote(app, "e2e shared list");
   await invoke(app, "page_update", { id: page.id, patch: { content: "- eggs" } });
   await app.locator(`[data-drop-place="inbox"]`).click();
   await app.locator(`[data-page-row="${page.id}"] button`).first().click();
@@ -1503,7 +1456,7 @@ async function pasteText(app: Page, text: string, html = "") {
 }
 
 test("a Markdown table pasted as text comes in as a table, aligned as written; other text comes in as lines", async ({ app }) => {
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e pasted table" });
+  const page = await newNote(app, "e2e pasted table");
   await invoke(app, "page_update", { id: page.id, patch: { content: "Stock" } });
   const body = await openNote(app, page.id);
   await body.getByText("Stock").click();
@@ -1556,7 +1509,7 @@ async function lettersAt(app: Page, line: string, from: number, to: number) {
 }
 
 test("a right click in a note opens its menu there: cut, copy, paste, and a table or an image to put in", async ({ app }) => {
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e right click" });
+  const page = await newNote(app, "e2e right click");
   await invoke(app, "page_update", { id: page.id, patch: { content: "Alpha beta\n\nGamma" } });
   const body = await openNote(app, page.id);
   // The test copies: what the user had copied is put back after it.
@@ -1617,7 +1570,7 @@ test("a right click in a note opens its menu there: cut, copy, paste, and a tabl
 });
 
 test("a table grows from the bars along its edges; a row or a column changes from its grip", async ({ app }) => {
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e table" });
+  const page = await newNote(app, "e2e table");
   await invoke(app, "page_update", { id: page.id, patch: { content: "Groceries" } });
   const body = await openNote(app, page.id);
   await rightClickAfter(body.getByText("Groceries"));
@@ -1729,7 +1682,7 @@ test("a table grows from the bars along its edges; a row or a column changes fro
   );
 
   // The last column of a table takes the table with it.
-  const single = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e table single" });
+  const single = await newNote(app, "e2e table single");
   await invoke(app, "page_update", { id: single.id, patch: { content: "| One |\n| --- |\n| 1   |\n\nAfter" } });
   const other = await openNote(app, single.id);
   await pick(await lineMenu("col", other.locator("th")), /^(Delete|Supprimer)$/);
@@ -1766,7 +1719,7 @@ async function pasteImage(app: Page, name: string, width: number, height: number
 const loadedWidth = (img: ReturnType<Page["locator"]>) => img.evaluate((el: HTMLImageElement) => (el.complete ? el.naturalWidth : 0));
 
 test("an image pasted in a note shows, is kept in vity's folder, and is there again when the note opens", async ({ app }) => {
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e image" });
+  const page = await newNote(app, "e2e image");
   await invoke(app, "page_update", { id: page.id, patch: { content: "Photo below" } });
   let body = await openNote(app, page.id);
   await body.getByText("Photo below").click();
@@ -1805,7 +1758,7 @@ test("an image pasted in a note shows, is kept in vity's folder, and is there ag
 });
 
 test("an image dropped in a note goes where it is dropped, and the caret stays where it was", async ({ app }) => {
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e drop" });
+  const page = await newNote(app, "e2e drop");
   await invoke(app, "page_update", { id: page.id, patch: { content: "First line\n\nSecond line" } });
   const body = await openNote(app, page.id);
   await body.getByText("First line").click();
@@ -1827,7 +1780,7 @@ test("an image dropped in a note goes where it is dropped, and the caret stays w
 });
 
 test("a file dropped where a note does not take it stays out of the window", async ({ app }) => {
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e drop away" });
+  const page = await newNote(app, "e2e drop away");
   await invoke(app, "page_update", { id: page.id, patch: { content: "Text" } });
   await openNote(app, page.id);
   // Left to the page, a file dropped opens in the window in place of vity.
@@ -1846,7 +1799,7 @@ test("a file dropped where a note does not take it stays out of the window", asy
 
 test("an image whose file is gone shows as a box naming it, and stays in the note's text", async ({ app }) => {
   const gone = `images/${"0".repeat(64)}.png`;
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e missing image" });
+  const page = await newNote(app, "e2e missing image");
   await invoke(app, "page_update", { id: page.id, patch: { content: `Before\n\n![lost](${gone})\n\nAfter` } });
   const body = await openNote(app, page.id);
   const box = body.locator("[data-image-missing]");
@@ -1875,7 +1828,7 @@ async function storeImage(app: Page, width = 33, height = 21) {
 
 test("an image is resized from the handles on its sides: its width goes in the note's Markdown, its height follows", async ({ app }) => {
   const { link } = await storeImage(app, 600, 300);
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e resize" });
+  const page = await newNote(app, "e2e resize");
   await invoke(app, "page_update", { id: page.id, patch: { content: `Before\n\n![plan](${link})\n\nAfter` } });
   let body = await openNote(app, page.id);
   const img = body.locator(".note-image img").first();
@@ -1930,7 +1883,7 @@ test("an image is resized from the handles on its sides: its width goes in the n
 test("an image no note links to goes when its note is deleted for good", async ({ app }) => {
   const { link, file } = await storeImage(app);
   expect(existsSync(file)).toBe(true);
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e image to purge" });
+  const page = await newNote(app, "e2e image to purge");
   await invoke(app, "page_update", { id: page.id, patch: { content: `![](${link})` } });
   await invoke(app, "page_trash", { id: page.id });
   // Saved more than an hour ago: a younger file may belong to a note not saved yet.
@@ -1941,11 +1894,9 @@ test("an image no note links to goes when its note is deleted for good", async (
 });
 
 test("a space takes an icon and a colour from its page; its notes show their next session", async ({ app }) => {
-  const space = await invoke<{ id: number }>(app, "space_create", { name: "e2e space look" });
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: space.id, title: "e2e planned later" });
-  await invoke(app, "session_create", {
-    input: { title: "", day: day(3), start: null, end: null, color: null, page_ids: [page.id], alert_start: false, alert_end: false },
-  });
+  const space = await newSpace(app, "e2e space look");
+  const page = await newNote(app, "e2e planned later", space.id);
+  await plan(app, { title: "", day: day(3), page_ids: [page.id] });
   await app.reload();
   await app.locator(`[data-drop-place="${space.id}"]`).click();
   await expect(app.locator(`[data-page-row="${page.id}"] [data-next-session="${day(3)}"]`)).toBeVisible();
@@ -2048,7 +1999,7 @@ test("the show / hide shortcut is changed by pressing the new keys", async ({ ap
 test("Settings save all the data and its images in a zip, and take one back only once asked", async ({ app }) => {
   const { link, file } = await storeImage(app);
   const gone = `images/${"0".repeat(64)}.png`;
-  const page = await invoke<{ id: number }>(app, "page_create", { spaceId: null, title: "e2e backup note" });
+  const page = await newNote(app, "e2e backup note");
   await invoke(app, "page_update", { id: page.id, patch: { content: `![](${link}) ![](${gone})` } });
   const path = await invoke<string>(app, "data_export", { reveal: false });
   try {

@@ -33,6 +33,7 @@
   },
   "bundle": {
     "active": true,
+    "resources": { "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md" },
     "targets": ["nsis"],
     "windows": {
       "nsis": {

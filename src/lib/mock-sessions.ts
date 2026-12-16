@@ -211,7 +211,7 @@ export function seedSessions(ctx: Ctx, notes: { review: number; printer: number;
   const live = rows.find((x) => x.id === running.id)!;
   live.state = "running";
   live.runs.push({ from: `${day(0)}T${at(h - 1)}:00`, to: `${day(0)}T${at(h - 1, 40)}:00` }, { from: localNow(new Date(Date.now() - 9 * 60_000)), to: null });
-  plan({ title: "Prosit réseau", day: day(0), start: at(h + 2), end: at(h + 3, 30), color: "teal", alert_start: true });
+  plan({ title: "Network review", day: day(0), start: at(h + 2), end: at(h + 3, 30), color: "teal", alert_start: true });
   sessionCall(
     "session_create",
     {

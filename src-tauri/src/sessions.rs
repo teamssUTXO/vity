@@ -911,8 +911,8 @@ mod tests {
     #[test]
     fn create_validates_and_names_after_its_note() {
         let c = db();
-        let s = create(&c, &slot("  Prosit ", "14:00", "15:30"), "user").unwrap();
-        assert_eq!((s.title.as_str(), s.start.as_deref(), s.state.as_str()), ("Prosit", Some("14:00"), "planned"));
+        let s = create(&c, &slot("  Network review ", "14:00", "15:30"), "user").unwrap();
+        assert_eq!((s.title.as_str(), s.start.as_deref(), s.state.as_str()), ("Network review", Some("14:00"), "planned"));
         assert_eq!(s.call_at, None, "no start alert, no ring");
         assert!(create(&c, &slot("x", "15:00", "14:00"), "user").is_err());
         assert!(create(&c, &slot("x", "25:00", "26:00"), "user").is_err());
@@ -936,7 +936,7 @@ mod tests {
     #[test]
     fn start_alert_rings_and_can_be_put_off() {
         let c = db();
-        let s = create(&c, &SessionInput { alert_start: true, ..slot("Prosit", "14:00", "15:30") }, "user").unwrap();
+        let s = create(&c, &SessionInput { alert_start: true, ..slot("Network review", "14:00", "15:30") }, "user").unwrap();
         assert_eq!(s.call_at.as_deref(), Some("2026-11-27T14:00:00"));
         assert!(ringing(&c, &now("13:59:59")).unwrap().is_empty());
         assert_eq!(ringing(&c, &now("14:00:00")).unwrap()[0].id, s.id);

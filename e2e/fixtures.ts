@@ -100,6 +100,36 @@ export function mcp(messages: object[]): { id?: number; result?: any }[] {
 }
 
 /**
+ * Gives the page a clipboard of its own: what the app's Cut and Copy put there, its Paste
+ * takes back, and `navigator.clipboard.readText()` tells. The system's clipboard is the
+ * developer's, and other programs write to it at any time.
+ */
+export function ownClipboard(page: Page) {
+  return page.evaluate(() => {
+    let held = new DataTransfer();
+    document.execCommand = (command: string) => {
+      if (command !== "copy" && command !== "cut") return false;
+      held = new DataTransfer();
+      // As the browser does: the editor fills the event's data, and a cut deletes.
+      document.activeElement?.dispatchEvent(new ClipboardEvent(command, { clipboardData: held, bubbles: true, cancelable: true }));
+      return true;
+    };
+    Object.defineProperties(navigator.clipboard, {
+      read: {
+        value: async () => (held.types.length ? [new ClipboardItem(Object.fromEntries(held.types.map((type) => [type, new Blob([held.getData(type)], { type })])))] : []),
+      },
+      readText: { value: async () => held.getData("text/plain") },
+      writeText: {
+        value: async (text: string) => {
+          held = new DataTransfer();
+          held.setData("text/plain", text);
+        },
+      },
+    });
+  });
+}
+
+/**
  * The app's global shortcut during the tests, rarely taken: a developer's dev app
  * running alongside holds the default one.
  */
@@ -141,8 +171,6 @@ export const test = base.extend<{ app: Page }>({
     // keeps in %TEMP% for this connection: left open, each test left half a gigabyte there.
     try {
       const page = await mainWindow(browser, url);
-      // The run's WebView2 profile is new: reading the clipboard would wait on a prompt.
-      await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: url });
       await reset(page);
       // Tests use the sidebar; the page loads again on the state just reset.
       await page.evaluate(() => localStorage.setItem("vity.sidebarOpen", "1"));

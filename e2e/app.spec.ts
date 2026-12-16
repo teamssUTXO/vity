@@ -2,15 +2,15 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { at, day, expect, invoke, mcp, newNote, newSpace, plan, shownWindows, takesClicks, test, windows, type Session } from "./fixtures";
+import { at, day, expect, invoke, mcp, newNote, newSpace, ownClipboard, plan, shownWindows, takesClicks, test, windows, type Session } from "./fixtures";
 import { TINT, type Color } from "../src/lib/sessions";
 
 /** "#e11d48" as computed styles give it, "rgb(225, 29, 72)". */
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
 
 /**
- * What a test changed outside the app's data (the system clipboard, the page's routes
- * or emulation), put back after it, even when it ran out of time: a test's own
+ * What a test changed outside the app's data (the page's routes or emulation), put
+ * back after it, even when it ran out of time: a test's own
  * `finally` does not run then, an afterEach does.
  */
 const restore: (() => Promise<unknown>)[] = [];
@@ -1311,8 +1311,10 @@ test("an assistant over MCP: what it makes shows at once and on the MCP page; Se
   const command = app.locator("pre").first();
   await expect(command).toContainText("claude mcp add --scope user vity");
   await expect(command).toContainText("vity.exe\" --mcp");
+  await ownClipboard(app);
   await command.locator("..").getByRole("button").click();
   await expect(command.locator("..").getByRole("button")).toHaveAttribute("aria-label", /Copied|Copié/);
+  expect(await app.evaluate(() => navigator.clipboard.readText())).toContain("claude mcp add --scope user vity");
 });
 
 test("the MCP page plays what an assistant can do, one example after another", async ({ app }) => {
@@ -1473,9 +1475,7 @@ test("a right click in a note opens its menu there: cut, copy, paste, and a tabl
   const page = await newNote(app, "e2e right click");
   await invoke(app, "page_update", { id: page.id, patch: { content: "Alpha beta\n\nGamma" } });
   const body = await openNote(app, page.id);
-  // The test copies: what the user had copied is put back after it.
-  const clip = await app.evaluate(() => navigator.clipboard.readText().catch(() => null));
-  restore.push(() => app.evaluate(async (text) => void (text !== null && (await navigator.clipboard.writeText(text).catch(() => {}))), clip));
+  await ownClipboard(app);
   const menu = app.getByRole("menu");
   const items = menu.getByRole("menuitem");
   const item = (name: RegExp) => menu.getByRole("menuitem", { name });

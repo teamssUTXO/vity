@@ -1,8 +1,5 @@
 import { useState } from "react";
 
-/** Expands the "What's inside" modules on Today (collapsed by default). */
-export const MODULES_OPEN = "vity.modulesOpen";
-
 /** A yes/no view preference remembered on this machine. */
 export function useStoredFlag(key: string) {
   const [value, setValue] = useState(() => {

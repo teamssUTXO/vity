@@ -46,4 +46,3 @@ export function useRoute(): Nav {
   return ctx;
 }
 
-export const samePlace = (a: Place, b: Place) => a === b;

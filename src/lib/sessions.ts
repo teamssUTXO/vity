@@ -153,8 +153,6 @@ export function moveSession(s: Session, day: string, start: string | null, end: 
 export const colorOf = (s: Pick<Session, "color" | "space_color">): Color | "gray" => s.color ?? s.space_color ?? "gray";
 
 export const isActive = (s: Session) => s.state === "running" || s.state === "paused";
-export const isOver = (s: Session) => s.state === "done" || s.state === "stopped";
-
 /** What the day's card shows now: the session running or paused, else the next one with a time still to come. */
 export function shownNow(day: Session[], now: number): Session | undefined {
   return (

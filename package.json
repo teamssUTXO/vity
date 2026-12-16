@@ -24,7 +24,6 @@
     "@fullcalendar/react": "6.1.22",
     "@lobehub/icons-static-svg": "1.107.0",
     "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-opener": "^2",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "@tiptap/extension-image": "3.33.1",
     "@tiptap/extension-paragraph": "3.33.1",

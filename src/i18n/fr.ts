@@ -21,9 +21,6 @@ export const fr: Messages = {
 
   "today.title": "Aujourd'hui",
   "today.hotkeyConflict": "{key} est pris par une autre application, vity ne peut pas s'en servir. Ferme-la ou redémarre vity.",
-  "status.hotkeyConflict":
-    "{key} est déjà utilisé par une autre application. Ferme-la ou choisis un autre raccourci.",
-
 
   "mcp.intro": "Branche un assistant IA comme Claude sur vity. Il note tes idées, retrouve tes notes, planifie des sessions et pose des rappels, au même endroit que toi.",
   "mcp.connected": "{name} connecté {when}",
@@ -183,7 +180,6 @@ export const fr: Messages = {
   "page.bodyPlaceholder": "Écris ce que tu veux. L'ampoule en bas à droite rappelle les raccourcis Markdown.",
   "page.status": "Statut",
   "page.tags": "Tags",
-  "page.tagsPlaceholder": "Ajouter un tag",
   "page.removeTag": "Retirer le tag {tag}",
   "page.addStatus": "Statut",
   "page.noStatus": "Aucun statut",
@@ -243,7 +239,6 @@ export const fr: Messages = {
   "table.deleteLine": "Supprimer",
   "table.delete": "Supprimer le tableau",
 
-
   "calendar.today": "Aujourd'hui",
   "calendar.prev": "Précédent",
   "calendar.next": "Suivant",
@@ -256,7 +251,6 @@ export const fr: Messages = {
   "calendar.viewWeek": "Semaine",
   "calendar.zoomHint": "Ctrl + molette pour passer de l'année au mois et à la semaine.",
   "calendar.more": "+{count} autres",
-  "calendar.openDay": "Ouvrir le {day}",
   "settings.sectionPlanning": "Calendrier",
   "settings.carryOver": "Reporter ce qui n'est pas fait",
   "settings.carryOverHint": "Chaque matin, les sessions sans heure pas faites les jours d'avant passent à aujourd'hui. Le jour prévu reste affiché.",
@@ -356,7 +350,6 @@ export const fr: Messages = {
   "session.color": "Couleur",
   "session.colorAuto": "Couleur de son espace",
   "session.colorChange": "Changer la couleur",
-  "session.ring": "Sonner",
   "session.ringStart": "Au début",
   "session.ringEnd": "À la fin",
   "session.ringStartShort": "Début",
@@ -628,5 +621,4 @@ export const fr: Messages = {
   "guide.sampleIdea": "Une idée en passant",
   "guide.sampleCall": "C'est l'heure",
   "guide.sampleCarried": "D'hier",
-  "guide.sampleAutostart": "vity démarre avec Windows",
 };

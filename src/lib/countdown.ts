@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** A local `YYYY-MM-DDTHH:MM[:SS]` as a Date. */
-export const localDate = (local: string) => new Date(local.length === 16 ? `${local}:00` : local);
+const localDate = (local: string) => new Date(local.length === 16 ? `${local}:00` : local);
 
 /** Re-renders every 30 s so countdowns stay right. */
 export function useMinuteTick() {

@@ -23,8 +23,6 @@ export const en = {
   // Today
   "today.title": "Today",
   "today.hotkeyConflict": "{key} is already used by another app, so it can't open vity. Close that app or restart vity.",
-  "status.hotkeyConflict":
-    "{key} is already used by another app. Close it or pick another shortcut.",
 
   // Placeholder views
 
@@ -194,7 +192,6 @@ export const en = {
   "page.bodyPlaceholder": "Write anything. The lightbulb at the bottom right lists the Markdown shortcuts.",
   "page.status": "Status",
   "page.tags": "Tags",
-  "page.tagsPlaceholder": "Add a tag",
   "page.removeTag": "Remove tag {tag}",
   "page.addStatus": "Status",
   "page.noStatus": "No status",
@@ -254,8 +251,6 @@ export const en = {
   "table.deleteLine": "Delete",
   "table.delete": "Delete the table",
 
-  // Today: cover and modules
-
   // Day planning and calendar
   "calendar.today": "Today",
   "calendar.prev": "Previous",
@@ -269,7 +264,6 @@ export const en = {
   "calendar.viewWeek": "Week",
   "calendar.zoomHint": "Ctrl + scroll to zoom between year, month and week.",
   "calendar.more": "+{count} more",
-  "calendar.openDay": "Open {day}",
   "settings.sectionPlanning": "Calendar",
   "settings.carryOver": "Carry over what was not done",
   "settings.carryOverHint": "Each morning, sessions with no set time left undone on past days move to today. Their planned day stays shown.",
@@ -372,7 +366,6 @@ export const en = {
   "session.color": "Colour",
   "session.colorAuto": "Colour of its space",
   "session.colorChange": "Change colour",
-  "session.ring": "Ring",
   "session.ringStart": "When it starts",
   "session.ringEnd": "When it ends",
   "session.ringStartShort": "Start",
@@ -644,7 +637,6 @@ export const en = {
   "guide.sampleIdea": "An idea in passing",
   "guide.sampleCall": "It's time",
   "guide.sampleCarried": "From yesterday",
-  "guide.sampleAutostart": "vity starts with Windows",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -126,7 +126,7 @@ function lightFitDrop(on: boolean) {
  * hour); drag a planned block to move it, its bottom edge to change its end.
  * `ghost` previews something dragged in from outside (see `minuteAt`).
  */
-export function AgendaColumn({
+function AgendaColumn({
   ref,
   day,
   isToday,

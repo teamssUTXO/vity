@@ -10,8 +10,6 @@ export type Place = "inbox" | number;
 export type Scope = "inbox" | "all" | "pinned" | { space: number };
 
 export const placeToScope = (p: Place): Scope => (p === "inbox" ? "inbox" : { space: p });
-export const placeOf = (spaceId: number | null): Place => spaceId ?? "inbox";
-
 export type Space = {
   id: number;
   name: string;

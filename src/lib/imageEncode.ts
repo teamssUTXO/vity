@@ -1,7 +1,7 @@
 // What an image file holds and how vity stores it: no dependency, so the worker loads it alone.
 
 /** Longest side kept, in pixels; a bigger image is scaled down to it. */
-export const MAX_SIDE = 2000;
+const MAX_SIDE = 2000;
 /** An image within MAX_SIDE and at most this heavy is kept as it came. */
 export const KEEP_BYTES = 300 * 1024;
 const QUALITY = 0.82;

@@ -26,7 +26,7 @@ function encodeInWorker(file: Blob, plan: Extract<ImagePlan, { keep: false }>) {
 }
 
 /** The bytes to store for an image file: as it came when that is light enough, else WebP. */
-export async function imageBytes(file: Blob): Promise<Uint8Array> {
+async function imageBytes(file: Blob): Promise<Uint8Array> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const size = imageSize(bytes);
   const plan = imagePlan(size, bytes.length);
@@ -38,7 +38,7 @@ export async function imageBytes(file: Blob): Promise<Uint8Array> {
 }
 
 /** Stores an image in vity's images folder; returns how a note links to it, `images/<hash>.<ext>`. */
-export const saveImage = async (file: Blob) => invoke<string>("image_save", await imageBytes(file));
+const saveImage = async (file: Blob) => invoke<string>("image_save", await imageBytes(file));
 
 /** Where the page loads a note's image from: `images/…` from vity's images folder. */
 export function imageUrl(src: string) {

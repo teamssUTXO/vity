@@ -12,7 +12,7 @@ const SLOTS = Array.from({ length: 96 }, (_, i) => `${pad(Math.floor(i / 4))}:${
  * Reads a typed time the way people write it: "9", "930", "09:30", "9h30", "21.15".
  * Returns `HH:MM`, or null when it is not a time.
  */
-export function parseTime(text: string): string | null {
+function parseTime(text: string): string | null {
   const s = text.trim().toLowerCase().replace(/\s/g, "");
   const m = /^(\d{1,2})(?:[:h.]?(\d{2}))?(?:h|:)?$/.exec(s);
   if (!m) return null;

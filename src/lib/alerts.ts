@@ -1,5 +1,4 @@
 import { call } from "./call";
-import { formatDay, todayIso, toIsoDay } from "./dates";
 
 export type Recurrence = "daily" | "weekdays" | "weekly";
 export const RECURRENCES: Recurrence[] = ["daily", "weekdays", "weekly"];
@@ -79,11 +78,3 @@ export const alerts = {
 /** When the alert shows next: the end of its snooze, or its time. */
 export const nextTime = (a: Alert) => (a.snoozed_until ?? a.fire_at).slice(0, 16);
 
-/** "Today 15:00", "Tomorrow 09:30", "2 Dec 18:00". */
-export function formatWhen(localTime: string, intl: string, words: { today: string; tomorrow: string }) {
-  const [day, time] = localTime.split("T");
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const label = day === todayIso() ? words.today : day === toIsoDay(tomorrow) ? words.tomorrow : formatDay(day, intl);
-  return `${label} ${time.slice(0, 5)}`;
-}

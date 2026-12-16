@@ -2247,3 +2247,133 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await expect(outro).toHaveCount(0);
   await expect(app.locator("[data-page-title]")).toHaveValue(page.title);
 });
+
+test("Ctrl+K finds a note by its words and opens it; its actions go to a page; Escape closes it", async ({ app }) => {
+  const found = await newNote(app, "e2e palette found");
+  await invoke(app, "page_update", { id: found.id, patch: { content: "A recipe for banana bread." } });
+  await newNote(app, "e2e palette other");
+  const palette = app.getByRole("dialog", { name: /^(Search and commands|Recherche et commandes)$/ });
+  const field = palette.getByRole("combobox");
+
+  await app.keyboard.press("Control+k");
+  await expect(field).toBeFocused();
+  await field.fill("banana");
+  await expect(palette.getByRole("option").first()).toContainText("e2e palette found");
+  await expect(palette).not.toContainText("e2e palette other");
+  await field.press("Enter");
+  await expect(palette).toHaveCount(0);
+  await expect(app.locator("[data-page-title]")).toHaveValue("e2e palette found");
+
+  await app.keyboard.press("Control+k");
+  await field.fill("zzqqx");
+  await expect(palette).toContainText(/No results for “zzqqx”|Aucun résultat pour « zzqqx »/);
+  // Typed, its words pick actions too.
+  await field.fill((await invoke(app, "get_locale")) === "fr" ? "param" : "sett");
+  await palette.getByRole("option", { name: /^(Settings|Paramètres)/ }).click();
+  await expect(palette).toHaveCount(0);
+  await expect(app.getByRole("heading", { name: /^(Updates|Mises à jour)$/ })).toBeVisible();
+
+  await app.keyboard.press("Control+k");
+  await expect(field).toBeFocused();
+  await app.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+});
+
+test("a note takes a status and tags under its title; its list shows them and filters by status", async ({ app }) => {
+  const note = await newNote(app, "e2e status note");
+  const plain = await newNote(app, "e2e plain note");
+  const saved = async () => {
+    const p = await invoke<{ status: string | null; tags: string[] }>(app, "page_get", { id: note.id });
+    return { status: p.status, tags: p.tags };
+  };
+  await openNote(app, note.id);
+
+  await app.getByRole("button", { name: /^(Status|Statut)$/ }).click();
+  await app.getByRole("menuitemradio", { name: /^(In progress|En cours)$/ }).click();
+  await expect(app.locator("[data-page-status=active]")).toBeVisible();
+  await expect.poll(async () => (await saved()).status).toBe("active");
+
+  const tags = app.getByRole("textbox", { name: /^Tags$/ });
+  await tags.fill("Work");
+  await tags.press("Enter");
+  await tags.fill("#later");
+  await tags.press(",");
+  // The same tag again, whatever its case, is not added twice.
+  await tags.fill("work");
+  await tags.press("Enter");
+  await expect.poll(async () => (await saved()).tags).toEqual(["Work", "later"]);
+  // Backspace in the empty field takes the last one off; its cross takes any.
+  await tags.press("Backspace");
+  await expect.poll(async () => (await saved()).tags).toEqual(["Work"]);
+  await tags.fill("e2e");
+  await tags.press("Enter");
+  await app.getByRole("button", { name: /^(Remove tag|Retirer le tag) e2e$/ }).click();
+  await expect.poll(async () => (await saved()).tags).toEqual(["Work"]);
+
+  await app.locator(`[data-drop-place="inbox"]`).click();
+  const row = app.locator(`[data-page-row="${note.id}"]`);
+  await expect(row).toContainText("#Work");
+  const filter = app.getByRole("radiogroup", { name: /^(Show|Afficher)$/ });
+  await filter.getByRole("radio", { name: /^(In progress|En cours)$/ }).click();
+  await expect(row).toBeVisible();
+  await expect(app.locator(`[data-page-row="${plain.id}"]`)).toHaveCount(0);
+  await filter.getByRole("radio", { name: /^(All|Tout)$/ }).click();
+  await expect(app.locator(`[data-page-row="${plain.id}"]`)).toBeVisible();
+
+  // No status left in the list: no filter either.
+  await openNote(app, note.id);
+  await app.locator("[data-page-status=active]").click();
+  await app.getByRole("menuitem", { name: /^(No status|Aucun statut)$/ }).click();
+  await expect.poll(async () => (await saved()).status).toBe(null);
+  await app.locator(`[data-drop-place="inbox"]`).click();
+  await expect(row).toBeVisible();
+  await expect(filter).toHaveCount(0);
+});
+
+test("a space is deleted from its menu in the sidebar once confirmed; its notes go to the trash", async ({ app }) => {
+  const space = await newSpace(app, "e2e doomed space");
+  const note = await newNote(app, "e2e doomed note", space.id);
+  await app.reload();
+  const link = app.locator(`[data-drop-place="${space.id}"]`);
+  const remove = async () => {
+    await link.hover();
+    await app.getByRole("button", { name: /^(Options for|Options de) e2e doomed space$/ }).click();
+    await app.getByRole("menuitem", { name: /^(Delete space|Supprimer l'espace)$/ }).click();
+    return app.getByRole("alertdialog");
+  };
+
+  // Cancelled, it stays.
+  let dialog = await remove();
+  await expect(dialog).toContainText(/Delete “e2e doomed space”\?|Supprimer « e2e doomed space » \?/);
+  await dialog.getByRole("button", { name: /^(Cancel|Annuler)$/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(link).toBeVisible();
+
+  // Open, then deleted: back to the inbox, its note in the trash.
+  await link.click();
+  dialog = await remove();
+  await dialog.getByRole("button", { name: /^(Delete|Supprimer)$/ }).click();
+  await expect(link).toHaveCount(0);
+  await expect(app.locator("[data-place-count]")).toBeVisible();
+  expect(await invoke<unknown[]>(app, "spaces_list")).toEqual([]);
+  expect((await invoke<{ id: number }[]>(app, "trash_list")).map((p) => p.id)).toEqual([note.id]);
+});
+
+test("the language is changed in Settings: the window follows at once and keeps it", async ({ app }) => {
+  const was = await invoke<"en" | "fr">(app, "get_locale");
+  const other = was === "fr" ? "en" : "fr";
+  try {
+    await app.locator("[data-nav=settings]").click();
+    await app.getByRole("button", { name: /^(Language|Langue)$/ }).click();
+    await app.getByRole("menuitemradio", { name: other === "fr" ? "Français" : "English" }).click();
+    await expect(app.locator("html")).toHaveAttribute("lang", other);
+    await expect(app.locator("[data-nav=today]")).toContainText(other === "fr" ? "Aujourd'hui" : "Today");
+    await expect(app.getByRole("button", { name: other === "fr" ? "Langue" : "Language" })).toContainText(other === "fr" ? "Français" : "English");
+    // Kept by the app, for the next start.
+    expect(await invoke(app, "get_locale")).toBe(other);
+    await app.reload();
+    await expect(app.locator("[data-nav=today]")).toContainText(other === "fr" ? "Aujourd'hui" : "Today");
+  } finally {
+    await invoke(app, "set_locale", { locale: was });
+  }
+});

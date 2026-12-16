@@ -2022,19 +2022,9 @@ async function standIn(app: Page, cmd: string, body: unknown, ok = true) {
   );
 }
 
-/**
- * Looks for a new version now, as the installed build does at launch: through the
- * page's own src/lib/updates.ts (the one it loaded, at the URL it loaded it from).
- */
+/** Looks for a new version now, as the installed build does at launch (src/lib/updates.ts). */
 async function checkNow(app: Page) {
-  await app.evaluate(() => {
-    const url = performance
-      .getEntriesByType("resource")
-      .map((e) => e.name)
-      .find((n) => new URL(n).pathname === "/src/lib/updates.ts");
-    if (!url) throw new Error("src/lib/updates.ts is not loaded");
-    void import(/* @vite-ignore */ url).then((m: { checkNow: () => Promise<void> }) => m.checkNow());
-  });
+  await app.evaluate(() => void (window as { vityCheckNow?: () => Promise<void> }).vityCheckNow!());
 }
 
 test("Settings › Updates: the version running, up to date until a newer one is found, a check left to the installed build, looking by itself turned off and kept off", async ({ app }) => {

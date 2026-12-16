@@ -75,6 +75,9 @@ export async function checkNow() {
   });
 }
 
+// The end-to-end tests look as an installed build does at launch: a dev build never looks by itself.
+if (import.meta.env.DEV) (window as { vityCheckNow?: typeof checkNow }).vityCheckNow = checkNow;
+
 /**
  * Downloads the version found and hands over to its installer, which closes vity,
  * installs and starts it again. If it goes wrong, the version stays found (to try

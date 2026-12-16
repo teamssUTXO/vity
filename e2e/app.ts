@@ -5,9 +5,9 @@
  * two can run side by side.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, type Dirent } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { chromium, type Browser, type FullConfig, type Page } from "@playwright/test";
 
 /** How the tests reach the app, set by the global setup for the test workers. */
@@ -47,7 +47,9 @@ export async function mainWindow(browser: Browser, url: string, timeout = 0): Pr
 /** Its identifier keeps it apart from a developer's dev app (one instance per identifier). */
 const IDENTIFIER = "app.vity.e2e";
 /** Building it from scratch, on a first run, takes minutes. */
-const START_TIMEOUT = 15 * 60_000;
+const BUILD_TIMEOUT = 15 * 60_000;
+/** Where a build of the frontend served from the app itself loads its page (Windows). */
+const PAGE_URL = "http://tauri.localhost";
 
 export default async function globalSetup(config: FullConfig) {
   // The config file sits at the root of the repository.
@@ -58,23 +60,46 @@ export default async function globalSetup(config: FullConfig) {
   // run left behind goes with it.
   const root = mkdtempSync(join(out, "app-"));
   const data = join(root, "data");
-  const [vitePort, cdpPort] = await Promise.all([freePort(), freePort()]);
-  const url = `http://localhost:${vitePort}`;
+  const cdpPort = await freePort();
   const cdp = `http://127.0.0.1:${cdpPort}`;
-  // Its own build folder: the identifier and dev URL are built into the binary, and the
-  // developer's running dev app holds theirs.
+  // Its own build folder: the identifier is built into the binary, and the developer's
+  // running dev app holds theirs. The frontend is built once and served by the app (no
+  // dev server): a page loads in a few files instead of one per module. Development
+  // mode keeps what the tests read in dev only, such as the chime count.
   const target = join(repo, "src-tauri", "target", "e2e");
   const conf = join(root, "tauri.conf.json");
-  writeFileSync(conf, JSON.stringify({ identifier: IDENTIFIER, build: { devUrl: url, beforeDevCommand: `pnpm dev --port ${vitePort}` } }));
+  writeFileSync(
+    conf,
+    JSON.stringify({
+      identifier: IDENTIFIER,
+      // Relative to src-tauri: an absolute "C:\…" would be read as a URL. Built here
+      // beforehand (buildFrontend), so null drops the usual build command.
+      build: { frontendDist: "target/e2e/dist", beforeBuildCommand: null },
+    }),
+  );
 
   const logPath = join(out, "app.log");
   const log = openSync(logPath, "w");
-  const child = spawn(process.execPath, [join(repo, "node_modules/@tauri-apps/cli/tauri.js"), "dev", "--no-watch", "--config", conf], {
+  try {
+    buildFrontend(repo, join(target, "dist"), log, logPath);
+    const build = spawnSync(process.execPath, [join(repo, "node_modules/@tauri-apps/cli/tauri.js"), "build", "--debug", "--no-bundle", "--ci", "--config", conf], {
+      cwd: repo,
+      stdio: ["ignore", log, log],
+      env: { ...process.env, CARGO_TARGET_DIR: target },
+      timeout: BUILD_TIMEOUT,
+    });
+    if (build.status !== 0) throw new Error(`Building the test app failed (exit code ${build.status}), see ${logPath}`);
+  } catch (e) {
+    closeSync(log);
+    rmSync(root, { recursive: true, force: true });
+    throw e;
+  }
+  const exe = join(target, "debug", "vity.exe");
+  const child = spawn(exe, [], {
     cwd: repo,
     stdio: ["ignore", log, log],
     env: {
       ...process.env,
-      CARGO_TARGET_DIR: target,
       VITY_DATA_DIR: data,
       WEBVIEW2_USER_DATA_FOLDER: join(root, "webview"),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdpPort}`,
@@ -89,13 +114,43 @@ export default async function globalSetup(config: FullConfig) {
   };
   try {
     await debuggable(cdp, child, logPath);
-    await guard(cdp, url, data);
+    await guard(cdp, PAGE_URL, data);
   } catch (e) {
     stop();
     throw e;
   }
-  Object.assign(process.env, { [ENV.cdp]: cdp, [ENV.url]: url, [ENV.exe]: join(target, "debug", "vity.exe"), [ENV.data]: data });
+  Object.assign(process.env, { [ENV.cdp]: cdp, [ENV.url]: PAGE_URL, [ENV.exe]: exe, [ENV.data]: data });
   return stop;
+}
+
+/**
+ * Builds the frontend the test app embeds, in development mode (NODE_ENV too: without
+ * it a build drops what is dev only, such as the chime count the tests read). The
+ * folder is replaced only when the build differs: a new date on the same files would
+ * make cargo build the app again.
+ */
+function buildFrontend(repo: string, dist: string, log: number, logPath: string) {
+  const fresh = `${dist}-new`;
+  const vite = spawnSync(process.execPath, [join(repo, "node_modules/vite/bin/vite.js"), "build", "--mode", "development", "--emptyOutDir", "--outDir", fresh], {
+    cwd: repo,
+    stdio: ["ignore", log, log],
+    env: { ...process.env, NODE_ENV: "development" },
+  });
+  if (vite.status !== 0) throw new Error(`Building the test app's frontend failed (exit code ${vite.status}), see ${logPath}`);
+  if (sameFiles(fresh, dist)) {
+    rmSync(fresh, { recursive: true, force: true });
+  } else {
+    rmSync(dist, { recursive: true, force: true });
+    renameSync(fresh, dist);
+  }
+}
+
+/** Whether two folders hold the same files with the same bytes. */
+function sameFiles(a: string, b: string): boolean {
+  if (!existsSync(b)) return false;
+  const list = (dir: string) => (readdirSync(dir, { recursive: true, withFileTypes: true }) as Dirent[]).filter((e) => e.isFile()).map((e) => relative(dir, join(e.parentPath, e.name))).sort();
+  const [left, right] = [list(a), list(b)];
+  return left.length === right.length && left.every((f, i) => f === right[i] && readFileSync(join(a, f)).equals(readFileSync(join(b, f))));
 }
 
 function freePort() {
@@ -111,11 +166,11 @@ function freePort() {
 
 /** Waits for the app's remote debugging to answer, or for its start to fail. */
 async function debuggable(cdp: string, child: ChildProcess, logPath: string) {
-  const deadline = Date.now() + START_TIMEOUT;
+  const deadline = Date.now() + 60_000;
   for (;;) {
     if (child.exitCode !== null) throw new Error(`vity stopped while starting (exit code ${child.exitCode}), see ${logPath}`);
     if (await fetch(`${cdp}/json/version`).then((r) => r.ok, () => false)) return;
-    if (Date.now() >= deadline) throw new Error(`vity did not start within ${START_TIMEOUT / 60_000} minutes, see ${logPath}`);
+    if (Date.now() >= deadline) throw new Error(`vity did not start within a minute, see ${logPath}`);
     await new Promise((r) => setTimeout(r, 500));
   }
 }

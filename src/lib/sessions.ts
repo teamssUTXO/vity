@@ -45,7 +45,6 @@ export type Session = {
   alert_start: boolean;
   alert_end: boolean;
   state: SessionState;
-  /** Minutes added past the planned end. */
   /** Its end was pushed back ("+15 min"): it rings right at its end from then on. */
   extended: boolean;
   /** When it rings next, local `YYYY-MM-DDTHH:MM:SS`. */

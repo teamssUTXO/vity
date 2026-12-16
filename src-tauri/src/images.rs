@@ -20,7 +20,7 @@ pub const SPARE: Duration = Duration::from_secs(3600);
 const DIR: &str = if cfg!(debug_assertions) { "images-dev" } else { "images" };
 const EXTS: [&str; 4] = ["webp", "png", "jpg", "gif"];
 
-/// `%APPDATA%\vity\images`, created on demand.
+/// The images folder in vity's data folder (see `db::data_dir`), created on demand.
 pub fn dir() -> Result<PathBuf> {
     let dir = crate::db::data_dir()?.join(DIR);
     std::fs::create_dir_all(&dir).map_err(|e| format!("Creating {}: {e}", dir.display()))?;

@@ -14,12 +14,31 @@ const DB_FILE: &str = if cfg!(debug_assertions) {
 
 pub const DEFAULT_HOTKEY: &str = "Alt+Space";
 
-/// `%APPDATA%\vity`, created on demand.
+/// Names another data folder, for a debug build only: the end-to-end tests run on a
+/// fresh one, and a developer may keep theirs out of AppData.
+const DATA_DIR_VAR: &str = "VITY_DATA_DIR";
+
+/// The one folder holding vity's data (database, images, backups), app and `--mcp`
+/// alike: `%APPDATA%\vity`, or the folder `VITY_DATA_DIR` names. Created on demand.
 pub fn data_dir() -> Result<PathBuf, String> {
-    let base = dirs::data_dir().ok_or("AppData folder not found")?;
-    let dir = base.join("vity");
+    let dir = match chosen_dir(std::env::var_os(DATA_DIR_VAR).as_deref(), cfg!(debug_assertions))? {
+        Some(dir) => dir,
+        None => dirs::data_dir().ok_or("AppData folder not found")?.join("vity"),
+    };
     std::fs::create_dir_all(&dir).map_err(|e| format!("Creating {}: {e}", dir.display()))?;
     Ok(dir)
+}
+
+/// The folder `VITY_DATA_DIR` names, heeded by a debug build only. A full path: a
+/// relative one would follow whatever folder the app was started from.
+fn chosen_dir(var: Option<&std::ffi::OsStr>, debug: bool) -> Result<Option<PathBuf>, String> {
+    match var {
+        Some(path) if debug => match std::path::Path::new(path) {
+            p if p.is_absolute() => Ok(Some(p.to_path_buf())),
+            p => Err(format!("{DATA_DIR_VAR} must be a full path, not \"{}\"", p.display())),
+        },
+        _ => Ok(None),
+    }
 }
 
 pub fn db_path() -> Result<PathBuf, String> {
@@ -174,6 +193,19 @@ pub fn setting_enabled(conn: &Connection, key: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn the_data_folder_variable_is_a_full_path_heeded_by_debug_builds_only() {
+        let full = if cfg!(windows) { r"C:\vity data" } else { "/vity data" };
+        assert_eq!(chosen_dir(Some(OsStr::new(full)), true), Ok(Some(PathBuf::from(full))));
+        assert_eq!(chosen_dir(None, true), Ok(None));
+        assert_eq!(chosen_dir(Some(OsStr::new(full)), false), Ok(None));
+        assert_eq!(chosen_dir(Some(OsStr::new("data")), false), Ok(None));
+        for bad in ["data", "", r"\data"] {
+            assert!(chosen_dir(Some(OsStr::new(bad)), true).is_err(), "{bad:?}");
+        }
+    }
 
     #[cfg(windows)]
     #[test]

@@ -213,8 +213,8 @@ function General({ status, onRestartGuide, onShortcuts }: { status: AppStatus | 
           )}
         />
         <Row
-          label={t("settings.focusPosition")}
-          hint={t("settings.focusPositionHint")}
+          label={t("settings.barPosition")}
+          hint={t("settings.barPositionHint")}
           control={({ labelId }) => <PositionSelect labelId={labelId} />}
         />
         <Row

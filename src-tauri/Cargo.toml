@@ -1,8 +1,10 @@
 [package]
 name = "vity"
 version = "0.1.0"
-description = "vity: notes, day tasks, full-screen alerts and sticky notes, driven by AI over MCP"
-authors = ["vity"]
+description = "vity: notes, day sessions and reminders for Windows, driven by AI over MCP"
+authors = ["teamssUTXO"]
+license = "MIT"
+repository = "https://github.com/teamssUTXO/vity"
 edition = "2024"
 
 [lib]

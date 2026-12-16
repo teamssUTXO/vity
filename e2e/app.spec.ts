@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { at, day, expect, invoke, mcp, newNote, newSpace, ownClipboard, plan, shownWindows, takesClicks, test, windows, type Session } from "./fixtures";
+import { at, day, expect, invoke, mcp, newNote, newSpace, ownClipboard, passTime, plan, shownWindows, takesClicks, test, windows, type Session } from "./fixtures";
 import { TINT, type Color } from "../src/lib/sessions";
 
 /** "#e11d48" as computed styles give it, "rgb(225, 29, 72)". */
@@ -1318,6 +1318,7 @@ test("an assistant over MCP: what it makes shows at once and on the MCP page; Se
 });
 
 test("the MCP page plays what an assistant can do, one example after another", async ({ app }) => {
+  await app.clock.install();
   await app.locator("[data-nav=mcp]").click();
   await expect(app.getByRole("tablist", { name: /Examples|Exemples/ }).getByRole("tab")).toHaveCount(5);
   await expect(app.locator("[data-mcp-use=capture]")).toHaveAttribute("aria-selected", "true");
@@ -1326,13 +1327,12 @@ test("the MCP page plays what an assistant can do, one example after another", a
   // to while it runs, then shows checked; what it made comes under the reply, with its kind.
   await app.locator("[data-mcp-use=plan]").click();
   const chat = app.locator("[data-mcp-transcript=plan]");
-  await expect(app.locator("[data-mcp-out=sessions][data-lit]")).toBeVisible({ timeout: 8_000 });
+  await passTime(app, () => app.locator("[data-mcp-out=sessions][data-lit]").isVisible(), 200);
   const made = chat.locator("[data-mcp-chat-made=session]");
-  await expect(made).toBeVisible();
-  await expect(made).toContainText(/Work on the report|Avancer le rapport/, { timeout: 8_000 });
+  await passTime(app, async () => /Work on the report|Avancer le rapport/.test((await made.textContent()) ?? ""), 500);
   await expect(made).toContainText("Session");
   await expect(chat.locator("[data-mcp-tool]")).toHaveText(["vity · get_today", "vity · list_sessions", "vity · plan_session"]);
-  await expect(chat.locator("[data-mcp-tool][data-state=done]")).toHaveCount(3);
+  await passTime(app, async () => (await chat.locator("[data-mcp-tool][data-state=done]").count()) === 3, 500);
   // The cards on the right only light up: they hold nothing, and rest once it is done.
   await expect(app.locator("[data-mcp-out]")).toHaveText(["Notes", /Spaces|Espaces/, "Sessions", /Reminders|Rappels/]);
   await expect(app.locator("[data-mcp-out][data-lit]")).toHaveCount(0);
@@ -1340,7 +1340,9 @@ test("the MCP page plays what an assistant can do, one example after another", a
   // The arrows go from one example to the next; left alone, the next one follows.
   await app.keyboard.press("ArrowRight");
   await expect(app.locator("[data-mcp-use=find]")).toHaveAttribute("aria-selected", "true");
-  await expect(app.locator("[data-mcp-use=remind]")).toHaveAttribute("aria-selected", "true", { timeout: 12_000 });
+  // Its time on show is a CSS animation, run to its end here.
+  await app.locator(".mcp-progress").evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+  await expect(app.locator("[data-mcp-use=remind]")).toHaveAttribute("aria-selected", "true");
 });
 
 test("the MCP page with nothing from an assistant yet: one assistant's mark, then the next slides in", async ({ app }) => {
@@ -1362,10 +1364,11 @@ test("the MCP page with nothing from an assistant yet: one assistant's mark, the
       return marks.find((m) => Math.abs(m.getBoundingClientRect().top - frame.top) < 1)?.dataset.logo ?? "";
     });
 
+  await app.clock.install();
   await app.locator("[data-nav=mcp]").click();
   await expect(app.getByRole("img", { name: "Claude, ChatGPT, Gemini, DeepSeek, Mistral" })).toBeVisible();
   await expect.poll(inFrame).toBe("Claude");
-  await expect.poll(inFrame, { timeout: 5_000 }).toBe("ChatGPT");
+  await passTime(app, async () => (await inFrame()) === "ChatGPT", 500);
 
   // With less motion asked for, the first one stays.
   await app.emulateMedia({ reducedMotion: "reduce" });
@@ -1373,7 +1376,7 @@ test("the MCP page with nothing from an assistant yet: one assistant's mark, the
     await app.locator("[data-nav=today]").click();
     await app.locator("[data-nav=mcp]").click();
     await expect.poll(inFrame).toBe("Claude");
-    await app.waitForTimeout(4_500);
+    await app.clock.runFor(4_500);
     expect(await inFrame()).toBe("Claude");
   } finally {
     await app.emulateMedia({ reducedMotion: null });
@@ -2028,6 +2031,7 @@ async function checkNow(app: Page) {
 }
 
 test("Settings › Updates: the version running, up to date until a newer one is found, a check left to the installed build, looking by itself turned off and kept off", async ({ app }) => {
+  await app.clock.install();
   const status = await invoke<{ version: string; dev: boolean }>(app, "get_app_status");
   await invoke(app, "updates_check_set", { enabled: true });
 
@@ -2053,7 +2057,7 @@ test("Settings › Updates: the version running, up to date until a newer one is
   await expect(check).toHaveAttribute("aria-busy", "true");
   await expect.poll(turning).toBe(true);
   await expect(said).toHaveText(/^(Up to date|À jour)$/);
-  await expect(check).toHaveAttribute("aria-busy", "false", { timeout: 20_000 });
+  await passTime(app, async () => (await check.getAttribute("aria-busy")) === "false");
   await expect.poll(turning).toBe(false);
   await expect(said).toHaveText(/^(Up to date|À jour)$/);
   await expect(section).not.toContainText(/Did not work|Ça n'a pas marché|error/i);
@@ -2063,7 +2067,7 @@ test("Settings › Updates: the version running, up to date until a newer one is
   await checkNow(app);
   await expect(check).toHaveAttribute("aria-busy", "true");
   expect(await turning()).toBe(false);
-  await expect(check).toHaveAttribute("aria-busy", "false", { timeout: 20_000 });
+  await passTime(app, async () => (await check.getAttribute("aria-busy")) === "false");
   await app.emulateMedia({ reducedMotion: null });
 
   const look = section.getByRole("switch", { name: /^(Look for new versions|Chercher les nouvelles versions)$/ });

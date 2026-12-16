@@ -85,6 +85,21 @@ export const newSpace = (page: Page, name: string) => invoke<{ id: number; name:
 /** A new note, in the inbox unless a space is given. */
 export const newNote = (page: Page, title: string, spaceId: number | null = null) => invoke<{ id: number; title: string }>(page, "page_create", { spaceId, title });
 
+/**
+ * Moves the page's fake clock on (`page.clock.install()` first) a step at a time until
+ * `done` holds: the timers due fire at once, so a test waits no longer than the page
+ * takes to draw. CSS animations keep real time.
+ */
+export async function passTime(page: Page, done: () => Promise<boolean>, step = 1000) {
+  await expect
+    .poll(async () => {
+      if (await done()) return true;
+      await page.clock.runFor(step);
+      return false;
+    }, { intervals: [50] })
+    .toBe(true);
+}
+
 /** What `vity.exe --mcp` answers these messages, on the test app's data folder. */
 export function mcp(messages: object[]): { id?: number; result?: any }[] {
   // Named here, not inherited: without it a dev build falls back to the developer's data.

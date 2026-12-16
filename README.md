@@ -1,11 +1,12 @@
 # vity
 
-Small Windows app to capture ideas, plan notes by day, get full-screen alerts and pin sticky notes. Drivable by AI over MCP.
+Capture an idea in a second, fit your work into your day, and let vity tell you when to start and when to stop. Notes, sessions and reminders for Windows, driven by your AI assistant over MCP. Everything stays on your PC.
 
-- `Alt + Space` shows and hides the window (configurable later in settings).
-- Starts with Windows in the installed build and lives in the notification area.
+- `Alt + Space` (or the shortcut you pick) shows vity over any app.
+- Starts with Windows and lives in the notification area.
+- Looks for new versions and installs them when you say so.
 - Local data: `%APPDATA%\vity\vity.db` (development builds use `vity-dev.db`).
-- English by default, French available in Settings.
+- English and French, picked from Windows at first launch.
 
 ## Development
 
@@ -36,7 +37,7 @@ write notes, spaces, sessions and reminders; the running app shows the changes
 at once. Settings › AI assistants gives the exact command, for example:
 
 ```powershell
-claude mcp add --scope user vity -- "C:\Program Files\vity\vity.exe" --mcp
+claude mcp add --scope user vity -- "%LOCALAPPDATA%\vity\vity.exe" --mcp
 ```
 
 The MCP page (sidebar) shows the last client connected and what it created.
@@ -54,23 +55,22 @@ Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusq
   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222"; pnpm tauri dev
   ```
 
-  Tests only create items named `e2e …` and remove them afterwards.
+  The tests run against your development database (`vity-dev.db`): they only create items named `e2e …`, remove them afterwards, and restore the settings they change.
 
-## Roadmap
+## What's in it
 
-1. Shell: window, global hotkey, tray, autostart, SQLite
-2. Notepad: spaces, Markdown pages with optional status, next step and tags, search
-3. Calendar: notes planned by day, automatic carry-over (can be disabled)
-4. Full-screen alerts
-5. Always-on-top sticky notes
-6. MCP server + skill
-7. Getting-started guide, shown on the first launch and run again from Settings › Help. It keeps its place across restarts, every step can be skipped or gone back to:
-   - what vity is for, and the language (preselected from Windows; the welcome page is written in it)
-   - the user's name, to greet them on Today
-   - the show / hide shortcut, tried for real (or changed)
-   - start with Windows, carry-over, the "in progress" bar
-   - both kinds of reminders tried for real: a card in the corner, an important one over the whole screen
-   - then an "all set" screen
-   - then over the app itself: a first space, a first session, a first note and its title, the other pages, an AI assistant over MCP; a task done takes the guide on by itself
-   - it ends on the welcome page, its title shrinking into place (left again if the user deleted it)
-8. Windows installer (NSIS) and release
+- Notes: Markdown pages in spaces or the inbox, status and tags, tables and images, search, trash.
+- Day planning: sessions at set times or "to fit in", drag and drop, week and month views, carry-over of missed work.
+- Rings at a session's start and end, reminders as a corner card or over the whole screen.
+- Review of the time spent, and a getting-started guide.
+- MCP server: your AI assistant reads and writes your notes, sessions and reminders.
+- Backup: export and import as a zip, with images.
+- Windows installer with updates from GitHub Releases.
+
+## Later
+
+Linux and macOS, sessions past midnight, always-on-top sticky notes.
+
+## License
+
+MIT, see [LICENSE.md](LICENSE.md).

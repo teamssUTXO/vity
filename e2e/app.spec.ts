@@ -2,23 +2,21 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { at, cleanup, day, expect, invoke, newNote, newSpace, plan, shownWindows, takesClicks, test, windows, type Session } from "./fixtures";
+import { at, day, expect, invoke, mcp, newNote, newSpace, plan, shownWindows, takesClicks, test, windows, type Session } from "./fixtures";
 import { TINT, type Color } from "../src/lib/sessions";
 
 /** "#e11d48" as computed styles give it, "rgb(225, 29, 72)". */
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
 
-test.describe.configure({ mode: "serial" });
-
 /**
- * What a test changed in the user's own settings, put back after it, even when it
- * ran out of time: a test's own `finally` does not run then, an afterEach does.
+ * What a test changed outside the app's data (the system clipboard, the page's routes
+ * or emulation), put back after it, even when it ran out of time: a test's own
+ * `finally` does not run then, an afterEach does.
  */
 const restore: (() => Promise<unknown>)[] = [];
 
-test.afterEach(async ({ app }) => {
+test.afterEach(async () => {
   for (const undo of restore.splice(0).reverse()) await undo();
-  await cleanup(app);
 });
 
 test("a day's card plans a session there; dragged onto another day, it opens in its card", async ({ app }) => {
@@ -327,20 +325,15 @@ test("the month: a day's list and the New session button plan by a card; a chip 
 });
 
 test("the week plans on any day: its top row's free space, an hour given by a drag, a block dragged to another day", async ({ app }) => {
-  // Two days to come in one week (today counts if it is the only other one), whose top
-  // row is free: a session of the user's at no set time fills a day's.
+  // Two days to come in one week (today counts if it is the only other one).
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-view=week]").click();
   await app.locator("[data-cal-today]").click();
   if (!(await app.locator(`[data-agenda-track="${day(1)}"]`).count())) await app.keyboard.press("ArrowRight");
   const week = app.locator("[data-week]");
-  const free: string[] = [];
-  for (const d of [1, 2, 3, 4, 5, 6, 7, 0].map(day)) {
-    const shown = await week.locator(`[data-agenda-track="${d}"]`).count();
-    if (shown && !(await week.locator(`[data-drop-date="${d}"] [data-week-untimed]`).count())) free.push(d);
-  }
-  test.skip(free.length < 2, "every day of this week has a session at no set time");
-  const [a, b] = free;
+  const shown: string[] = [];
+  for (const d of [1, 2, 3, 4, 5, 6, 7, 0].map(day)) if (await week.locator(`[data-agenda-track="${d}"]`).count()) shown.push(d);
+  const [a, b] = shown;
 
   // The free space of a day's top row plans a session at no set time.
   await week.locator(`[data-drop-date="${a}"]`).hover();
@@ -427,8 +420,6 @@ test("the review shows how a series held", async ({ app }) => {
 });
 
 test("the review counts the sessions of the week, per project, per hour and in the history", async ({ app }) => {
-  const active = await invoke<Session | null>(app, "session_active");
-  test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");
   test.skip(at(0).slice(11) > "23:30", "Too late in the day for a session.");
   const space = await newSpace(app, "e2e review space");
   const page = await newNote(app, "e2e review note", space.id);
@@ -549,8 +540,6 @@ test("Today greets by name as its title, with what the day holds said under it",
 });
 
 test("Today: a session to fit in starts with ▶, takes a break, ends done", async ({ app }) => {
-  const active = await invoke<Session | null>(app, "session_active");
-  test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");
   test.skip(new Date().getHours() === 23 && new Date().getMinutes() >= 29, "Too late in the day to start a 30 minute session.");
   const s = await plan(app, { title: "e2e fit me", color: "teal" });
   await app.locator("[data-nav=calendar]").click();
@@ -770,16 +759,11 @@ test("Today: dragging on the day plans a session there", async ({ app }) => {
   await app.locator("[data-nav=today]").click();
   const scroller = app.locator("[data-agenda]");
   await scroller.scrollIntoViewIfNeeded();
-  // The end of the day, where the user rarely plans: never drag one of their sessions.
+  // The end of the day, clear of the hours now shown.
   await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
   const view = (await scroller.boundingBox())!;
   const x = view.x + view.width * 0.7;
   const y = view.y + view.height - 120;
-  const busy = await app.evaluate(
-    ([px, py]) => document.elementsFromPoint(px, py).some((e) => e.closest("[data-session-block]")),
-    [x, y] as const,
-  );
-  test.skip(busy, "That part of the day is taken.");
   await app.mouse.move(x, y);
   await app.mouse.down();
   await app.mouse.move(x, y + 60, { steps: 8 });
@@ -976,20 +960,7 @@ test("Today: a session opens to read in its card, the day keeping its width; Sav
   expect((await invoke<Session>(app, "session_get", { id: s.id })).title).toBe("e2e quick look, renamed");
 });
 
-/** Never answer one of the user's own calls: skip while one is on screen. */
-async function screenIsFree(app: Page) {
-  const fired = await invoke<{ message: string }[]>(app, "alerts_fired");
-  const ringing = await invoke<Session[]>(app, "sessions_ringing");
-  const active = await invoke<Session | null>(app, "session_active");
-  return (
-    fired.every((a) => a.message.startsWith("e2e")) &&
-    ringing.every((s) => s.title.startsWith("e2e")) &&
-    (!active || active.title.startsWith("e2e"))
-  );
-}
-
 test("a reminder comes as a card in the corner, waits 5 minutes, comes back and is done", async ({ app }) => {
-  test.skip(!(await screenIsFree(app)), "One of your reminders or sessions is on screen: answer it, then run again.");
   // Planned from the Reminders view: typed, later today, every day.
   const later = at(120).slice(0, 10) === day(0) ? at(120).slice(11) : "23:59";
   await app.locator("[data-nav=alerts]").click();
@@ -1034,7 +1005,6 @@ test("a reminder comes as a card in the corner, waits 5 minutes, comes back and 
 });
 
 test("an important reminder takes every screen", async ({ app }) => {
-  test.skip(!(await screenIsFree(app)), "One of your reminders or sessions is on screen: answer it, then run again.");
   await invoke(app, "alert_create", { input: { message: "e2e pay the rent", fire_at: at(0), recurrence: null, page_id: null, important: true } });
   await expect.poll(async () => (await shownWindows(app, "#alert")).length, { timeout: 10_000 }).toBeGreaterThan(0);
   const screen = (await shownWindows(app, "#alert"))[0];
@@ -1046,7 +1016,6 @@ test("an important reminder takes every screen", async ({ app }) => {
 });
 
 test("a session rings when it starts; started, the bar follows it until done", async ({ app }) => {
-  test.skip(!(await screenIsFree(app)), "One of your reminders or sessions is on screen: answer it, then run again.");
   const start = at(0);
   test.skip(start.slice(11) > "23:20", "Too late in the day for a session.");
   const end = at(30).slice(11);
@@ -1091,7 +1060,6 @@ test("a session rings when it starts; started, the bar follows it until done", a
 });
 
 test("a session ending as the next one starts asks one thing: start it, or more time on this one", async ({ app }) => {
-  test.skip(!(await screenIsFree(app)), "One of your reminders or sessions is on screen: answer it, then run again.");
   test.skip(at(-20).slice(0, 10) !== day(0) || at(45).slice(0, 10) !== day(0), "Too close to midnight for two sessions.");
   const input = (title: string, from: number, to: number, alert_start: boolean) => ({
     input: { title, day: day(0), start: at(from).slice(11), end: at(to).slice(11), color: null, page_ids: [], alert_start, alert_end: false },
@@ -1250,12 +1218,8 @@ test("the MCP page: a long day of activity unfolds, then folds again", async ({ 
       params: { name: "create_note", arguments: { title: `e2e fold ${i + 1}` } },
     })),
   ];
-  const run = spawnSync("src-tauri/target/debug/vity.exe", ["--mcp"], { input: lines.map((l) => `${JSON.stringify(l)}\n`).join(""), encoding: "utf8" });
-  const ids = run.stdout
-    .trim()
-    .split("\n")
-    .map((l) => JSON.parse(l))
-    .filter((r) => r.id > 1)
+  const ids = mcp(lines)
+    .filter((r) => r.id! > 1)
     .map((r) => (JSON.parse(r.result.content[0].text) as { id: number }).id);
   expect(ids).toHaveLength(7);
 
@@ -1283,8 +1247,7 @@ function mcpCall(name: string, args: Record<string, unknown>) {
     { jsonrpc: "2.0", method: "notifications/initialized" },
     { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: args } },
   ];
-  const run = spawnSync("src-tauri/target/debug/vity.exe", ["--mcp"], { input: lines.map((l) => `${JSON.stringify(l)}\n`).join(""), encoding: "utf8" });
-  const reply = run.stdout.trim().split("\n").map((l) => JSON.parse(l)).find((r) => r.id === 2);
+  const reply = mcp(lines).find((r) => r.id === 2)!;
   expect(reply.result.isError, reply.result.content[0].text).toBeFalsy();
 }
 
@@ -1320,9 +1283,7 @@ test("an assistant over MCP: what it makes shows at once and on the MCP page; Se
     { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "plan_session", arguments: { title: "e2e planned by the assistant", day: day(5) } } },
     { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "create_reminder", arguments: { message: "e2e reminded by the assistant", at: `${day(5)}T18:00` } } },
   ];
-  const input = lines.map((l) => `${JSON.stringify(l)}\n`).join("");
-  const run = spawnSync("src-tauri/target/debug/vity.exe", ["--mcp"], { input, encoding: "utf8" });
-  const replies = run.stdout.trim().split("\n").map((l) => JSON.parse(l));
+  const replies = mcp(lines);
   expect(replies.map((r) => r.id)).toEqual([1, 2, 3, 4]);
   const note = JSON.parse(replies[1].result.content[0].text) as { id: number; status: string };
   expect(note.status).toBe("idea");
@@ -1962,11 +1923,6 @@ test("Escape while dragging on the day plans nothing", async ({ app }) => {
   const view = (await scroller.boundingBox())!;
   const x = view.x + view.width * 0.7;
   const y = view.y + view.height - 120;
-  const busy = await app.evaluate(
-    ([px, py]) => document.elementsFromPoint(px, py).some((e) => e.closest("[data-session-block]")),
-    [x, y] as const,
-  );
-  test.skip(busy, "That part of the day is taken.");
   await app.mouse.move(x, y);
   await app.mouse.down();
   await app.mouse.move(x, y + 60, { steps: 8 });
@@ -1977,23 +1933,18 @@ test("Escape while dragging on the day plans nothing", async ({ app }) => {
 });
 
 test("the show / hide shortcut is changed by pressing the new keys", async ({ app }) => {
-  const before = (await invoke<{ hotkey: { shortcut: string } }>(app, "get_app_status")).hotkey.shortcut;
-  try {
-    await app.locator("[data-nav=settings]").click();
-    const field = app.locator("[data-shortcut-field]");
-    await app.locator("[data-shortcut-change]").click();
-    await expect(field).toHaveAttribute("data-shortcut-field", "recording");
-    // Without a modifier it waits for one.
-    await app.keyboard.press("F9");
-    await expect(field).toHaveAttribute("data-shortcut-field", "recording");
-    await app.keyboard.press("Control+Alt+Shift+F9");
-    await expect(field).toHaveAttribute("data-shortcut-field", "idle");
-    await expect(field.locator("kbd")).toHaveText(["Ctrl", "Alt", /Shift|Maj/, "F9"]);
-    const now = (await invoke<{ hotkey: { shortcut: string; registered: boolean } }>(app, "get_app_status")).hotkey;
-    expect(now).toMatchObject({ shortcut: "Ctrl+Alt+Shift+F9", label: "Ctrl+Alt+Shift+F9", registered: true, error: null });
-  } finally {
-    await invoke(app, "set_hotkey", { shortcut: before });
-  }
+  await app.locator("[data-nav=settings]").click();
+  const field = app.locator("[data-shortcut-field]");
+  await app.locator("[data-shortcut-change]").click();
+  await expect(field).toHaveAttribute("data-shortcut-field", "recording");
+  // Without a modifier it waits for one.
+  await app.keyboard.press("F9");
+  await expect(field).toHaveAttribute("data-shortcut-field", "recording");
+  await app.keyboard.press("Control+Alt+Shift+F9");
+  await expect(field).toHaveAttribute("data-shortcut-field", "idle");
+  await expect(field.locator("kbd")).toHaveText(["Ctrl", "Alt", /Shift|Maj/, "F9"]);
+  const now = (await invoke<{ hotkey: { shortcut: string; registered: boolean } }>(app, "get_app_status")).hotkey;
+  expect(now).toMatchObject({ shortcut: "Ctrl+Alt+Shift+F9", label: "Ctrl+Alt+Shift+F9", registered: true, error: null });
 });
 
 test("Settings save all the data and its images in a zip, and take one back only once asked", async ({ app }) => {
@@ -2042,8 +1993,6 @@ test("Settings save all the data and its images in a zip, and take one back only
 });
 
 test("the days a note stays in the trash are set in Settings and told in the trash", async ({ app }) => {
-  const was = await invoke<number>(app, "trash_days_get");
-  restore.push(() => invoke(app, "trash_days_set", { days: was }));
   await app.locator("[data-nav=settings]").click();
   await app.locator("[data-trash-days]").click();
   // Longer than the default: what the sweep may take is never more than usual.
@@ -2090,8 +2039,6 @@ async function checkNow(app: Page) {
 
 test("Settings › Updates: the version running, up to date until a newer one is found, a check left to the installed build, looking by itself turned off and kept off", async ({ app }) => {
   const status = await invoke<{ version: string; dev: boolean }>(app, "get_app_status");
-  const was = await invoke<boolean>(app, "updates_check_get");
-  restore.push(() => invoke(app, "updates_check_set", { enabled: was }));
   await invoke(app, "updates_check_set", { enabled: true });
 
   await app.locator("[data-nav=settings]").click();
@@ -2143,7 +2090,6 @@ test("a newer version shows as a button at the right of the title bar: it opens 
   // The release server, stood in for where the page calls the updater: it offers
   // vity 9.9.9, whose download fails. Installing marks the next start, and unmarks
   // it on failure.
-  restore.push(() => invoke(app, "updates_show_next", { show: false }));
   await standIn(app, "plugin:updater|check", { rid: -1, currentVersion: "0.0.0", version: "9.9.9", body: "e2e what is new", rawJson: {} });
   await standIn(app, "plugin:updater|download_and_install", "e2e no download", false);
   await checkNow(app);
@@ -2183,38 +2129,9 @@ test("a newer version shows as a button at the right of the title bar: it opens 
 test("the getting-started guide, end to end: from Settings to the welcome note, each step done for real", async ({ app }) => {
   // The whole guide, with the beats it waits for between its steps (and a loaded machine).
   test.setTimeout(180_000);
-  // The guide starts a session, which would end one of yours.
-  const active = await invoke<Session | null>(app, "session_active");
-  test.skip(!!active && !active.title.startsWith("e2e"), "One of your sessions is in progress: end it, then run again.");
   test.skip(new Date().getHours() === 23 && new Date().getMinutes() >= 29, "Too late in the day to start a 30 minute session.");
   type Profile = { first_name: string; last_name: string };
-  const profile = await invoke<Profile>(app, "profile_get");
   const step = () => invoke<string | null>(app, "onboarding_get");
-  type Summary = { id: number; title: string };
-  const all = async () => invoke<Summary[]>(app, "pages_list", { scope: "all" });
-  const untitled = async () => (await all()).filter((p) => !p.title).map((p) => p.id);
-  const before = new Set(await untitled());
-  const existing = new Set((await all()).map((p) => p.id));
-  type Reminder = { id: number; message: string };
-  const reminders = async () => [
-    ...(await invoke<Reminder[]>(app, "alerts_list")).map((a) => a.id),
-    ...(await invoke<{ alert_id: number | null }[]>(app, "alerts_recent", { limit: 50 })).map((a) => a.alert_id),
-  ];
-  const remindersBefore = new Set(await reminders());
-  restore.push(async () => {
-    // The session started in the guide: stopped, then removed with the rest.
-    const running = await invoke<Session | null>(app, "session_active");
-    if (running?.title.startsWith("e2e")) await invoke(app, "session_finish", { id: running.id, done: false });
-    // The reminders tried in the guide.
-    for (const id of new Set(await reminders())) if (id !== null && !remindersBefore.has(id)) await invoke(app, "alert_delete", { id });
-    await invoke(app, "profile_set", { profile });
-    if ((await step()) !== null) await invoke(app, "onboarding_finish");
-    // A note made by the test but not named yet (it stopped before): named for the clean-up.
-    for (const id of await untitled()) if (!before.has(id)) await invoke(app, "page_update", { id, patch: { title: "e2e guide note" } });
-    // A welcome page left again by the test (the user had deleted theirs): named for the clean-up too.
-    const welcome = await invoke<number>(app, "onboarding_finish");
-    if (!existing.has(welcome)) await invoke(app, "page_update", { id: welcome, patch: { title: "e2e welcome" } });
-  });
   await app.locator("[data-nav=settings]").click();
   await app.locator("[data-guide-restart]").click();
   await expect(app.locator("[data-guide=welcome]")).toBeVisible();
@@ -2299,22 +2216,20 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await expect(app.locator("[data-nav=alerts]")).toHaveAttribute("aria-current", "page");
   const box = (await coach.boundingBox())!;
   expect(box.y).toBeLessThan(100);
-  if (await screenIsFree(app)) {
-    await expect(app.locator("html[data-vt]")).toHaveCount(0);
-    await coach.locator("[data-guide-reminder=normal]").click();
-    const cards = async () => (await shownWindows(app, "#reminder")).length;
-    await expect.poll(cards, { timeout: 10_000 }).toBe(1);
-    const card = (await shownWindows(app, "#reminder"))[0];
-    await takesClicks(card);
-    await card.locator("[data-reminder-done]").click();
-    await expect.poll(cards, { timeout: 10_000 }).toBe(0);
-    await coach.locator("[data-guide-reminder=important]").click();
-    const screens = async () => (await shownWindows(app, "#alert")).length;
-    await expect.poll(screens, { timeout: 10_000 }).toBeGreaterThan(0);
-    await (await shownWindows(app, "#alert"))[0].keyboard.press("Enter");
-    await expect.poll(screens, { timeout: 10_000 }).toBe(0);
-    await expect(app.locator("[data-coach-task=done]")).toBeVisible();
-  } else await coach.locator("[data-guide-skip]").click();
+  await expect(app.locator("html[data-vt]")).toHaveCount(0);
+  await coach.locator("[data-guide-reminder=normal]").click();
+  const cards = async () => (await shownWindows(app, "#reminder")).length;
+  await expect.poll(cards, { timeout: 10_000 }).toBe(1);
+  const card = (await shownWindows(app, "#reminder"))[0];
+  await takesClicks(card);
+  await card.locator("[data-reminder-done]").click();
+  await expect.poll(cards, { timeout: 10_000 }).toBe(0);
+  await coach.locator("[data-guide-reminder=important]").click();
+  const screens = async () => (await shownWindows(app, "#alert")).length;
+  await expect.poll(screens, { timeout: 10_000 }).toBeGreaterThan(0);
+  await (await shownWindows(app, "#alert"))[0].keyboard.press("Enter");
+  await expect.poll(screens, { timeout: 10_000 }).toBe(0);
+  await expect(app.locator("[data-coach-task=done]")).toBeVisible();
 
   // Going further: the review, where the session started is already counted in its space; then the calendar.
   await expect(coach).toHaveAttribute("data-coach", "review");
@@ -2333,7 +2248,7 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await app.locator("[data-guide-client=claude-desktop]").click();
   await expect(app.locator("[data-guide=assistant] pre")).toContainText('"mcpServers"');
   const hello = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "e2e guide client" } } };
-  spawnSync("src-tauri/target/debug/vity.exe", ["--mcp"], { input: `${JSON.stringify(hello)}\n`, encoding: "utf8" });
+  mcp([hello]);
   await expect(app.locator("[data-guide-assistant=connected]")).toContainText("e2e guide client", { timeout: 15_000 });
   await app.locator("[data-guide-next]").click();
 

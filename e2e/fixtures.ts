@@ -1,7 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { test as base, chromium, expect, type Page } from "@playwright/test";
+import { invoke, mainWindow, testApp } from "./app";
 
-const CDP = "http://127.0.0.1:9222";
-const APP = "http://localhost:1420";
+export { expect, invoke };
 
 /** Local `YYYY-MM-DD`, `offset` days from today. */
 export const day = (offset = 0) => {
@@ -9,41 +10,6 @@ export const day = (offset = 0) => {
   d.setDate(d.getDate() + offset);
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
 };
-
-/** Calls a Rust command through the real Tauri bridge of the app. */
-export async function invoke<T = unknown>(page: Page, cmd: string, args: Record<string, unknown> = {}): Promise<T> {
-  return page.evaluate(
-    ([c, a]) =>
-      (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } })
-        .__TAURI_INTERNALS__.invoke(c as string, a),
-    [cmd, args] as const,
-  ) as Promise<T>;
-}
-
-/** Everything the tests create is named "e2e …" and removed here. */
-export async function cleanup(page: Page) {
-  const spaces = await invoke<{ id: number; name: string }[]>(page, "spaces_list");
-  for (const s of spaces.filter((x) => x.name.startsWith("e2e"))) await invoke(page, "space_delete", { id: s.id });
-  const pages = await invoke<{ id: number; title: string }[]>(page, "pages_list", { scope: "all" });
-  for (const p of pages.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "page_trash", { id: p.id });
-  const trash = await invoke<{ id: number; title: string }[]>(page, "trash_list");
-  for (const p of trash.filter((x) => x.title.startsWith("e2e"))) await invoke(page, "trash_purge", { id: p.id });
-  // One at a time, with the next ones of its series: those go with it.
-  for (;;) {
-    const sessions = await invoke<{ id: number; title: string }[]>(page, "sessions_list", { from: day(-40), to: day(40) });
-    const s = sessions.find((x) => x.title.startsWith("e2e"));
-    if (!s) break;
-    await invoke(page, "session_delete", { id: s.id, following: true });
-  }
-  const upcoming = await invoke<{ id: number; message: string }[]>(page, "alerts_list");
-  const answered = await invoke<{ alert_id: number | null; message: string }[]>(page, "alerts_recent", { limit: 50 });
-  const ids = new Set([
-    ...upcoming.filter((a) => a.message.startsWith("e2e")).map((a) => a.id),
-    ...answered.filter((a) => a.message.startsWith("e2e") && a.alert_id !== null).map((a) => a.alert_id!),
-  ]);
-  // Deleting an alert also deletes its answers.
-  for (const id of ids) await invoke(page, "alert_delete", { id });
-}
 
 /**
  * The windows of a kind on screen: "#alert" (full screen, one per screen) or "#reminder"
@@ -119,37 +85,69 @@ export const newSpace = (page: Page, name: string) => invoke<{ id: number; name:
 /** A new note, in the inbox unless a space is given. */
 export const newNote = (page: Page, title: string, spaceId: number | null = null) => invoke<{ id: number; title: string }>(page, "page_create", { spaceId, title });
 
+/** What `vity.exe --mcp` answers these messages, on the test app's data folder (inherited). */
+export function mcp(messages: object[]): { id?: number; result?: any }[] {
+  const run = spawnSync(testApp().exe, ["--mcp"], { input: messages.map((m) => `${JSON.stringify(m)}\n`).join(""), encoding: "utf8" });
+  if (run.error) throw run.error;
+  return run.stdout
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+}
+
+/**
+ * The app's global shortcut during the tests, rarely taken: a developer's dev app
+ * running alongside holds the default one.
+ */
+const HOTKEY = "Ctrl+Alt+Shift+F10";
+
+/**
+ * The known state each test starts from, whatever the tests before left: the guide done,
+ * nothing the user makes (spaces, notes, sessions, reminders), the test shortcut. The
+ * data is the run's own (see app.ts), so it all goes.
+ */
+export async function reset(page: Page) {
+  if ((await invoke(page, "onboarding_get")) !== null) await invoke(page, "onboarding_finish");
+  if ((await invoke<{ hotkey: { shortcut: string } }>(page, "get_app_status")).hotkey.shortcut !== HOTKEY) {
+    await invoke(page, "set_hotkey", { shortcut: HOTKEY });
+  }
+  for (const s of await invoke<{ id: number }[]>(page, "spaces_list")) await invoke(page, "space_delete", { id: s.id });
+  for (const p of await invoke<{ id: number }[]>(page, "pages_list", { scope: "all" })) await invoke(page, "page_trash", { id: p.id });
+  for (const p of await invoke<{ id: number }[]>(page, "trash_list")) await invoke(page, "trash_purge", { id: p.id });
+  // A series reaches far ahead: each session goes with the next ones of its series.
+  for (;;) {
+    const [s] = await invoke<{ id: number }[]>(page, "sessions_list", { from: day(-400), to: day(400) });
+    if (!s) break;
+    await invoke(page, "session_delete", { id: s.id, following: true });
+  }
+  const upcoming = await invoke<{ id: number }[]>(page, "alerts_list");
+  const answered = await invoke<{ alert_id: number | null }[]>(page, "alerts_recent", { limit: 50 });
+  // Deleting a reminder also deletes its answers.
+  for (const id of new Set([...upcoming.map((a) => a.id), ...answered.flatMap((a) => (a.alert_id === null ? [] : [a.alert_id]))])) {
+    await invoke(page, "alert_delete", { id });
+  }
+}
+
 export const test = base.extend<{ app: Page }>({
-  // The app's own window, reached over remote debugging (no new browser is launched).
+  // The test app's main window, reached over remote debugging (no new browser is launched).
   app: async ({}, use) => {
-    const browser = await chromium.connectOverCDP(CDP);
+    const { cdp, url } = testApp();
+    const browser = await chromium.connectOverCDP(cdp);
     // Closing only disconnects (the app keeps running) and removes the folder Playwright
     // keeps in %TEMP% for this connection: left open, each test left half a gigabyte there.
     try {
-      const page = browser
-        .contexts()
-        .flatMap((c) => c.pages())
-        // The main window: alert and in-progress windows load the same page with a "#…".
-        .find((p) => p.url().startsWith(APP) && !p.url().includes("#"));
-      if (!page) throw new Error("vity window not found: start it with remote debugging (see README).");
-      // Tests use the sidebar: open it, and give the user back their choice afterwards.
-      const sidebar = await page.evaluate(() => {
-        const was = localStorage.getItem("vity.sidebarOpen");
-        localStorage.setItem("vity.sidebarOpen", "1");
-        return was;
-      });
+      const page = await mainWindow(browser, url);
+      // The run's WebView2 profile is new: reading the clipboard would wait on a prompt.
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: url });
+      await reset(page);
+      // Tests use the sidebar; the page loads again on the state just reset.
+      await page.evaluate(() => localStorage.setItem("vity.sidebarOpen", "1"));
       await page.reload();
       await page.locator("[data-nav=today]").waitFor();
       await use(page);
-      await page.evaluate((was) => {
-        if (was === null) localStorage.removeItem("vity.sidebarOpen");
-        else localStorage.setItem("vity.sidebarOpen", was);
-      }, sidebar);
-      await page.reload();
     } finally {
       await browser.close();
     }
   },
 });
-
-export { expect };

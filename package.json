@@ -25,7 +25,7 @@
     "@fullcalendar/multimonth": "6.1.22",
     "@fullcalendar/react": "6.1.22",
     "@lobehub/icons-static-svg": "1.107.0",
-    "@tauri-apps/api": "^2",
+    "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "@tiptap/extension-image": "3.33.1",
     "@tiptap/extension-paragraph": "3.33.1",
@@ -45,7 +45,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "^4.3.5",
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",

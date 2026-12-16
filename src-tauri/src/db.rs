@@ -79,7 +79,7 @@ pub fn open() -> Result<Connection, String> {
 }
 
 /// Before an update changes the schema, an exact copy of the database as it was:
-/// `backups\vity-v15.db`, one per version left behind. No copy, no upgrade.
+/// `backups\vity-v1.db`, one per version left behind. No copy, no upgrade.
 fn save_copy(conn: &Connection, dir: &std::path::Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("Creating {}: {e}", dir.display()))?;
     let stem = DB_FILE.trim_end_matches(".db");
@@ -122,23 +122,7 @@ fn err(e: rusqlite::Error) -> String {
 
 /// One file per version in `migrations/`, applied in order: `PRAGMA user_version`
 /// counts the ones a database has had. A new one is a new file and a line here.
-const MIGRATIONS: &[&str] = &[
-    include_str!("../migrations/0001_base_schema.sql"),
-    include_str!("../migrations/0002_ui_language.sql"),
-    include_str!("../migrations/0003_page_search.sql"),
-    include_str!("../migrations/0004_one_page_kind.sql"),
-    include_str!("../migrations/0005_done_tasks_status.sql"),
-    include_str!("../migrations/0006_tasks_become_notes.sql"),
-    include_str!("../migrations/0007_alert_log.sql"),
-    include_str!("../migrations/0008_sessions.sql"),
-    include_str!("../migrations/0009_notes_planned_by_sessions.sql"),
-    include_str!("../migrations/0010_reminders_start_nothing.sql"),
-    include_str!("../migrations/0011_repeating_sessions.sql"),
-    include_str!("../migrations/0012_drop_next_step.sql"),
-    include_str!("../migrations/0013_space_description.sql"),
-    include_str!("../migrations/0014_session_real_end.sql"),
-    include_str!("../migrations/0015_pinned_notes.sql"),
-];
+const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_schema.sql")];
 
 /// Brings the schema up to date, one version per transaction. The version is read
 /// under the write lock, so two processes opening the database together (the app
@@ -274,14 +258,13 @@ mod tests {
     fn an_upgrade_keeps_a_copy_of_the_old_database() {
         let dir = temp_dir("migrate-copy");
         let conn = Connection::open(dir.join("old.db")).unwrap();
-        migrate_to(&conn, 14).unwrap();
-        conn.execute("INSERT INTO spaces (name) VALUES ('kept')", []).unwrap();
+        // A database left behind by an update: here, one from before the first schema.
+        conn.execute_batch("CREATE TABLE spaces (name TEXT); INSERT INTO spaces (name) VALUES ('kept');").unwrap();
         save_copy(&conn, &dir.join("backups")).unwrap();
-        migrate(&conn).unwrap();
 
         let stem = DB_FILE.trim_end_matches(".db");
-        let copy = Connection::open(dir.join("backups").join(format!("{stem}-v14.db"))).unwrap();
-        assert_eq!(version(&copy).unwrap(), 14);
+        let copy = Connection::open(dir.join("backups").join(format!("{stem}-v0.db"))).unwrap();
+        assert_eq!(version(&copy).unwrap(), 0);
         let name: String = copy.query_row("SELECT name FROM spaces", [], |r| r.get(0)).unwrap();
         assert_eq!(name, "kept");
         drop((conn, copy));
@@ -290,119 +273,4 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    #[test]
-    fn v14_folds_added_minutes_into_the_end() {
-        let conn = Connection::open_in_memory().unwrap();
-        migrate_to(&conn, 13).unwrap();
-        conn.execute_batch(
-            "INSERT INTO sessions (id, title, day, start_time, end_time, extra_min) VALUES
-                (1, 'plain', '2026-11-27', '10:00', '11:00', 0),
-                (2, 'pushed', '2026-11-27', '10:00', '11:00', 30),
-                (3, 'past midnight', '2026-11-27', '23:00', '23:50', 25),
-                (4, 'any time', '2026-11-27', NULL, NULL, 0);",
-        )
-        .unwrap();
-        migrate_to(&conn, 14).unwrap();
-        let rows: Vec<(i64, Option<String>, bool)> = conn
-            .prepare("SELECT id, end_time, extended FROM sessions ORDER BY id")
-            .unwrap()
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
-        assert_eq!(
-            rows,
-            [
-                (1, Some("11:00".into()), false),
-                (2, Some("11:30".into()), true),
-                (3, Some("23:59".into()), true),
-                (4, None, false),
-            ]
-        );
-    }
-
-    #[test]
-    fn v9_plans_dated_notes_with_sessions() {
-        let conn = Connection::open_in_memory().unwrap();
-        migrate_to(&conn, 8).unwrap();
-        conn.execute_batch(
-            "INSERT INTO spaces (id, name) VALUES (1, 'a'), (2, 'b');
-             INSERT INTO sessions (id, title, day) VALUES (7, 'Already there', '2026-11-25');
-             INSERT INTO pages (id, title, next_step_date, status, carried_from) VALUES
-                (1, 'Open', '2026-11-26', NULL, '2026-11-20'),
-                (2, 'Done', '2026-11-26', 'done', NULL),
-                (3, ' ', '2026-11-27', NULL, NULL),
-                (4, 'Undated', NULL, NULL, NULL);",
-        )
-        .unwrap();
-        migrate(&conn).unwrap();
-        let rows: Vec<(String, String, String, Option<String>, i64)> = conn
-            .prepare(
-                "SELECT s.title, s.day, s.state, s.carried_from, sp.page_id FROM sessions s
-                 JOIN session_pages sp ON sp.session_id = s.id ORDER BY sp.page_id",
-            )
-            .unwrap()
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
-        let row = |t: &str, d: &str, s: &str, c: Option<&str>, p| {
-            (t.to_string(), d.to_string(), s.to_string(), c.map(String::from), p)
-        };
-        assert_eq!(
-            rows,
-            [
-                row("Open", "2026-11-26", "planned", Some("2026-11-20"), 1),
-                row("Done", "2026-11-26", "done", None, 2),
-                row("Untitled", "2026-11-27", "planned", None, 3),
-            ]
-        );
-        let titles: Vec<String> = conn
-            .prepare("SELECT title FROM sessions ORDER BY id")
-            .unwrap()
-            .query_map([], |r| r.get(0))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
-        assert_eq!(titles, ["Already there", "Open", "Done", "Untitled"]);
-        let colors: Vec<String> = conn
-            .prepare("SELECT color FROM spaces ORDER BY id")
-            .unwrap()
-            .query_map([], |r| r.get(0))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
-        assert_eq!(colors, ["indigo", "sky"]);
-        assert!(conn.prepare("SELECT next_step_date FROM pages").is_err(), "the column is gone");
-    }
-
-    #[test]
-    fn v6_turns_tasks_into_dated_notes() {
-        let conn = Connection::open_in_memory().unwrap();
-        migrate_to(&conn, 5).unwrap();
-        conn.execute_batch(
-            "INSERT INTO pages (id, title) VALUES (1, 'with page');
-             INSERT INTO tasks (title, date, done, page_id, carried_from) VALUES
-                ('with page', '2026-11-26', 0, 1, '2026-11-20'),
-                ('no page', '2026-11-27', 1, NULL, NULL);",
-        )
-        .unwrap();
-        migrate_to(&conn, 6).unwrap();
-
-        let row = |title: &str| {
-            conn.query_row(
-                "SELECT next_step_date, carried_from, status FROM pages WHERE title = ?1",
-                params![title],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?)),
-            )
-            .unwrap()
-        };
-        assert_eq!(row("with page"), ("2026-11-26".into(), Some("2026-11-20".into()), None));
-        assert_eq!(row("no page"), ("2026-11-27".into(), None, Some("done".into())));
-        let tasks: i64 = conn
-            .query_row("SELECT count(*) FROM sqlite_master WHERE name = 'tasks'", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(tasks, 0);
-        assert!(setting_enabled(&conn, "carry_over"));
-    }
 }

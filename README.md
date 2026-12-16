@@ -4,7 +4,7 @@ Capture an idea in a second, fit your work into your day, and let vity tell you 
 
 - `Alt + Space` (or the shortcut you pick) shows vity over any app.
 - Starts with Windows and lives in the notification area.
-- Looks for new versions and installs them when you say so.
+- Looks for new versions and installs them when you say so. That is the only time vity goes online, and you can turn it off in Settings › Updates.
 - Local data: `%APPDATA%\vity\vity.db` (development builds use `vity-dev.db`).
 - English and French, picked from Windows at first launch.
 
@@ -52,7 +52,7 @@ Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusq
 
 ## Testing
 
-- `cargo test` in `src-tauri`: database and notes logic (planning, carry-over). Runs in CI with `pnpm build` (type check + frontend build), see `.github/workflows/ci.yml`.
+- `cargo test` in `src-tauri` covers the Rust core: database, notes, sessions, reminders, backups, MCP server. Runs in CI with `pnpm build` (type check of the app and e2e, then frontend build), see `.github/workflows/ci.yml`.
 - `pnpm e2e` (local only, not in CI): Playwright checks of what unit tests can't see: dragging a note onto a calendar day, how planned notes show, and full-screen alert windows (open, snooze, done). Each run starts a dev app of its own (identifier `app.vity.e2e`, built in `src-tauri\target\e2e`) on a fresh data folder under `test-results\`, attaches to its WebView2 over remote debugging (no browser download), then stops it and deletes the folder. Your dev app and its data are never used, and it can stay open during a run; if the test app reports any other data folder, the run stops before the first test. The first run builds for about two minutes, later ones start in about twenty seconds.
 
 ## What's in it

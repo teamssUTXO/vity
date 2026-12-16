@@ -5,7 +5,7 @@
  * two can run side by side.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { closeSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { chromium, type Browser, type FullConfig, type Page } from "@playwright/test";
@@ -128,8 +128,8 @@ async function guard(cdp: string, url: string, data: string) {
     await page.waitForFunction(() => "__TAURI_INTERNALS__" in window);
     const { db_path } = await invoke<{ db_path: string }>(page, "get_app_status");
     const used = dirname(db_path);
-    const same = (a: string, b: string) => realpathSync.native(a).toLowerCase() === realpathSync.native(b).toLowerCase();
-    if (!db_path || !same(used, data)) {
+    const real = (p: string) => existsSync(p) && realpathSync.native(p).toLowerCase();
+    if (!db_path || !real(data) || real(used) !== real(data)) {
       throw new Error(`The test app keeps its data in "${used}", not in this run's folder "${data}": no test runs on data that is not the run's own.`);
     }
   } finally {

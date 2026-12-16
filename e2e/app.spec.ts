@@ -755,7 +755,7 @@ test("Today: a session to fit in dragged onto the day gets the hour it lands on"
   await expect(app.locator(`[data-agenda] [data-session-block="${s.id}"]`)).toBeVisible();
 });
 
-test("Today: dragging on the day plans a session there", async ({ app }) => {
+test("Today: dragging on the day plans a session there; Escape while dragging plans nothing", async ({ app }) => {
   await app.locator("[data-nav=today]").click();
   const scroller = app.locator("[data-agenda]");
   await scroller.scrollIntoViewIfNeeded();
@@ -764,15 +764,23 @@ test("Today: dragging on the day plans a session there", async ({ app }) => {
   const view = (await scroller.boundingBox())!;
   const x = view.x + view.width * 0.7;
   const y = view.y + view.height - 120;
-  await app.mouse.move(x, y);
-  await app.mouse.down();
-  await app.mouse.move(x, y + 60, { steps: 8 });
-  await app.mouse.up();
+  const drag = async (escape: boolean) => {
+    await app.mouse.move(x, y);
+    await app.mouse.down();
+    await app.mouse.move(x, y + 60, { steps: 8 });
+    if (escape) await app.keyboard.press("Escape");
+    await app.mouse.up();
+  };
+  await drag(true);
+  await expect(app.locator("[data-session-title]")).toHaveCount(0);
+  await drag(false);
   const title = app.locator("[data-session-title]");
   await expect(title).toBeFocused();
   await title.fill("e2e dragged session");
   await title.press("Enter");
   await expect(app.locator("[data-session-block]", { hasText: "e2e dragged session" })).toBeVisible();
+  // The drag let go of with Escape left nothing behind.
+  expect((await invoke<Session[]>(app, "sessions_list", { from: day(0), to: day(0) })).map((x) => x.title)).toEqual(["e2e dragged session"]);
 });
 
 test("Today: the wheel scrolls the day with the pointer on a session", async ({ app }) => {
@@ -1345,7 +1353,7 @@ test("the MCP page plays what an assistant can do, one example after another", a
   await expect(app.locator("[data-mcp-use=remind]")).toHaveAttribute("aria-selected", "true");
 });
 
-test("the MCP page with nothing from an assistant yet: one assistant's mark, then the next slides in", async ({ app }) => {
+test("the MCP page with nothing from an assistant yet: one assistant's mark, then the next slides in; with reduced motion, all stays still", async ({ app }) => {
   // The activity is emptied in the page only: the app answers mcp_status without it.
   await app.locator("[data-nav=today]").click();
   await app.evaluate(() => {
@@ -1378,17 +1386,8 @@ test("the MCP page with nothing from an assistant yet: one assistant's mark, the
     await expect.poll(inFrame).toBe("Claude");
     await app.clock.runFor(4_500);
     expect(await inFrame()).toBe("Claude");
-  } finally {
-    await app.emulateMedia({ reducedMotion: null });
-  }
-});
-
-test("with reduced motion, an example on the MCP page shows played already", async ({ app }) => {
-  await app.emulateMedia({ reducedMotion: "reduce" });
-  try {
-    await app.locator("[data-nav=mcp]").click();
+    // And an example shows played already: played, it takes over six seconds.
     await app.locator("[data-mcp-use=remind]").click();
-    // Played, it takes over six seconds: here it is all there at once.
     const chat = app.locator("[data-mcp-transcript=remind]");
     await expect(chat.locator("[data-mcp-chat-made][data-state=done]")).toHaveCount(2, { timeout: 2_000 });
     await expect(chat.locator("[data-mcp-tool][data-state=done]")).toHaveCount(3, { timeout: 2_000 });
@@ -1917,22 +1916,6 @@ test("the keyboard goes everywhere: pages, the shortcuts help, the calendar, a n
   await expect(range).not.toHaveText(now!);
   await app.keyboard.press("t");
   await expect(range).toHaveText(now!);
-});
-
-test("Escape while dragging on the day plans nothing", async ({ app }) => {
-  await app.locator("[data-nav=today]").click();
-  const scroller = app.locator("[data-agenda]");
-  await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  const view = (await scroller.boundingBox())!;
-  const x = view.x + view.width * 0.7;
-  const y = view.y + view.height - 120;
-  await app.mouse.move(x, y);
-  await app.mouse.down();
-  await app.mouse.move(x, y + 60, { steps: 8 });
-  await app.keyboard.press("Escape");
-  await app.mouse.up();
-  await app.waitForTimeout(300);
-  await expect(app.locator("[data-session-title]")).toHaveCount(0);
 });
 
 test("the show / hide shortcut is changed by pressing the new keys", async ({ app }) => {

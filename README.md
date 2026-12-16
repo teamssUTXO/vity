@@ -29,6 +29,8 @@ Windows installer (NSIS):
 pnpm tauri build
 ```
 
+Share only the installers the Release workflow builds (`.github/workflows/release.yml`): a local build keeps your Windows user folder in the paths of Rust's error messages.
+
 ## AI assistants (MCP)
 
 `vity.exe --mcp` is an MCP server on stdio over the same database: an AI client

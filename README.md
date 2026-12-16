@@ -17,6 +17,8 @@ pnpm install
 pnpm tauri dev
 ```
 
+A development build keeps its data in `%APPDATA%\vity`, or in the folder `VITY_DATA_DIR` names (a full path), for example outside AppData: `$env:VITY_DATA_DIR="D:\vity-dev"; pnpm tauri dev`. An MCP client running the dev build (`src-tauri\target\debug\vity.exe --mcp`) needs the same variable in its `env`. Installed builds ignore it.
+
 Rust core tests:
 
 ```powershell
@@ -51,13 +53,7 @@ Tauri 2 (Rust) · React 19 + TypeScript + Vite · Tailwind CSS 4 · SQLite (rusq
 ## Testing
 
 - `cargo test` in `src-tauri`: database and notes logic (planning, carry-over). Runs in CI with `pnpm build` (type check + frontend build), see `.github/workflows/ci.yml`.
-- `pnpm e2e` (local only, not in CI): Playwright checks of what unit tests can't see: dragging a note onto a calendar day, how planned notes show, and full-screen alert windows (open, snooze, done). Playwright attaches to the app's WebView2 over remote debugging (no browser download): it starts `pnpm tauri dev` with the debug port itself, or reuses an app already started like this:
-
-  ```powershell
-  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222"; pnpm tauri dev
-  ```
-
-  The tests run against your development database (`vity-dev.db`): they only create items named `e2e …`, remove them afterwards, and restore the settings they change.
+- `pnpm e2e` (local only, not in CI): Playwright checks of what unit tests can't see: dragging a note onto a calendar day, how planned notes show, and full-screen alert windows (open, snooze, done). Each run starts a dev app of its own (identifier `app.vity.e2e`, built in `src-tauri\target\e2e`) on a fresh data folder under `test-results\`, attaches to its WebView2 over remote debugging (no browser download), then stops it and deletes the folder. Your dev app and its data are never used, and it can stay open during a run; if the test app reports any other data folder, the run stops before the first test. The first run builds for about two minutes, later ones start in about twenty seconds.
 
 ## What's in it
 

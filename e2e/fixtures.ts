@@ -85,9 +85,12 @@ export const newSpace = (page: Page, name: string) => invoke<{ id: number; name:
 /** A new note, in the inbox unless a space is given. */
 export const newNote = (page: Page, title: string, spaceId: number | null = null) => invoke<{ id: number; title: string }>(page, "page_create", { spaceId, title });
 
-/** What `vity.exe --mcp` answers these messages, on the test app's data folder (inherited). */
+/** What `vity.exe --mcp` answers these messages, on the test app's data folder. */
 export function mcp(messages: object[]): { id?: number; result?: any }[] {
-  const run = spawnSync(testApp().exe, ["--mcp"], { input: messages.map((m) => `${JSON.stringify(m)}\n`).join(""), encoding: "utf8" });
+  // Named here, not inherited: without it a dev build falls back to the developer's data.
+  const { exe, data } = testApp();
+  const input = messages.map((m) => `${JSON.stringify(m)}\n`).join("");
+  const run = spawnSync(exe, ["--mcp"], { input, encoding: "utf8", env: { ...process.env, VITY_DATA_DIR: data } });
   if (run.error) throw run.error;
   return run.stdout
     .trim()

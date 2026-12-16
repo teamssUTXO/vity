@@ -11,13 +11,13 @@ import { dirname, join } from "node:path";
 import { chromium, type Browser, type FullConfig, type Page } from "@playwright/test";
 
 /** How the tests reach the app, set by the global setup for the test workers. */
-const ENV = { cdp: "VITY_E2E_CDP", url: "VITY_E2E_URL", exe: "VITY_E2E_EXE" } as const;
+const ENV = { cdp: "VITY_E2E_CDP", url: "VITY_E2E_URL", exe: "VITY_E2E_EXE", data: "VITY_DATA_DIR" } as const;
 
-/** The test app's address (remote debugging), page origin and executable. */
+/** The test app's address (remote debugging), page origin, executable and data folder. */
 export function testApp() {
-  const [cdp, url, exe] = [ENV.cdp, ENV.url, ENV.exe].map((name) => process.env[name]);
-  if (!cdp || !url || !exe) throw new Error("No test app: run the tests with `pnpm e2e`, which starts one.");
-  return { cdp, url, exe };
+  const [cdp, url, exe, data] = [ENV.cdp, ENV.url, ENV.exe, ENV.data].map((name) => process.env[name]);
+  if (!cdp || !url || !exe || !data) throw new Error("No test app: run the tests with `pnpm e2e`, which starts one.");
+  return { cdp, url, exe, data };
 }
 
 /** Calls a Rust command through the real Tauri bridge of the app. */
@@ -94,7 +94,7 @@ export default async function globalSetup(config: FullConfig) {
     stop();
     throw e;
   }
-  Object.assign(process.env, { [ENV.cdp]: cdp, [ENV.url]: url, [ENV.exe]: join(target, "debug", "vity.exe"), VITY_DATA_DIR: data });
+  Object.assign(process.env, { [ENV.cdp]: cdp, [ENV.url]: url, [ENV.exe]: join(target, "debug", "vity.exe"), [ENV.data]: data });
   return stop;
 }
 

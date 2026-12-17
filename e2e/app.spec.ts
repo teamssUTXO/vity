@@ -582,7 +582,7 @@ test("a session's colour changes from its dot: at once from a list, in the draft
   const page = await newNote(app, "e2e colour note", space.id);
   const s = await plan<{ id: number }>(app, { title: "e2e colour dot", page_ids: [page.id] });
   const saved = async () => (await invoke<{ color: Color | null }>(app, "session_get", { id: s.id })).color;
-  const colours = app.getByRole("dialog", { name: /^(Colour|Couleur)$/ });
+  const colours = app.getByRole("dialog", { name: /^(Color|Couleur)$/ });
   const shows = (dot: Locator, color: Color) => expect(dot.locator("span")).toHaveCSS("background-color", rgb(TINT[color].ink));
 
   // To fit in, on Today: its space's colour until one is picked, saved as soon as picked.
@@ -592,7 +592,7 @@ test("a session's colour changes from its dot: at once from a list, in the draft
   await expect(dot).toHaveAttribute("data-session-color", "auto");
   await shows(dot, "teal");
   await dot.click();
-  await expect(colours.getByRole("radio", { name: /^(Colour of its space|Couleur de son espace)$/ })).toHaveAttribute("aria-checked", "true");
+  await expect(colours.getByRole("radio", { name: /^(Color of its space|Couleur de son espace)$/ })).toHaveAttribute("aria-checked", "true");
   await colours.getByRole("radio", { name: "Rose" }).click();
   await expect.poll(saved).toBe("rose");
   await shows(dot, "rose");
@@ -602,7 +602,7 @@ test("a session's colour changes from its dot: at once from a list, in the draft
   await expect(row).toBeVisible();
   // Back to its space's colour.
   await dot.click();
-  await colours.getByRole("radio", { name: /^(Colour of its space|Couleur de son espace)$/ }).click();
+  await colours.getByRole("radio", { name: /^(Color of its space|Couleur de son espace)$/ }).click();
   await expect.poll(saved).toBe(null);
   await shows(dot, "teal");
 
@@ -1006,7 +1006,7 @@ test("a reminder comes as a card in the corner, waits 5 minutes, comes back and 
   await takesClicks(again);
   await again.locator("[data-reminder-done]").click();
   await expect.poll(cards, { timeout: 10_000 }).toBe(0);
-  // The list in the main window follows without a reload, and "Lately" tells how it went.
+  // The list in the main window follows without a reload, and "Recent" tells how it went.
   await expect(app.locator("[data-alert-row]", { hasText: "e2e call Sam" })).toHaveCount(0);
   const log = await invoke<{ alert_id: number; action: string }[]>(app, "alerts_recent", { limit: 50 });
   expect(log.filter((e) => e.alert_id === alert.id).map((e) => e.action)).toEqual(["done", "snoozed"]);
@@ -1180,7 +1180,7 @@ test("the sidebar: a line always sets the inbox apart, from the spaces or from t
   await standIn(app, "spaces_list", []);
   await app.reload();
   const none = sidebar.locator("[data-spaces-empty]");
-  await expect(none).toHaveText(/^(No spaces yet|Aucun espace)/);
+  await expect(none).toHaveText(/^(No spaces yet|Pas encore d'espace)/);
   await expect(line).toBeVisible();
   expect(await inOrder(inbox, line, none)).toBe(true);
 });
@@ -1300,7 +1300,7 @@ test("an assistant over MCP: what it makes shows at once and on the MCP page; Se
   await expect(app.locator(`[data-page-row="${note.id}"]`)).toBeVisible();
   await app.locator("[data-nav=mcp]").click();
   await expect(app.locator("[data-mcp-client]")).toContainText("vity e2e");
-  await expect(app.locator("[data-mcp-connect]")).toHaveText(/Connection settings|Réglages de connexion/);
+  await expect(app.locator("[data-mcp-connect]")).toHaveText(/Connection settings|Paramètres de connexion/);
   // Its activity, by kind: the filter keeps one kind, and the arrows move it.
   const session = JSON.parse(replies[2].result.content[0].text) as { id: number };
   const filter = app.getByRole("radiogroup", { name: /Show|Afficher/ });
@@ -1391,7 +1391,7 @@ test("the MCP page with nothing from an assistant yet: one assistant's mark, the
     const chat = app.locator("[data-mcp-transcript=remind]");
     await expect(chat.locator("[data-mcp-chat-made][data-state=done]")).toHaveCount(2, { timeout: 2_000 });
     await expect(chat.locator("[data-mcp-tool][data-state=done]")).toHaveCount(3, { timeout: 2_000 });
-    await expect(chat).toContainText(/Two reminders set|Deux rappels posés/, { timeout: 2_000 });
+    await expect(chat).toContainText(/Two reminders created|Deux rappels créés/, { timeout: 2_000 });
     await expect(app.locator("[data-mcp-out][data-lit]")).toHaveCount(0);
   } finally {
     await app.emulateMedia({ reducedMotion: null });
@@ -2053,7 +2053,7 @@ test("Settings › Updates: the version running, up to date until a newer one is
   await passTime(app, async () => (await check.getAttribute("aria-busy")) === "false");
   await app.emulateMedia({ reducedMotion: null });
 
-  const look = section.getByRole("switch", { name: /^(Look for new versions|Chercher les nouvelles versions)$/ });
+  const look = section.getByRole("switch", { name: /^(Check for updates automatically|Rechercher des mises à jour automatiquement)$/ });
   await expect(look).toHaveAttribute("aria-checked", "true");
   await look.click();
   await expect(look).toHaveAttribute("aria-checked", "false");
@@ -2266,7 +2266,7 @@ test("Ctrl+K finds a note by its words and opens it; its actions go to a page; E
 
   await app.keyboard.press("Control+k");
   await field.fill("zzqqx");
-  await expect(palette).toContainText(/No results for “zzqqx”|Aucun résultat pour « zzqqx »/);
+  await expect(palette).toContainText(/No results for “zzqqx”|Rien trouvé pour « zzqqx »/);
   // Typed, its words pick actions too.
   await field.fill((await invoke(app, "get_locale")) === "fr" ? "param" : "sett");
   await palette.getByRole("option", { name: /^(Settings|Paramètres)/ }).click();
@@ -2375,5 +2375,145 @@ test("the language is changed in Settings: the window follows at once and keeps 
     await expect(app.locator("[data-nav=today]")).toContainText(other === "fr" ? "Aujourd'hui" : "Today");
   } finally {
     await invoke(app, "set_locale", { locale: was });
+  }
+});
+
+test("the trash deletes one note for good, or empties all at once, each only once confirmed", async ({ app }) => {
+  const one = await newNote(app, "e2e gone for good");
+  const two = await newNote(app, "e2e emptied away");
+  for (const n of [one, two]) await invoke(app, "page_trash", { id: n.id });
+  const inTrash = async () => (await invoke<{ id: number }[]>(app, "trash_list")).map((p) => p.id);
+  await app.locator("[data-nav=trash]").click();
+  const ask = app.getByRole("alertdialog");
+
+  // Cancelled: the note stays.
+  await app.locator(`[data-trash-delete="${one.id}"]`).click();
+  await expect(ask).toContainText("e2e gone for good");
+  await ask.getByRole("button", { name: /^(Cancel|Annuler)$/ }).click();
+  expect(await inTrash()).toContain(one.id);
+
+  // Confirmed: that note alone is gone, from the trash and from vity.
+  await app.locator(`[data-trash-delete="${one.id}"]`).click();
+  await ask.getByRole("button", { name: /^(Delete permanently|Supprimer définitivement)$/ }).click();
+  await expect(app.locator(`[data-trash-delete="${one.id}"]`)).toHaveCount(0);
+  expect(await inTrash()).not.toContain(one.id);
+  expect(await inTrash()).toContain(two.id);
+  await expect(invoke(app, "page_get", { id: one.id })).rejects.toBeTruthy();
+
+  // Emptied: nothing is left, and the button goes with the last note.
+  await app.locator("[data-trash-empty]").click();
+  await ask.getByRole("button", { name: /^(Empty the trash|Vider la corbeille)$/ }).click();
+  await expect.poll(inTrash).toEqual([]);
+  await expect(app.locator("[data-trash-empty]")).toHaveCount(0);
+});
+
+test("Ctrl + wheel in the calendar zooms out from the week to the month and the year, and back in", async ({ app }) => {
+  await app.locator("[data-nav=calendar]").click();
+  await app.locator("[data-view=week]").click();
+  const shown = (v: string) => expect(app.locator(`[data-view=${v}]`)).toHaveAttribute("aria-checked", "true");
+  await shown("week");
+  const zoom = async (deltaY: number) => {
+    // One step per gesture: the calendar waits a moment before the next.
+    await app.waitForTimeout(400);
+    await app.mouse.move(640, 500);
+    await app.keyboard.down("Control");
+    await app.mouse.wheel(0, deltaY);
+    await app.keyboard.up("Control");
+  };
+  await zoom(120);
+  await shown("dayGridMonth");
+  await zoom(120);
+  await shown("multiMonthYear");
+  // Past the year, it stays there.
+  await zoom(120);
+  await shown("multiMonthYear");
+  await zoom(-120);
+  await shown("dayGridMonth");
+  await zoom(-120);
+  await shown("week");
+});
+
+test("the lightbulb lists the Markdown shortcuts, and each one typed in a note makes what it says", async ({ app }) => {
+  const note = await newNote(app, "e2e markdown tips");
+  const body = await openNote(app, note.id);
+  const bulb = app.getByRole("button", { name: /^(Markdown shortcuts|Raccourcis Markdown)$/ });
+  await bulb.click();
+  await expect(bulb).toHaveAttribute("aria-expanded", "true");
+  for (const typed of ["#", "##", "-", "1.", "[ ]", ">", "---", "**text**", "~~text~~"]) {
+    await expect(app.getByText(typed, { exact: true })).toBeVisible();
+  }
+  await app.keyboard.press("Escape");
+  await expect(bulb).not.toHaveAttribute("aria-expanded", "true");
+
+  // Each line shortcut, typed at the start of a line; an empty line leaves a list or a quote.
+  await body.click();
+  await app.keyboard.type("# Big\n## Smaller\n- bullet\n\n1. first\n\n[ ] task\n\n> quoted\n\nSome **bold** and ~~struck~~ words\n---");
+  await expect
+    .poll(saved(app, note.id))
+    .toMatch(/^# Big\n\n## Smaller\n\n- bullet\n\n1\. first\n\n- \[ \] task\n\n> quoted\n\nSome \*\*bold\*\* and ~~struck~~ words\n\n---/);
+});
+
+test("Settings: where the bar opens, the break reminder and carrying over are kept, and the bar opens where set", async ({ app }) => {
+  test.skip(at(30).slice(0, 10) !== day(0), "Too late in the day for a session.");
+  const was = {
+    position: await invoke<string>(app, "bar_position_get"),
+    pause: await invoke<number>(app, "pause_reminder_get"),
+    carry: await invoke<boolean>(app, "carry_over_get"),
+  };
+  try {
+    await app.locator("[data-nav=settings]").click();
+    await app.locator("[data-focus-position]").click();
+    await app.getByRole("menuitemradio", { name: /^(Bottom right|En bas à droite)$/ }).click();
+    await expect(app.locator("[data-focus-position]")).toContainText(/Bottom right|En bas à droite/);
+    await app.locator("[data-pause-reminder]").click();
+    await app.getByRole("menuitemradio", { name: /^(Never|Jamais)$/ }).click();
+    const carry = app.getByRole("switch", { name: /^(Carry over what's unfinished|Reporter ce qui n'est pas terminé)$/ });
+    await carry.click();
+    await expect(carry).toHaveAttribute("aria-checked", String(!was.carry));
+    expect(await invoke<string>(app, "bar_position_get")).toBe("bottom-right");
+    expect(await invoke<number>(app, "pause_reminder_get")).toBe(0);
+    expect(await invoke<boolean>(app, "carry_over_get")).toBe(!was.carry);
+
+    // Kept: the page opened again shows them as set.
+    await app.reload();
+    await app.locator("[data-nav=settings]").click();
+    await expect(app.locator("[data-focus-position]")).toContainText(/Bottom right|En bas à droite/);
+    await expect(app.locator("[data-pause-reminder]")).toContainText(/Never|Jamais/);
+    await expect(carry).toHaveAttribute("aria-checked", String(!was.carry));
+
+    // A session started puts the bar in that corner of the screen; set top left, the next one goes there.
+    const corner = async () => {
+      await expect.poll(() => windows(app, "#bar").length, { timeout: 10_000 }).toBe(1);
+      return windows(app, "#bar")[0].evaluate(() => {
+        // Chromium gives where the screen's free area starts, past a taskbar on the left or top.
+        const s = screen as Screen & { availLeft: number; availTop: number };
+        return {
+          left: window.screenX - s.availLeft,
+          top: window.screenY - s.availTop,
+          right: s.availLeft + s.availWidth - (window.screenX + window.outerWidth),
+          bottom: s.availTop + s.availHeight - (window.screenY + window.outerHeight),
+        };
+      });
+    };
+    const first = await plan(app, { title: "e2e bar in the corner" });
+    await invoke(app, "session_start", { id: first.id, until: at(30).slice(11) });
+    const low = await corner();
+    expect(low.right).toBeLessThan(120);
+    expect(low.bottom).toBeLessThan(120);
+    await invoke(app, "session_finish", { id: first.id, done: true });
+    await expect.poll(() => windows(app, "#bar").length, { timeout: 10_000 }).toBe(0);
+
+    await invoke(app, "bar_position_set", { position: "top-left" });
+    const next = await plan(app, { title: "e2e bar at the top" });
+    await invoke(app, "session_start", { id: next.id, until: at(30).slice(11) });
+    const high = await corner();
+    expect(high.left).toBeLessThan(120);
+    expect(high.top).toBeLessThan(120);
+    await invoke(app, "session_finish", { id: next.id, done: true });
+    await expect.poll(() => windows(app, "#bar").length, { timeout: 10_000 }).toBe(0);
+  } finally {
+    await invoke(app, "bar_position_set", { position: was.position });
+    await invoke(app, "pause_reminder_set", { minutes: was.pause });
+    await invoke(app, "carry_over_set", { enabled: was.carry });
   }
 });

@@ -97,14 +97,14 @@ export function ColorDot({
 
 /** The dot of a saved session: a colour picked is saved at once, for this session only. */
 export function SessionColorDot({ session, className }: { session: Session; className?: string }) {
-  const { t } = useI18n();
+  const { failure } = useI18n();
   const bump = useBump();
   const pick = (color: Color | null) => {
     if (color === session.color) return;
     sessions
       .update(session.id, { ...inputOf(session), color })
       .then(() => bump())
-      .catch((e) => toast(t("common.failed", { error: String(e) })));
+      .catch((e) => toast(failure(e)));
   };
   return <ColorDot picked={session.color} auto={session.space_color ?? "gray"} onPick={pick} className={className} />;
 }

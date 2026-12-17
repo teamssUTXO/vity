@@ -19,7 +19,7 @@ export function useProgressText() {
  * progress shown, then its installer closes vity and starts it again.
  */
 export function UpdateDialog({ onClose }: { onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, failure } = useI18n();
   const { state } = useUpdates();
   const progressText = useProgressText();
   const go = useRef<HTMLButtonElement>(null);
@@ -73,7 +73,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
             ref={go}
             variant="primary"
             disabled={installing}
-            onClick={() => install().catch((e) => toast(t("common.failed", { error: String(e) })))}
+            onClick={() => install().catch((e) => toast(failure(e)))}
           >
             {t("updates.install")}
           </Button>

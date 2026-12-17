@@ -1969,7 +1969,7 @@ test("Settings save all the data and its images in a zip, and take one back only
     // A file that is not a backup is refused, with a word why, and nothing is replaced.
     await app.locator("[data-backup-file]").setInputFiles({ name: "e2e-not-a-backup.json", mimeType: "application/json", buffer: Buffer.from("{}") });
     await app.getByRole("alertdialog").getByRole("button", { name: /^(Replace|Remplacer)$/ }).click();
-    await expect(app.locator("[data-backup-note]")).toContainText("not a vity backup");
+    await expect(app.locator("[data-backup-note]")).toContainText(/isn't a vity backup|pas une sauvegarde vity/);
     const pages = await invoke<{ title: string }[]>(app, "pages_list", { scope: "all" });
     expect(pages.some((p) => p.title === "e2e backup note")).toBe(true);
     expect(existsSync(file)).toBe(true);

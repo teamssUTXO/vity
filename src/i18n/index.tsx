@@ -51,7 +51,12 @@ type I18n = {
   ago: (iso: string) => string;
   /** "1 page" / "4 pages". */
   pageCount: (n: number) => string;
+  /** A failure from the backend, in words: an "error.*" key it sent is translated, anything else is quoted. */
+  failure: (e: unknown) => string;
 };
+
+/** The backend names a refusal the user should read by its key here ("error.backupNewer"). */
+const isErrorKey = (s: string): s is MessageKey => s.startsWith("error.") && s in en;
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 365 * 86400],
@@ -122,6 +127,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         return t("common.justNow");
       },
       pageCount: (n) => (n === 1 ? t("common.pagesOne") : t("common.pagesOther", { count: n })),
+      failure: (e) => {
+        const text = String(e);
+        return isErrorKey(text) ? t(text) : t("common.failed", { error: text });
+      },
     };
   }, [locale, setLocale]);
 

@@ -21,7 +21,10 @@ use crate::notes::Result;
 const FORMAT: &str = "vity-backup";
 /// The data's file in a backup zip; its images are next to it, in `images/`.
 const DATA: &str = "vity.json";
-const NOT_BACKUP: &str = "This file is not a vity backup.";
+// Refusals the user sees: each is a key of src/i18n, which the app puts in their language.
+const NOT_BACKUP: &str = "error.backupNotBackup";
+const NEWER: &str = "error.backupNewer";
+const BROKEN: &str = "error.backupBroken";
 
 type Row = Map<String, Value>;
 
@@ -203,7 +206,7 @@ pub fn parse(conn: &Connection, text: &str) -> Result<Backup> {
         return Err(NOT_BACKUP.into());
     }
     if backup.schema > schema(conn)? {
-        return Err("This backup comes from a newer vity: update vity, then import it again.".into());
+        return Err(NEWER.into());
     }
     Ok(backup)
 }
@@ -239,7 +242,7 @@ fn replace(conn: &Connection, backup: &Backup) -> Result<usize> {
     }
     let broken: i64 = tx.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0)).map_err(err)?;
     if broken > 0 {
-        return Err(format!("This backup has {broken} broken link(s) between its data: nothing was changed."));
+        return Err(BROKEN.into());
     }
     tx.execute("INSERT INTO pages_fts (pages_fts) VALUES ('rebuild')", []).map_err(err)?;
     // A session running when the backup was made takes a break from that moment,
@@ -422,7 +425,7 @@ mod tests {
         zip.start_file("images/a.png", zip::write::SimpleFileOptions::default()).unwrap();
         zip.finish().unwrap();
         let err = import_file(&c, &std::fs::read(dir.join("photos.zip")).unwrap(), &images, || Ok(kept += 1)).unwrap_err();
-        assert!(err.contains("not a vity backup"), "{err}");
+        assert_eq!(err, NOT_BACKUP);
         assert_eq!(rows(&c, "pages"), 1);
         assert_eq!(names(&images), vec![old[7..].to_string()]);
         assert_eq!(kept, 1, "only the file read whole (the broken links) got as far as saving a copy");
@@ -542,12 +545,12 @@ mod tests {
         assert!(parse(&c, "not json").is_err());
         let mut newer = export(&c, "2026-12-12T10:00:00").unwrap();
         newer.schema += 1;
-        assert!(parse(&c, &serde_json::to_string(&newer).unwrap()).is_err());
+        assert_eq!(parse(&c, &serde_json::to_string(&newer).unwrap()).unwrap_err(), NEWER);
 
         // A link to a note the file does not have: refused, the data stays as it was.
         let mut broken = export(&c, "2026-12-12T10:00:00").unwrap();
         broken.tables.insert("pages".into(), vec![]);
-        assert!(import(&c, &broken).is_err());
+        assert_eq!(import(&c, &broken).unwrap_err(), BROKEN);
         assert_eq!(rows(&c, "pages"), 1);
         assert_eq!(rows(&c, "session_pages"), 1);
     }

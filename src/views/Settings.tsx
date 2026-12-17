@@ -466,11 +466,11 @@ export function Settings({ status, ...help }: { status: AppStatus | null } & Hel
  * data there is, once confirmed (the data before is saved in Downloads first).
  */
 function BackupRow() {
-  const { t } = useI18n();
+  const { t, failure } = useI18n();
   const file = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
-  const failed = (e: unknown) => setNote({ text: t("common.failed", { error: String(e) }), error: true });
+  const failed = (e: unknown) => setNote({ text: failure(e), error: true });
 
   return (
     <>

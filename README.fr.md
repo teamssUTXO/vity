@@ -5,8 +5,8 @@
 <h1 align="center">vity</h1>
 
 <p align="center">
-  <b>Notes, sessions de travail et rappels pour Windows, pilotés par ton assistant IA.</b><br>
-  Note une idée en une seconde, case ton travail dans ta journée, et laisse vity te dire quand commencer et quand t'arrêter.
+  <b>Notes, sessions de travail et rappels pour Windows, pilotés par votre IA.</b><br>
+  Notez une idée en une seconde, placez votre travail dans votre journée, et laissez vity vous dire quand commencer et quand arrêter.
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 <p align="center">
   <a href="#fonctionnalités">Fonctionnalités</a> •
   <a href="#télécharger">Télécharger</a> •
-  <a href="#ton-assistant-ia-mcp">Assistant IA</a> •
+  <a href="#votre-ia-mcp">IA</a> •
   <a href="#confidentialité">Confidentialité</a> •
   <a href="CONTRIBUTING.md">Compiler</a> •
   <a href="#licence">Licence</a>
@@ -39,13 +39,13 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>Ta journée d'un coup d'œil</h3>
-      <p>La session en cours, ce qui vient ensuite et ce qui reste à caser. Démarre, fais une pause, termine : vity compte le temps.</p>
+      <h3>Votre journée d'un coup d'œil</h3>
+      <p>La session en cours, ce qui vient ensuite et ce qui reste à caser. Démarrez, faites une pause, terminez : vity compte le temps.</p>
       <img src="docs/readme/fr/today.png" alt="Aujourd'hui">
     </td>
     <td width="50%" valign="top">
-      <h3>Planifie en glissant</h3>
-      <p>Trace une session sur la semaine, dépose une note sur un jour, déplace un bloc à une autre heure. Vues année, mois et semaine.</p>
+      <h3>Planifiez en glissant</h3>
+      <p>Tracez une session sur la semaine, déposez une note sur un jour, déplacez un bloc à une autre heure. Vues année, mois et semaine.</p>
       <img src="docs/readme/fr/week.png" alt="La semaine">
     </td>
   </tr>
@@ -65,8 +65,8 @@
 
 ### Et aussi
 
-- **`Alt + Espace`** affiche vity par-dessus n'importe quelle app, ou le raccourci que tu choisis.
-- **`Ctrl + K`** retrouve une note par ses mots et t'emmène partout.
+- **`Alt + Espace`** affiche vity par-dessus n'importe quelle app, ou le raccourci de votre choix.
+- **`Ctrl + K`** retrouve une note par ses mots et vous emmène partout.
 - **Bilan** de la semaine : le temps par espace, par heure, la tenue de chaque série.
 - Démarre avec Windows et attend dans la zone de notification.
 - Sauvegardes en zip, images comprises.
@@ -74,27 +74,27 @@
 
 ## Télécharger
 
-Récupère l'installeur (`vity_x.y.z_x64-setup.exe`) dans la **[dernière version](https://github.com/teamssUTXO/vity/releases/latest)**. Windows 10 et 11, sans droits administrateur.
+Récupérez l'installeur (`vity_x.y.z_x64-setup.exe`) dans la **[dernière version](https://github.com/teamssUTXO/vity/releases/latest)**. Windows 10 et 11, sans droits administrateur.
 
 > [!NOTE]
-> L'installeur n'est pas encore signé, Windows SmartScreen peut donc t'avertir : clique sur **Informations complémentaires**, puis **Exécuter quand même**.
+> L'installeur n'est pas encore signé, Windows SmartScreen peut donc vous avertir : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 
-vity cherche tout seul les nouvelles versions et les installe quand tu le décides.
+vity vous prévient dès qu'une nouvelle version sort, et l'installe quand vous le décidez.
 
-## Ton assistant IA (MCP)
+## Votre IA (MCP)
 
 <img src="docs/readme/fr/mcp.png" alt="La page MCP" width="100%">
 
-vity embarque un serveur [MCP](https://modelcontextprotocol.io) : Claude, ou tout assistant qui parle MCP, peut noter tes idées, retrouver tes notes, planifier des sessions et poser des rappels, au même endroit que toi. vity n'a même pas besoin d'être ouvert.
+vity embarque un serveur [MCP](https://modelcontextprotocol.io) : Claude, ou toute IA compatible MCP, peut noter vos idées, retrouver vos notes, planifier vos sessions et créer vos rappels, directement dans l'app. vity n'a même pas besoin d'être ouvert.
 
-**Paramètres › Assistants IA** donne la configuration exacte pour ton client. Avec Claude Code :
+**Paramètres › IA** donne la configuration exacte pour votre client. Avec Claude Code :
 
 ```powershell
 claude mcp add --scope user vity -- "%LOCALAPPDATA%\vity\vity.exe" --mcp
 ```
 
 <details>
-<summary>Les outils que reçoit ton assistant</summary>
+<summary>Les outils que reçoit votre IA</summary>
 
 | Notes | Espaces | Sessions | Rappels |
 | :--- | :--- | :--- | :--- |
@@ -102,11 +102,11 @@ claude mcp add --scope user vity -- "%LOCALAPPDATA%\vity\vity.exe" --mcp
 
 </details>
 
-La page MCP montre le dernier assistant connecté et tout ce qu'il a créé.
+La page MCP montre la dernière IA connectée et tout ce qu'elle a créé.
 
 ## Confidentialité
 
-Tout reste sur ton PC, dans `%APPDATA%\vity`. Pas de compte, pas de cloud, pas de pistage. vity ne va sur internet que pour chercher les mises à jour sur GitHub, et tu peux le couper dans **Paramètres › Mises à jour**.
+Tout reste sur votre PC, dans `%APPDATA%\vity`. Pas de compte, pas de cloud, pas de pistage. vity ne va sur internet que pour chercher les mises à jour sur GitHub, et vous pouvez le couper dans **Paramètres › Mises à jour**.
 
 ## Compiler
 

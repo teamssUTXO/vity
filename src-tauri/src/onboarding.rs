@@ -37,7 +37,7 @@ pub fn locale_from_tag(tag: &str) -> Locale {
 fn welcome(locale: Locale) -> (&'static str, &'static str) {
     match locale {
         Locale::En => ("Welcome to vity", include_str!("../welcome/en.md")),
-        Locale::Fr => ("Bienvenue dans vity", include_str!("../welcome/fr.md")),
+        Locale::Fr => ("Bienvenue sur vity", include_str!("../welcome/fr.md")),
     }
 }
 
@@ -222,7 +222,7 @@ mod tests {
         db::set_setting(&conn, "locale", "fr").unwrap();
         let id = finish(&conn).unwrap();
         let page = notes::get_page(&conn, id).unwrap();
-        assert_eq!(page.title, "Bienvenue dans vity");
+        assert_eq!(page.title, "Bienvenue sur vity");
         assert_eq!(page.space_id, None);
         assert!(page.pinned, "pinned to the sidebar from the start");
         assert_eq!(step(&conn).unwrap(), None);
@@ -237,7 +237,7 @@ mod tests {
         notes::trash_page(&conn, id).unwrap();
         let again = finish(&conn).unwrap();
         assert_ne!(again, id);
-        assert_eq!(notes::get_page(&conn, again).unwrap().title, "Bienvenue dans vity");
+        assert_eq!(notes::get_page(&conn, again).unwrap().title, "Bienvenue sur vity");
         assert!(notes::get_page(&conn, again).unwrap().pinned);
         assert_eq!(notes::list_pages(&conn, notes::Scope::Inbox).unwrap().len(), 1);
         assert_eq!(finish(&conn).unwrap(), again);

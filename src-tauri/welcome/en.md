@@ -1,19 +1,29 @@
-This is your notebook. Write the plan for your **first million** here, or ~~procrastinate~~ move forward a little every day. vity doesn't judge.
+This is your notebook. You can write the plan for your **first million** here, or ~~slack off~~ make a little progress every day.
 
-**{shortcut}** shows or hides vity, from anywhere.
+**{shortcut}** shows or hides vity, from anywhere. If you only remember one shortcut, make it this one.
 
 ## What the guide didn't show you
 
-- [ ] Give a note a status, right under its title
-- [ ] Find anything with **Ctrl K**, even without the accents
-- [ ] Bring a session back every week with **Repeat**
-- [ ] Drop a note on a day in the **Calendar** to plan it
-- [ ] Pin a note to the top of the sidebar
+- [ ] Search for anything in the app with **Ctrl K**
+- [ ] Add a status or tags to a note, right under its title
+- [ ] Pin your important notes so you can find them easily
+- [ ] Schedule a session every week with **Repeat**, handy for the gym
+- [ ] Link a note to a session to keep it at hand while you work on it
+- [ ] Extend a session by a few minutes when you're on a roll
+- [ ] Snooze a reminder (we won't tell)
+- [ ] Zoom in the **Calendar** with **Ctrl + scroll**, from year to week
 
-## Write the way you think
+## In Settings
 
-Type `#` for a heading, `-` for a list, `[ ]` for a checkbox. The rest is in the lightbulb at the bottom right.
+- **Backup**: export all your data to a zip file. Do it before switching PCs
+- **Still on a break?**: vity rings when your coffee break or quick scroll lasts a little too long
+- **Bar position**: top center or a corner of the screen
+- **Empty the trash after**: the number of days before your deleted notes are gone for good
+
+## Formatting
+
+Type `#` for a heading, `-` for a list, `[ ]` for a checkbox. Right-click to insert a table or an image. Click the lightbulb at the bottom right to see the other Markdown shortcuts.
 
 ---
 
-*Everything stays on your computer, in Markdown. Check the boxes, edit this note, or send it to the trash when you no longer need it.*
+*Everything stays on your computer, in Markdown. Check the boxes as you go, edit this note or move it to the trash when you no longer need it, it won't take it personally :)*

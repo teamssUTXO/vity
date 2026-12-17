@@ -5,7 +5,7 @@
 <h1 align="center">vity</h1>
 
 <p align="center">
-  <b>Notes, day sessions and reminders for Windows, driven by your AI assistant.</b><br>
+  <b>Notes, day sessions and reminders for Windows, driven by your AI.</b><br>
   Capture an idea in a second, fit your work into your day, and let vity tell you when to start and when to stop.
 </p>
 
@@ -24,7 +24,7 @@
 <p align="center">
   <a href="#features">Features</a> •
   <a href="#download">Download</a> •
-  <a href="#your-ai-assistant-mcp">AI assistant</a> •
+  <a href="#your-ai-mcp">AI</a> •
   <a href="#privacy">Privacy</a> •
   <a href="CONTRIBUTING.md">Build from source</a> •
   <a href="#license">License</a>
@@ -79,22 +79,22 @@ Get the installer (`vity_x.y.z_x64-setup.exe`) from the **[latest release](https
 > [!NOTE]
 > The installer is not code signed yet, so Windows SmartScreen may warn you: click **More info**, then **Run anyway**.
 
-vity looks for new versions on its own and installs them when you say so.
+vity lets you know as soon as a new version is out, and installs it when you say so.
 
-## Your AI assistant (MCP)
+## Your AI (MCP)
 
 <img src="docs/readme/en/mcp.png" alt="The MCP page" width="100%">
 
-vity comes with an [MCP](https://modelcontextprotocol.io) server: Claude, or any assistant that speaks MCP, can write down your ideas, find your notes, plan sessions and set reminders, right where you do. vity does not even have to be open.
+vity comes with an [MCP](https://modelcontextprotocol.io) server: Claude, or any MCP-compatible AI, can write down your ideas, find your notes, plan your sessions and create your reminders, right in the app. vity does not even have to be open.
 
-**Settings › AI assistants** gives the exact setup for your client. With Claude Code:
+**Settings › AI** gives the exact setup for your client. With Claude Code:
 
 ```powershell
 claude mcp add --scope user vity -- "%LOCALAPPDATA%\vity\vity.exe" --mcp
 ```
 
 <details>
-<summary>The tools your assistant gets</summary>
+<summary>The tools your AI gets</summary>
 
 | Notes | Spaces | Sessions | Reminders |
 | :--- | :--- | :--- | :--- |
@@ -102,7 +102,7 @@ claude mcp add --scope user vity -- "%LOCALAPPDATA%\vity\vity.exe" --mcp
 
 </details>
 
-The MCP page shows the last assistant connected and everything it made.
+The MCP page shows the last AI connected and everything it created.
 
 ## Privacy
 

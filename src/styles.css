@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Hover styles apply whenever the pointer is over, as Tailwind 3 did. Tailwind 4 keeps
+   them for screens with a mouse (hover: hover): on a touch screen alone, the buttons
+   shown on hover (pin, a space's options) would never show. */
+@custom-variant hover (&:hover);
+
 /* vity design tokens: light only, monochrome. Ink acts (text, selection, the one main
    button); a space's colour places things (marks only, see TINT); state colours warn
    (green now/done, amber late, red delete/important), always with a word or an icon.

@@ -593,7 +593,7 @@ export const fr: Messages = {
   "guide.textBody": "Une liste, une prochaine étape, ce que vous voulez. Tout s'enregistre automatiquement, en Markdown.",
   "guide.textTask": "Écrivez quelques mots dans la note.",
   "guide.planTitle": "Planifiez-la",
-  "guide.planBody": "Une idée sans créneau reste une idée. Donnez-lui une session aujourd'hui, avec ou sans heure. La note et sa session restent liées.",
+  "guide.planBody": "Une idée sans y consacrer de temps reste une idée. Donnez-lui une session aujourd'hui, avec ou sans heure. La note et sa session restent liées.",
   "guide.planTask": "Cliquez sur « Planifier une session », puis validez.",
   "guide.startTitle": "Lancez-la",
   "guide.startBody": "Votre session est prête, ici dans Aujourd'hui. Cliquez sur ▶ pour la lancer.",

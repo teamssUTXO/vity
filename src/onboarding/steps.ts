@@ -45,10 +45,11 @@ export type CoachStep = {
   body: MessageKey;
   /**
    * The part of the app it points at: the first of these CSS selectors found on
-   * screen, all its matches ringed together (or how to find them in today's
-   * sessions). None found, it waits in a corner.
+   * screen, all its matches ringed together (or how to find them from today's
+   * sessions, the newest space and whether the task is done). None found, it
+   * waits in a corner.
    */
-  target?: string[] | ((today: Session[]) => string[]);
+  target?: string[] | ((at: { today: Session[]; lastSpace: number | undefined; done: boolean }) => string[]);
   /** Where it waits when what it shows is a region: the bottom corner, or the top one. */
   corner?: "top";
   /** Where the app goes for it, from where it is (`undefined`: it stays). */
@@ -84,8 +85,9 @@ export const STEPS: Step[] = [
     chapter: "basics",
     title: "guide.spaceTitle",
     body: "guide.spaceBody",
-    // The + and, once clicked, the name being typed.
-    target: ["[data-space-add], [data-space-new]"],
+    // The + and, once clicked, the name being typed; then the space made.
+    target: ({ lastSpace, done }) =>
+      done && lastSpace !== undefined ? [`[data-drop-place="${lastSpace}"]`] : ["[data-space-add], [data-space-new]"],
     task: { label: "guide.spaceTask", done: (now, then) => now.spaces > then.spaces },
   },
   {
@@ -145,11 +147,13 @@ export const STEPS: Step[] = [
     chapter: "basics",
     title: "guide.startTitle",
     body: "guide.startBody",
-    // The session planned last: in "To fit in" or on the day's card, and its ▶ menu once open.
-    target: (today) => {
+    // The ▶ of the session planned last (in "To fit in" or on the day's card) and its menu once open;
+    // started, nothing: the card it shows then is the next step's.
+    target: ({ today, done }) => {
+      if (done) return [];
       const last = today.filter((s) => s.state === "planned").sort((a, b) => b.id - a.id)[0];
-      const row = last ? `[data-fit="${last.id}"], [data-now="${last.id}"]` : "[data-fit], [data-now]";
-      return [`${row}, [role=dialog]:has([data-play-go])`];
+      const play = last ? `[data-session-play="${last.id}"]` : "[data-session-play]";
+      return [`${play}, [role=dialog]:has([data-play-go])`];
     },
     route: () => ({ view: "today" }),
     task: { label: "guide.startTask", done: (now, then) => now.active !== null && now.active !== then.active },
@@ -170,7 +174,7 @@ export const STEPS: Step[] = [
     title: "guide.stopTitle",
     body: "guide.stopBody",
     // The session running, on the day's card.
-    target: (today) => {
+    target: ({ today }) => {
       const running = today.find((s) => s.state === "running" || s.state === "paused");
       return [running ? `[data-now="${running.id}"]` : "[data-now]"];
     },

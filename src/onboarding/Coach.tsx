@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, Bell, Check, Move, Pause, Type, X } from "lucide
 import { Button, IconButton, ImportantMark } from "../components/ui";
 import { useI18n } from "../i18n";
 import { alerts } from "../lib/alerts";
-import { BAR_HOVER, GUIDE_BAR } from "../lib/bar";
+import { BAR_HOVER, GUIDE_BAR, GUIDE_BAR_ASK } from "../lib/bar";
 import { useData } from "../lib/data";
 import { todayIso } from "../lib/dates";
 import { notes } from "../lib/notes";
@@ -237,7 +237,12 @@ export function Coach({ guide }: { guide: Guide }) {
   useEffect(() => {
     if (step.id !== "bar" || !isTauri()) return;
     void emit(GUIDE_BAR, true);
-    return () => void emit(GUIDE_BAR, false);
+    // A bar that opens after this asks.
+    const asked = listen(GUIDE_BAR_ASK, () => void emit(GUIDE_BAR, true));
+    return () => {
+      void asked.then((off) => off());
+      void emit(GUIDE_BAR, false);
+    };
   }, [step.id]);
 
   // Its place in the app, then the focus: to the field its task is typed in, else the coach.
@@ -249,7 +254,8 @@ export function Coach({ guide }: { guide: Guide }) {
     (field ?? card.current)?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step.id]);
-  const targets = typeof step.target === "function" ? step.target(day ?? []) : (step.target ?? []);
+  const targets =
+    typeof step.target === "function" ? step.target({ today: day ?? [], lastSpace: spaces?.at(-1)?.id, done: finished }) : (step.target ?? []);
   const { spot, at } = usePlacement(targets, step.corner, card);
 
   const chapter = CHAPTERS.find((c) => c.id === step.chapter);

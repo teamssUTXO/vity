@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Check, Pause, Play } from "lucide-react";
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 import { alerts } from "../lib/alerts";
-import { BAR_HOVER, GUIDE_BAR, bar, type BarSide } from "../lib/bar";
+import { BAR_HOVER, GUIDE_BAR, GUIDE_BAR_ASK, bar, type BarSide } from "../lib/bar";
 import { SESSIONS_CHANGED, clock, nowMin, sessions, toMin, workedSecs, type Session } from "../lib/sessions";
 
 /** Pixels the pointer moves before a press becomes a drag rather than a click. */
@@ -57,7 +57,7 @@ export function BarWindow() {
       // The backend watches the pointer: around the bar, the window lets it through
       // and gets no pointer events of its own.
       listen<boolean>(BAR_HOVER, (e) => hover(e.payload)),
-      listen<boolean>(GUIDE_BAR, (e) => setPointed(e.payload)),
+      listen<boolean>(GUIDE_BAR, (e) => setPointed(e.payload)).then((off) => (void emit(GUIDE_BAR_ASK), off)),
     ];
     return () => {
       window.clearInterval(every);

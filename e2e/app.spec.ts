@@ -2130,15 +2130,23 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await app.keyboard.type("e2e guide space");
   await app.keyboard.press("Enter");
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+  const spaces = await invoke<{ id: number; name: string }[]>(app, "spaces_list");
+  const space = spaces.find((x) => x.name === "e2e guide space");
+  expect(space, JSON.stringify(spaces.map((x) => x.name))).toBeDefined();
+  // The ring goes from the + to the space made.
+  const ringed = async (selector: string) => {
+    const [ring, it] = [await app.locator("[data-coach-spot]").boundingBox(), await app.locator(selector).boundingBox()];
+    if (!ring || !it) return false;
+    const [x, y] = [it.x + it.width / 2, it.y + it.height / 2];
+    return x > ring.x && x < ring.x + ring.width && y > ring.y && y < ring.y + ring.height;
+  };
+  await expect.poll(() => ringed(`[data-drop-place="${space!.id}"]`)).toBe(true);
   await app.waitForTimeout(2_000);
   await expect(coach).toHaveAttribute("data-coach", "space");
   await coach.locator("[data-guide-next]").click();
 
   // The note: its button, in the space just made; made, the guide goes on at once to its title.
   await expect(coach).toHaveAttribute("data-coach", "note");
-  const spaces = await invoke<{ id: number; name: string }[]>(app, "spaces_list");
-  const space = spaces.find((x) => x.name === "e2e guide space");
-  expect(space, JSON.stringify(spaces.map((x) => x.name))).toBeDefined();
   await expect(app.locator(`[data-drop-place="${space!.id}"]`)).toHaveAttribute("aria-current", "page");
   // Clicks made while a step animates in go to the page's root: wait for it to end.
   await expect(app.locator("html[data-vt]")).toHaveCount(0);
@@ -2181,9 +2189,12 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await expect(coach).toHaveAttribute("data-coach", "start");
   await expect(app.locator("[data-nav=today]")).toHaveAttribute("aria-current", "page");
   await expect(app.locator("html[data-vt]")).toHaveCount(0);
+  await expect.poll(() => ringed(`[data-session-play="${planned[0].id}"]`)).toBe(true);
   await app.locator(`[data-fit="${planned[0].id}"] [data-session-play]`).click();
   await app.locator("[data-play-go]").click();
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+  // Started, the ring leaves the card: it is the next step's.
+  await expect(app.locator("[data-coach-spot]")).toHaveCount(0);
   await expect(app.locator(`[data-now="${planned[0].id}"]`)).toHaveAttribute("data-state", "running");
   await coach.locator("[data-guide-next]").click();
 

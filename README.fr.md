@@ -36,32 +36,35 @@
 
 ## Fonctionnalités
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Votre journée d'un coup d'œil</h3>
-      <p>La session en cours, ce qui vient ensuite et ce qui reste à caser. Démarrez, faites une pause, terminez : vity compte le temps.</p>
-      <img src="docs/readme/fr/today.png" alt="Aujourd'hui">
-    </td>
-    <td width="50%" valign="top">
-      <h3>Planifiez en glissant</h3>
-      <p>Tracez une session sur la semaine, déposez une note sur un jour, déplacez un bloc à une autre heure. Vues année, mois et semaine.</p>
-      <img src="docs/readme/fr/week.png" alt="La semaine">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Des notes en Markdown</h3>
-      <p>Espaces, statut et tags, listes à cocher, tableaux, images. Chaque note montre les sessions qui la font avancer.</p>
-      <img src="docs/readme/fr/note.png" alt="Une note">
-    </td>
-    <td width="50%" valign="top">
-      <h3>Des rappels impossibles à rater</h3>
-      <p>Un carillon doux quand une session commence, une carte dans le coin, ou tout l'écran pour ce qui compte vraiment.</p>
-      <img src="docs/readme/fr/alert.png" alt="Un rappel important">
-    </td>
-  </tr>
-</table>
+<details open>
+  <summary><b>Captures d'écran</b></summary>
+  <table>
+    <tr>
+      <td width="50%" valign="top">
+        <h3>Votre journée d'un coup d'œil</h3>
+        <p>La session en cours, ce qui vient ensuite et ce qui reste à caser. Démarrez, faites une pause, terminez : vity compte le temps.</p>
+        <img src="docs/readme/fr/today.png" alt="Aujourd'hui">
+      </td>
+      <td width="50%" valign="top">
+        <h3>Planifiez en glissant</h3>
+        <p>Tracez une session sur la semaine, déposez une note sur un jour, déplacez un bloc à une autre heure. Vues année, mois et semaine.</p>
+        <img src="docs/readme/fr/week.png" alt="La semaine">
+      </td>
+    </tr>
+    <tr>
+      <td width="50%" valign="top">
+        <h3>Des notes en Markdown</h3>
+        <p>Espaces, statut et tags, listes à cocher, tableaux, images. Chaque note montre les sessions qui la font avancer.</p>
+        <img src="docs/readme/fr/note.png" alt="Une note">
+      </td>
+      <td width="50%" valign="top">
+        <h3>Des rappels impossibles à rater</h3>
+        <p>Un carillon doux quand une session commence, une carte dans le coin, ou tout l'écran pour ce qui compte vraiment.</p>
+        <img src="docs/readme/fr/alert.png" alt="Un rappel important">
+      </td>
+    </tr>
+  </table>
+</details>
 
 ### Et aussi
 
@@ -110,11 +113,9 @@ Tout reste sur votre PC, dans `%APPDATA%\vity`. Pas de compte, pas de cloud, pas
 
 ## Compiler
 
-Tauri 2 (Rust) · React 19 · TypeScript · Tailwind CSS 4 · SQLite. Voir **[CONTRIBUTING.md](CONTRIBUTING.md)** (en anglais) pour compiler, tester et empaqueter vity.
+Tauri 2 (Rust) · React 19 · TypeScript · Tailwind CSS 4 · SQLite.
 
-## Feuille de route
-
-Linux et macOS, sessions après minuit, post-it qui restent au premier plan.
+Voir **[CONTRIBUTING.md](CONTRIBUTING.md)** (en anglais) pour compiler, tester et empaqueter vity.
 
 ## Licence
 

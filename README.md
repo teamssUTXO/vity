@@ -36,32 +36,35 @@
 
 ## Features
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Your day at a glance</h3>
-      <p>The session under way, what comes next and what is still to fit in. Start, take a break, finish: vity counts the time.</p>
-      <img src="docs/readme/en/today.png" alt="Today">
-    </td>
-    <td width="50%" valign="top">
-      <h3>Plan by dragging</h3>
-      <p>Draw a session on the week, drop a note on a day, move a block to another hour. Year, month and week views.</p>
-      <img src="docs/readme/en/week.png" alt="The week">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Notes in Markdown</h3>
-      <p>Spaces, status and tags, checklists, tables, images. Each note shows the sessions that move it forward.</p>
-      <img src="docs/readme/en/note.png" alt="A note">
-    </td>
-    <td width="50%" valign="top">
-      <h3>Reminders you can't miss</h3>
-      <p>A soft chime when a session starts, a card in the corner, or the whole screen for what really matters.</p>
-      <img src="docs/readme/en/alert.png" alt="An important reminder">
-    </td>
-  </tr>
-</table>
+<details open>
+  <summary><b>Screenshots</b></summary>
+  <table>
+    <tr>
+      <td width="50%" valign="top">
+        <h3>Your day at a glance</h3>
+        <p>The session under way, what comes next and what is still to fit in. Start, take a break, finish: vity counts the time.</p>
+        <img src="docs/readme/en/today.png" alt="Today">
+      </td>
+      <td width="50%" valign="top">
+        <h3>Plan by dragging</h3>
+        <p>Draw a session on the week, drop a note on a day, move a block to another hour. Year, month and week views.</p>
+        <img src="docs/readme/en/week.png" alt="The week">
+      </td>
+    </tr>
+    <tr>
+      <td width="50%" valign="top">
+        <h3>Notes in Markdown</h3>
+        <p>Spaces, status and tags, checklists, tables, images. Each note shows the sessions that move it forward.</p>
+        <img src="docs/readme/en/note.png" alt="A note">
+      </td>
+      <td width="50%" valign="top">
+        <h3>Reminders you can't miss</h3>
+        <p>A soft chime when a session starts, a card in the corner, or the whole screen for what really matters.</p>
+        <img src="docs/readme/en/alert.png" alt="An important reminder">
+      </td>
+    </tr>
+  </table>
+</details>
 
 ### And also
 
@@ -110,11 +113,9 @@ Everything stays on your PC, in `%APPDATA%\vity`. No account, no cloud, no track
 
 ## Build from source
 
-Tauri 2 (Rust) · React 19 · TypeScript · Tailwind CSS 4 · SQLite. See **[CONTRIBUTING.md](CONTRIBUTING.md)** to build, test and package it.
+Tauri 2 (Rust) · React 19 · TypeScript · Tailwind CSS 4 · SQLite.
 
-## Roadmap
-
-Linux and macOS, sessions past midnight, sticky notes that stay on top.
+See **[CONTRIBUTING.md](CONTRIBUTING.md)** to build, test and package it.
 
 ## License
 

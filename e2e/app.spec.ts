@@ -2123,7 +2123,7 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   // Over the app: a space made for real is seen done; the guide waits for Next.
   const coach = app.locator("[data-coach]");
   await expect(coach).toHaveAttribute("data-coach", "space");
-  await expect(coach).toContainText(/1 (sur|of) 7/);
+  await expect(coach).toContainText(/1 (sur|of) 9/);
   await expect(app.locator("[data-coach-spot]")).toBeVisible();
   await app.locator("[data-space-add]").click();
   await expect(app.locator("[data-space-new] input")).toBeFocused();
@@ -2134,7 +2134,7 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await expect(coach).toHaveAttribute("data-coach", "space");
   await coach.locator("[data-guide-next]").click();
 
-  // The note: its button, in the space just made, then its title written.
+  // The note: its button, in the space just made; made, the guide goes on at once to its title.
   await expect(coach).toHaveAttribute("data-coach", "note");
   const spaces = await invoke<{ id: number; name: string }[]>(app, "spaces_list");
   const space = spaces.find((x) => x.name === "e2e guide space");
@@ -2145,8 +2145,6 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await app.locator("[data-new-page]").click();
   const made = () => invoke<{ id: number; title: string }[]>(app, "pages_list", { scope: { space: space!.id } });
   await expect.poll(async () => (await made()).length).toBe(1);
-  await expect(app.locator("[data-coach-task=done]")).toBeVisible();
-  await coach.locator("[data-guide-next]").click();
   await expect(coach).toHaveAttribute("data-coach", "write");
   const title = app.locator("[data-page-title]");
   await expect(title).toBeFocused();
@@ -2156,23 +2154,26 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await app.keyboard.press("Enter");
   await expect(title).not.toBeFocused();
   await expect.poll(async () => (await made())[0].title).toBe("e2e guide note");
+
+  // Enter goes on to its text, typed where the focus already is; then Next.
+  await expect(coach).toHaveAttribute("data-coach", "text");
+  await expect(app.locator(".prose-vity")).toBeFocused();
+  await app.keyboard.type("A first line.");
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
   await coach.locator("[data-guide-next]").click();
 
   // Back on a step done: it is still ticked, and waits for Next.
   await expect(coach).toHaveAttribute("data-coach", "plan");
   await coach.locator("[data-guide-back]").click();
-  await expect(coach).toHaveAttribute("data-coach", "write");
+  await expect(coach).toHaveAttribute("data-coach", "text");
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
   await coach.locator("[data-guide-next]").click();
 
-  // The note planned from its own page: the session is born linked to it.
+  // The note planned from its own page: the session is born linked to it, and the guide goes on to Today.
   await expect(coach).toHaveAttribute("data-coach", "plan");
   await expect(app.locator("html[data-vt]")).toHaveCount(0);
   await app.locator("[data-note-plan]").click();
   await app.locator("[data-session-editor] [data-session-save]").click();
-  await expect(app.locator("[data-coach-task=done]")).toBeVisible();
-  await coach.locator("[data-guide-next]").click();
   const planned = await invoke<Session[]>(app, "sessions_for_page", { pageId: (await made())[0].id });
   expect(planned.map((x) => x.title)).toEqual(["e2e guide note"]);
 
@@ -2191,6 +2192,8 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await expect(app.locator("[data-coach-task=todo]")).toBeVisible();
   await expect(app.locator("[data-guide-bar-actions]")).toHaveCount(0);
   await expect.poll(() => windows(app, "#bar").length, { timeout: 10_000 }).toBe(1);
+  // Ringed in its own window while the guide points at it.
+  await expect(windows(app, "#bar")[0].locator("[data-bar][data-pointed]")).toBeVisible();
   const hover = (over: boolean) =>
     app.evaluate(
       (payload) =>
@@ -2205,6 +2208,15 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await hover(false);
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
   await expect(app.locator("[data-guide-bar-actions] li")).toHaveCount(4);
+  await coach.locator("[data-guide-next]").click();
+  await expect(windows(app, "#bar")[0].locator("[data-bar][data-pointed]")).toHaveCount(0);
+
+  // Then stopped from its card in Today: the bar goes with it.
+  await expect(coach).toHaveAttribute("data-coach", "stop");
+  await expect(app.locator("html[data-vt]")).toHaveCount(0);
+  await app.locator(`[data-now="${planned[0].id}"] [data-now-stop]`).click();
+  await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+  await expect.poll(() => windows(app, "#bar").length, { timeout: 10_000 }).toBe(0);
   await coach.locator("[data-guide-next]").click();
 
   // Both kinds of reminders, tried for real from the coach (out of the corner they show in), each answered.
@@ -2232,7 +2244,8 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await expect(coach).toHaveAttribute("data-coach", "review");
   await expect(app.locator("[data-nav=review]")).toHaveAttribute("aria-current", "page");
   await expect(app.locator(`[data-review-project="${space!.id}"]`)).toBeVisible();
-  await expect(app.locator("[data-coach-spot]")).toBeVisible();
+  // The whole page is what it shows: nothing ringed.
+  await expect(app.locator("[data-coach-spot]")).toHaveCount(0);
   await coach.locator("[data-guide-next]").click();
   await expect(coach).toHaveAttribute("data-coach", "calendar");
   await expect(app.locator("[data-nav=calendar]")).toHaveAttribute("aria-current", "page");

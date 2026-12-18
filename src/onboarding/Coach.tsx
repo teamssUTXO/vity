@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { ArrowLeft, ArrowRight, Bell, Check, Move, Pause, Type, X } from "lucide-react";
 import { Button, IconButton, ImportantMark } from "../components/ui";
 import { useI18n } from "../i18n";
 import { alerts } from "../lib/alerts";
-import { BAR_HOVER } from "../lib/bar";
+import { BAR_HOVER, GUIDE_BAR } from "../lib/bar";
 import { useData } from "../lib/data";
 import { todayIso } from "../lib/dates";
 import { notes } from "../lib/notes";
@@ -170,6 +170,17 @@ function useTitled() {
   return titled;
 }
 
+/** Words in the open note's text (its editor), as they are typed. */
+function useWritten() {
+  const [written, setWritten] = useState(false);
+  useEffect(() => {
+    const check = () => setWritten(!!document.querySelector(".prose-vity")?.textContent?.trim());
+    document.addEventListener("input", check);
+    return () => document.removeEventListener("input", check);
+  }, []);
+  return written;
+}
+
 /** Times the "In progress" bar was opened by a hover, since the guide is shown. */
 function useBarOpened() {
   const [opened, setOpened] = useState(0);
@@ -197,10 +208,11 @@ export function Coach({ guide }: { guide: Guide }) {
   const { data: planned } = useData(() => (page === null ? Promise.resolve([]) : sessions.forPage(page)), [page]);
   const titled = useTitled();
   const barOpened = useBarOpened();
+  const written = useWritten();
   const [tried, setTried] = useState<ReadonlySet<Kind>>(new Set());
   const watch: Watch | null =
     spaces && day && planned
-      ? { route, spaces: spaces.length, noteSessions: planned.length, active: day.find(isActive)?.id ?? null, titled, tried: tried.size, barOpened }
+      ? { route, spaces: spaces.length, noteSessions: planned.length, active: day.find(isActive)?.id ?? null, titled, tried: tried.size, barOpened, written }
       : null;
 
   // What the app was when the step began, and the tasks seen done (kept when coming back).
@@ -218,7 +230,15 @@ export function Coach({ guide }: { guide: Guide }) {
     if (!seenDone || done.has(step.id)) return;
     setDone((d) => new Set(d).add(step.id));
     if (step.id === "start" && watch?.active) started(watch.active);
-  }, [seenDone, done, step.id, watch?.active, started]);
+    if (step.advance) goTo(index + 1);
+  }, [seenDone, done, step.id, step.advance, watch?.active, started, goTo, index]);
+
+  // The bar is its own window: it rings itself while this step points at it.
+  useEffect(() => {
+    if (step.id !== "bar" || !isTauri()) return;
+    void emit(GUIDE_BAR, true);
+    return () => void emit(GUIDE_BAR, false);
+  }, [step.id]);
 
   // Its place in the app, then the focus: to the field its task is typed in, else the coach.
   const card = useRef<HTMLDivElement>(null);

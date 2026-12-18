@@ -7,7 +7,7 @@ import { Check, Pause, Play } from "lucide-react";
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 import { alerts } from "../lib/alerts";
-import { BAR_HOVER, bar, type BarSide } from "../lib/bar";
+import { BAR_HOVER, GUIDE_BAR, bar, type BarSide } from "../lib/bar";
 import { SESSIONS_CHANGED, clock, nowMin, sessions, toMin, workedSecs, type Session } from "../lib/sessions";
 
 /** Pixels the pointer moves before a press becomes a drag rather than a click. */
@@ -36,6 +36,8 @@ export function BarWindow() {
   const [, tick] = useState(0);
   const [open, setOpen] = useState(false);
   const [side, setSide] = useState<BarSide>("center");
+  // The guide points at it: ringed like what the guide shows in the app.
+  const [pointed, setPointed] = useState(false);
   const press = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
   const timer = useRef(0);
   // Widens after a short hover (passing over it does nothing), folds after a grace.
@@ -55,6 +57,7 @@ export function BarWindow() {
       // The backend watches the pointer: around the bar, the window lets it through
       // and gets no pointer events of its own.
       listen<boolean>(BAR_HOVER, (e) => hover(e.payload)),
+      listen<boolean>(GUIDE_BAR, (e) => setPointed(e.payload)),
     ];
     return () => {
       window.clearInterval(every);
@@ -114,13 +117,14 @@ export function BarWindow() {
         data-bar={session.id}
         data-open={open || undefined}
         data-state={session.state}
+        data-pointed={pointed || undefined}
         aria-label={session.title}
         onPointerEnter={() => hover(true)}
         onPointerLeave={() => hover(false)}
         onPointerDown={down}
         onPointerMove={move}
         style={{ width: open ? FULL : COMPACT }}
-        className="vity-focus flex h-8 shrink-0 cursor-grab items-center overflow-hidden rounded-full border border-line bg-white shadow-[0_3px_10px_-4px_rgba(0,0,0,0.18)] transition-[width] duration-[240ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] select-none active:cursor-grabbing"
+        className={`vity-focus flex h-8 shrink-0 cursor-grab items-center overflow-hidden rounded-full border border-line bg-white shadow-[0_3px_10px_-4px_rgba(0,0,0,0.18)] transition-[width] duration-[240ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] select-none active:cursor-grabbing ${pointed ? "outline-2 outline-offset-1 outline-ink" : ""}`}
       >
         <span className="flex w-[82px] shrink-0 items-center justify-center gap-2">
           <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${warm ? "bg-warn" : "bg-[#22c55e]"}`} />

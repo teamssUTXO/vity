@@ -26,6 +26,8 @@ export type Watch = {
   tried: number;
   /** Times the "In progress" bar was opened by a hover. */
   barOpened: number;
+  /** Words written in the open note's text. */
+  written: boolean;
 };
 
 /** Done, from what the app is now and what it was when the step began. */
@@ -36,7 +38,7 @@ export type Chapter = "basics" | "more";
 export type ScreenStep = { id: "welcome" | "name" | "hotkey" | "habits" | "assistant" | "ready"; kind: "screen" };
 
 export type CoachStep = {
-  id: "space" | "note" | "write" | "plan" | "start" | "bar" | "reminders" | "review" | "calendar";
+  id: "space" | "note" | "write" | "text" | "plan" | "start" | "bar" | "stop" | "reminders" | "review" | "calendar";
   kind: "coach";
   chapter: Chapter;
   title: MessageKey;
@@ -55,6 +57,8 @@ export type CoachStep = {
   task?: Task;
   /** The field the task is typed in: it takes the focus when the step opens, not the card. */
   focus?: string;
+  /** Done, it goes on at once: what comes next is the same gesture's sequel (no Next). */
+  advance?: true;
 };
 
 export type Step = ScreenStep | CoachStep;
@@ -97,6 +101,7 @@ export const STEPS: Step[] = [
       label: "guide.noteTask",
       done: (now, then) => now.route.view === "page" && JSON.stringify(now.route) !== JSON.stringify(then.route),
     },
+    advance: true,
   },
   {
     id: "write",
@@ -107,6 +112,17 @@ export const STEPS: Step[] = [
     target: ["[data-page-title]"],
     task: { label: "guide.writeTask", done: (now) => now.titled },
     focus: "[data-page-title]",
+    advance: true,
+  },
+  {
+    id: "text",
+    kind: "coach",
+    chapter: "basics",
+    title: "guide.textTitle",
+    body: "guide.textBody",
+    target: [".prose-vity"],
+    task: { label: "guide.textTask", done: (now) => now.written },
+    focus: ".prose-vity",
   },
   {
     id: "plan",
@@ -121,6 +137,7 @@ export const STEPS: Step[] = [
       done: (now, then) =>
         now.route.view === "page" && JSON.stringify(now.route) === JSON.stringify(then.route) && now.noteSessions > then.noteSessions,
     },
+    advance: true,
   },
   {
     id: "start",
@@ -147,6 +164,20 @@ export const STEPS: Step[] = [
     task: { label: "guide.barTask", done: (now, then) => now.barOpened > then.barOpened },
   },
   {
+    id: "stop",
+    kind: "coach",
+    chapter: "basics",
+    title: "guide.stopTitle",
+    body: "guide.stopBody",
+    // The session running, on the day's card.
+    target: (today) => {
+      const running = today.find((s) => s.state === "running" || s.state === "paused");
+      return [running ? `[data-now="${running.id}"]` : "[data-now]"];
+    },
+    route: () => ({ view: "today" }),
+    task: { label: "guide.stopTask", done: (now, then) => now.active === null && then.active !== null },
+  },
+  {
     id: "reminders",
     kind: "coach",
     chapter: "basics",
@@ -164,7 +195,6 @@ export const STEPS: Step[] = [
     chapter: "more",
     title: "guide.reviewTitle",
     body: "guide.reviewBody",
-    target: ["[data-review-project]"],
     route: () => ({ view: "review" }),
   },
   { id: "calendar", kind: "coach", chapter: "more", title: "guide.calendarTitle", body: "guide.calendarBody", route: () => ({ view: "calendar" }) },

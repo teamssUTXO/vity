@@ -8,6 +8,9 @@ export type BarSide = "left" | "center" | "right";
 /** Sent by the backend when the pointer comes over the bar, or leaves it (to the bar, and to the guide). */
 export const BAR_HOVER = "bar-hover";
 
+/** Sent by the guide while it points at the bar (true), and once it has gone on (false). */
+export const GUIDE_BAR = "guide-bar";
+
 export const bar = {
   enabled: () => call<boolean>("bar_enabled_get"),
   setEnabled: (enabled: boolean) => call<boolean>("bar_enabled_set", { enabled }),

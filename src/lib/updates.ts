@@ -9,7 +9,7 @@ import { call } from "./call";
  */
 export type UpdateState =
   | { kind: "upToDate"; checking: boolean }
-  | { kind: "available"; version: string; notes: string }
+  | { kind: "available"; version: string }
   | { kind: "installing"; version: string; done: number; total: number | null };
 
 /** `later`: "Later" was picked, the title bar keeps quiet until the next launch. */
@@ -70,7 +70,7 @@ export async function checkNow() {
   found = await look();
   set({
     state: found
-      ? { kind: "available", version: found.version, notes: found.body?.trim() ?? "" }
+      ? { kind: "available", version: found.version }
       : { kind: "upToDate", checking: false },
   });
 }

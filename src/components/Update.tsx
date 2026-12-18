@@ -15,7 +15,7 @@ export function useProgressText() {
 }
 
 /**
- * The version found: its notes, and a choice. Installing downloads it with its
+ * The version found, and a choice (its notes are on GitHub). Installing downloads it with its
  * progress shown, then its installer closes vity and starts it again.
  */
 export function UpdateDialog({ onClose }: { onClose: () => void }) {
@@ -45,9 +45,6 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
         <h2 id="update-title" className="font-head text-[17px] font-semibold">
           {t("updates.available", { version: state.version })}
         </h2>
-        {state.kind === "available" && state.notes && (
-          <p className="mt-2 min-h-0 overflow-y-auto text-muted whitespace-pre-line">{state.notes}</p>
-        )}
         {installing && (
           <div className="mt-3 flex flex-col gap-2" role="status">
             <span className="text-[13px] text-muted">{progressText(state)}</span>

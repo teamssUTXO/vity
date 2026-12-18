@@ -829,8 +829,6 @@ html[data-vt="guide-welcome"]::view-transition-old(guide-outro) { animation: vt-
 }
 .vity-done svg path { stroke-dasharray: 24; animation: vity-draw 360ms calc(var(--d, 0ms) + 160ms) ease-out both; }
 @keyframes vity-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
-.vity-beat { transform-origin: left; animation: vity-beat linear both; }
-@keyframes vity-beat { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 /* The end of the guide: what was made floats around vity. */
 .vity-float { animation: vity-float 5s ease-in-out infinite both; }

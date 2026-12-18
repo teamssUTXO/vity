@@ -130,9 +130,6 @@ function Extra({ step, onTried }: { step: CoachStep; onTried: (kind: Kind) => vo
   return null;
 }
 
-/** How long a task done shows as done before the guide goes on by itself. */
-const DONE_BEAT = 1600;
-
 /** A page's title typed, then left: Enter to its text, or a click away. */
 function useTitled() {
   const [titled, setTitled] = useState(false);
@@ -153,8 +150,8 @@ function useTitled() {
 
 /**
  * A guide step over the app itself: a card by what it talks about, which is
- * ringed, the rest dimmed a little and still in reach. A task to do there, once
- * the app shows it done, takes the guide on by itself; it can be passed.
+ * ringed, the rest dimmed a little and still in reach. A task to do there is
+ * ticked once the app shows it done, and the user goes on; it can be passed.
  */
 export function Coach({ guide }: { guide: Guide }) {
   const step = guide.step as CoachStep;
@@ -182,35 +179,18 @@ export function Coach({ guide }: { guide: Guide }) {
   const seenDone = !!task && !!watch && base?.id === step.id && task.done(watch, base.watch);
   const finished = done.has(step.id) || seenDone;
 
-  // Done now (not when coming back to it): a beat to see it, then on by itself.
-  const [justDone, setJustDone] = useState<StepId | null>(null);
   useEffect(() => {
-    if (!seenDone || done.has(step.id)) return;
-    setDone((d) => new Set(d).add(step.id));
-    setJustDone(step.id);
+    if (seenDone && !done.has(step.id)) setDone((d) => new Set(d).add(step.id));
   }, [seenDone, done, step.id]);
-  const auto = useRef(false);
   const { index, goTo } = guide;
-  useEffect(() => {
-    if (justDone === null) return;
-    // Left during the beat: it stays where the user went.
-    if (justDone !== step.id) return setJustDone(null);
-    const timer = setTimeout(() => {
-      auto.current = true;
-      setJustDone(null);
-      goTo(index + 1);
-    }, DONE_BEAT);
-    return () => clearTimeout(timer);
-  }, [justDone, step.id, index, goTo]);
 
-  // Its place in the app, then the coach takes the focus, unless the guide went
-  // on by itself: what the user was typing keeps it.
+  // Its place in the app, then the focus: to the field its task is typed in, else the coach.
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const to = step.route?.(route, spaces?.at(-1)?.id);
     if (to) go(to);
-    if (!auto.current) card.current?.focus({ preventScroll: true });
-    auto.current = false;
+    const field = step.focus ? document.querySelector<HTMLElement>(step.focus) : null;
+    (field ?? card.current)?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step.id]);
   const targets = typeof step.target === "function" ? step.target(day ?? []) : (step.target ?? []);
@@ -267,7 +247,7 @@ export function Coach({ guide }: { guide: Guide }) {
           <p
             aria-live="polite"
             data-coach-task={finished ? "done" : "todo"}
-            className={`relative mt-4 flex items-start gap-2.5 overflow-hidden rounded-xl px-3 py-2.5 text-[13px] transition-colors duration-300 ${finished ? "bg-ok-bg font-medium text-ok" : "bg-soft text-ink"}`}
+            className={`mt-4 flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-[13px] transition-colors duration-300 ${finished ? "bg-ok-bg font-medium text-ok" : "bg-soft text-ink"}`}
           >
             {finished ? (
               <span aria-hidden className="vity-done grid size-5 shrink-0 place-items-center rounded-full bg-ok text-white">
@@ -280,10 +260,6 @@ export function Coach({ guide }: { guide: Guide }) {
               </span>
             )}
             <span className={finished ? "mt-px" : ""}>{finished ? t("guide.taskDone") : rich(task.label, KEYS)}</span>
-            {/* Done just now: the guide goes on as this fills. */}
-            {justDone === step.id && (
-              <span aria-hidden className="vity-beat absolute inset-x-0 bottom-0 h-[3px] bg-ok/50" style={{ animationDuration: `${DONE_BEAT}ms` }} />
-            )}
           </p>
         )}
         <div className="mt-5 flex items-center gap-2">

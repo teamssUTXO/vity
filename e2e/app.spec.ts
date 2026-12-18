@@ -2094,7 +2094,7 @@ test("a newer version shows as a button at the right of the title bar: it opens 
 });
 
 test("the getting-started guide, end to end: from Settings to the welcome note, each step done for real", async ({ app }) => {
-  // The whole guide, with the beats it waits for between its steps (and a loaded machine).
+  // The whole guide, done for real (and a loaded machine).
   test.setTimeout(180_000);
   type Profile = { first_name: string; last_name: string };
   const step = () => invoke<string | null>(app, "onboarding_get");
@@ -2120,7 +2120,7 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await expect(app.locator("[data-guide=habits] [role=switch]")).toHaveCount(2);
   await app.locator("[data-guide-next]").click();
 
-  // Over the app: a space made for real is seen done, and the guide goes on by itself.
+  // Over the app: a space made for real is seen done; the guide waits for Next.
   const coach = app.locator("[data-coach]");
   await expect(coach).toHaveAttribute("data-coach", "space");
   await expect(coach).toContainText(/1 (sur|of) 6/);
@@ -2130,6 +2130,9 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await app.keyboard.type("e2e guide space");
   await app.keyboard.press("Enter");
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+  await app.waitForTimeout(2_000);
+  await expect(coach).toHaveAttribute("data-coach", "space");
+  await coach.locator("[data-guide-next]").click();
 
   // The note: its button, in the space just made, then its title written.
   await expect(coach).toHaveAttribute("data-coach", "note");
@@ -2142,6 +2145,8 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await app.locator("[data-new-page]").click();
   const made = () => invoke<{ id: number; title: string }[]>(app, "pages_list", { scope: { space: space!.id } });
   await expect.poll(async () => (await made()).length).toBe(1);
+  await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+  await coach.locator("[data-guide-next]").click();
   await expect(coach).toHaveAttribute("data-coach", "write");
   const title = app.locator("[data-page-title]");
   await expect(title).toBeFocused();
@@ -2151,8 +2156,10 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await app.keyboard.press("Enter");
   await expect(title).not.toBeFocused();
   await expect.poll(async () => (await made())[0].title).toBe("e2e guide note");
+  await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+  await coach.locator("[data-guide-next]").click();
 
-  // Back on a step done: it waits for Continue.
+  // Back on a step done: it is still ticked, and waits for Next.
   await expect(coach).toHaveAttribute("data-coach", "plan");
   await coach.locator("[data-guide-back]").click();
   await expect(coach).toHaveAttribute("data-coach", "write");
@@ -2165,6 +2172,7 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await app.locator("[data-note-plan]").click();
   await app.locator("[data-session-editor] [data-session-save]").click();
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+  await coach.locator("[data-guide-next]").click();
   const planned = await invoke<Session[]>(app, "sessions_for_page", { pageId: (await made())[0].id });
   expect(planned.map((x) => x.title)).toEqual(["e2e guide note"]);
 
@@ -2176,6 +2184,7 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await app.locator("[data-play-go]").click();
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
   await expect(app.locator(`[data-now="${planned[0].id}"]`)).toHaveAttribute("data-state", "running");
+  await coach.locator("[data-guide-next]").click();
 
   // Both kinds of reminders, tried for real from the coach (out of the corner they show in), each answered.
   await expect(coach).toHaveAttribute("data-coach", "reminders");
@@ -2196,6 +2205,7 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await (await shownWindows(app, "#alert"))[0].keyboard.press("Enter");
   await expect.poll(screens, { timeout: 10_000 }).toBe(0);
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+  await coach.locator("[data-guide-next]").click();
 
   // Going further: the review, where the session started is already counted in its space; then the calendar.
   await expect(coach).toHaveAttribute("data-coach", "review");

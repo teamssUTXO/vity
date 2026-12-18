@@ -9,7 +9,7 @@ import type { Session } from "../lib/sessions";
  * - `screen` steps take the whole window (see Setup): the pitch, the name, the
  *   shortcut tried for real, the habits, an AI assistant plugged in, and the end.
  * - `coach` steps leave the app in front and point at a part of it (see Coach):
- *   the user does the thing for real; seen done (`task`), the guide goes on.
+ *   the user does the thing for real; seen done (`task`), it is ticked and Next takes the guide on.
  */
 
 /** What the guide watches of the app to tell a task done. */
@@ -51,6 +51,8 @@ export type CoachStep = {
   route?: (now: Route, lastSpace: number | undefined) => Route | undefined;
   /** Something to do there; without one, the step only shows. */
   task?: Task;
+  /** The field the task is typed in: it takes the focus when the step opens, not the card. */
+  focus?: string;
 };
 
 export type Step = ScreenStep | CoachStep;
@@ -102,6 +104,7 @@ export const STEPS: Step[] = [
     body: "guide.writeBody",
     target: ["[data-page-title]"],
     task: { label: "guide.writeTask", done: (now) => now.titled },
+    focus: "[data-page-title]",
   },
   {
     id: "plan",

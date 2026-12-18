@@ -2123,7 +2123,7 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   // Over the app: a space made for real is seen done; the guide waits for Next.
   const coach = app.locator("[data-coach]");
   await expect(coach).toHaveAttribute("data-coach", "space");
-  await expect(coach).toContainText(/1 (sur|of) 6/);
+  await expect(coach).toContainText(/1 (sur|of) 7/);
   await expect(app.locator("[data-coach-spot]")).toBeVisible();
   await app.locator("[data-space-add]").click();
   await expect(app.locator("[data-space-new] input")).toBeFocused();
@@ -2184,6 +2184,27 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   await app.locator("[data-play-go]").click();
   await expect(app.locator("[data-coach-task=done]")).toBeVisible();
   await expect(app.locator(`[data-now="${planned[0].id}"]`)).toHaveAttribute("data-state", "running");
+  await coach.locator("[data-guide-next]").click();
+
+  // The "In progress" bar: opened by a hover (sent as the backend sends it), then its actions told.
+  await expect(coach).toHaveAttribute("data-coach", "bar");
+  await expect(app.locator("[data-coach-task=todo]")).toBeVisible();
+  await expect(app.locator("[data-guide-bar-actions]")).toHaveCount(0);
+  await expect.poll(() => windows(app, "#bar").length, { timeout: 10_000 }).toBe(1);
+  const hover = (over: boolean) =>
+    app.evaluate(
+      (payload) =>
+        (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__.invoke(
+          "plugin:event|emit",
+          { event: "bar-hover", payload },
+        ),
+      over,
+    );
+  await hover(true);
+  await expect(windows(app, "#bar")[0].locator("[data-bar][data-open]")).toBeVisible();
+  await hover(false);
+  await expect(app.locator("[data-coach-task=done]")).toBeVisible();
+  await expect(app.locator("[data-guide-bar-actions] li")).toHaveCount(4);
   await coach.locator("[data-guide-next]").click();
 
   // Both kinds of reminders, tried for real from the coach (out of the corner they show in), each answered.

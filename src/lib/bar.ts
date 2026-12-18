@@ -5,7 +5,7 @@ export const BAR_POSITIONS = ["top-center", "top-left", "top-right", "bottom-lef
 export type BarPosition = (typeof BAR_POSITIONS)[number];
 export type BarSide = "left" | "center" | "right";
 
-/** Sent by the backend to the bar when the pointer comes over it, or leaves it. */
+/** Sent by the backend when the pointer comes over the bar, or leaves it (to the bar, and to the guide). */
 export const BAR_HOVER = "bar-hover";
 
 export const bar = {

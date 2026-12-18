@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Bell, Check, X } from "lucide-react";
+import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { ArrowLeft, ArrowRight, Bell, Check, Move, Pause, Type, X } from "lucide-react";
 import { Button, IconButton, ImportantMark } from "../components/ui";
 import { useI18n } from "../i18n";
 import { alerts } from "../lib/alerts";
+import { BAR_HOVER } from "../lib/bar";
 import { useData } from "../lib/data";
 import { todayIso } from "../lib/dates";
 import { notes } from "../lib/notes";
@@ -80,8 +83,27 @@ function ring(message: string, important: boolean) {
 }
 
 /** More for a step than its words: reminders to try. */
-function Extra({ step, onTried }: { step: CoachStep; onTried: (kind: Kind) => void }) {
+function Extra({ step, finished, onTried }: { step: CoachStep; finished: boolean; onTried: (kind: Kind) => void }) {
   const { t } = useI18n();
+  if (step.id === "bar") {
+    if (!finished) return null;
+    const actions: { icon: ReactNode; text: string }[] = [
+      { icon: <Type aria-hidden className="size-3.5" />, text: t("guide.barOpenToday") },
+      { icon: <Pause aria-hidden className="size-3.5" />, text: t("guide.barPause") },
+      { icon: <Check aria-hidden className="size-3.5" />, text: t("guide.barDone") },
+      { icon: <Move aria-hidden className="size-3.5" />, text: t("guide.barMove") },
+    ];
+    return (
+      <ul data-guide-bar-actions className="mt-4 flex flex-col gap-2">
+        {actions.map((a) => (
+          <li key={a.text} className="flex items-center gap-2.5 text-[13px]">
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-soft text-ink">{a.icon}</span>
+            {a.text}
+          </li>
+        ))}
+      </ul>
+    );
+  }
   if (step.id === "reminders") {
     const kinds: { kind: Kind; icon: ReactNode; name: string; where: string; label: string; message: string }[] = [
       {
@@ -148,6 +170,17 @@ function useTitled() {
   return titled;
 }
 
+/** Times the "In progress" bar was opened by a hover, since the guide is shown. */
+function useBarOpened() {
+  const [opened, setOpened] = useState(0);
+  useEffect(() => {
+    if (!isTauri()) return;
+    const off = listen<boolean>(BAR_HOVER, (e) => e.payload && setOpened((n) => n + 1));
+    return () => void off.then((f) => f());
+  }, []);
+  return opened;
+}
+
 /**
  * A guide step over the app itself: a card by what it talks about, which is
  * ringed, the rest dimmed a little and still in reach. A task to do there is
@@ -163,10 +196,11 @@ export function Coach({ guide }: { guide: Guide }) {
   const page = route.view === "page" ? route.id : null;
   const { data: planned } = useData(() => (page === null ? Promise.resolve([]) : sessions.forPage(page)), [page]);
   const titled = useTitled();
+  const barOpened = useBarOpened();
   const [tried, setTried] = useState<ReadonlySet<Kind>>(new Set());
   const watch: Watch | null =
     spaces && day && planned
-      ? { route, spaces: spaces.length, noteSessions: planned.length, active: day.find(isActive)?.id ?? null, titled, tried: tried.size }
+      ? { route, spaces: spaces.length, noteSessions: planned.length, active: day.find(isActive)?.id ?? null, titled, tried: tried.size, barOpened }
       : null;
 
   // What the app was when the step began, and the tasks seen done (kept when coming back).
@@ -244,7 +278,7 @@ export function Coach({ guide }: { guide: Guide }) {
         <p id="coach-body" className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
           {rich(step.body, KEYS)}
         </p>
-        <Extra step={step} onTried={(kind) => setTried((k) => new Set(k).add(kind))} />
+        <Extra step={step} finished={finished} onTried={(kind) => setTried((k) => new Set(k).add(kind))} />
         {task && (
           <p
             aria-live="polite"

@@ -24,6 +24,8 @@ export type Watch = {
   titled: boolean;
   /** The kinds of reminders tried from the guide. */
   tried: number;
+  /** Times the "In progress" bar was opened by a hover. */
+  barOpened: number;
 };
 
 /** Done, from what the app is now and what it was when the step began. */
@@ -34,7 +36,7 @@ export type Chapter = "basics" | "more";
 export type ScreenStep = { id: "welcome" | "name" | "hotkey" | "habits" | "assistant" | "ready"; kind: "screen" };
 
 export type CoachStep = {
-  id: "space" | "note" | "write" | "plan" | "start" | "reminders" | "review" | "calendar";
+  id: "space" | "note" | "write" | "plan" | "start" | "bar" | "reminders" | "review" | "calendar";
   kind: "coach";
   chapter: Chapter;
   title: MessageKey;
@@ -134,6 +136,15 @@ export const STEPS: Step[] = [
     },
     route: () => ({ view: "today" }),
     task: { label: "guide.startTask", done: (now, then) => now.active !== null && now.active !== then.active },
+  },
+  {
+    id: "bar",
+    kind: "coach",
+    chapter: "basics",
+    title: "guide.barTitle",
+    body: "guide.barBody",
+    // The bar is its own window, on top of the screen: the coach shows its actions once it is opened.
+    task: { label: "guide.barTask", done: (now, then) => now.barOpened > then.barOpened },
   },
   {
     id: "reminders",

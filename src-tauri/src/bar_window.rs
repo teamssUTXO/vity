@@ -124,7 +124,8 @@ fn watch(app: AppHandle) {
             if hit != over {
                 over = hit;
                 let _ = w.set_ignore_cursor_events(!hit);
-                let _ = w.emit_to(LABEL, HOVER, hit);
+                // To every window: the guide in the main one waits for it opened.
+                let _ = w.emit(HOVER, hit);
             }
             thread::sleep(WATCH);
         }

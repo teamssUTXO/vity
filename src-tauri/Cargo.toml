@@ -1,6 +1,6 @@
 [package]
 name = "vity"
-version = "0.1.0"
+version = "0.1.1"
 description = "vity: notes, day sessions and reminders for Windows, driven by AI over MCP"
 authors = ["teamssUTXO"]
 license = "MIT"

@@ -105,7 +105,7 @@ export function PlayMenu({ session, day, around }: { session: Session; day: Sess
                   aria-checked={on}
                   data-play-choice={fromMin(c.until)}
                   onClick={() => setPicked(i)}
-                  className={`flex max-w-full min-w-0 flex-col rounded-xl px-2.5 py-1.5 text-left transition-colors ${
+                  className={`flex max-w-full min-w-0 cursor-pointer flex-col rounded-xl px-2.5 py-1.5 text-left transition-colors ${
                     on ? "bg-ink text-white" : c.over ? "bg-warn-bg text-ink hover:bg-[#fdecb5]" : "bg-soft text-ink hover:bg-soft-2"
                   }`}
                 >
@@ -119,7 +119,7 @@ export function PlayMenu({ session, day, around }: { session: Session; day: Sess
               role="radio"
               aria-checked={custom}
               onClick={() => setPicked(choices.length)}
-              className={`rounded-xl px-2.5 py-1.5 text-[13px] font-medium transition-colors ${custom ? "bg-ink text-white" : "bg-soft hover:bg-soft-2"}`}
+              className={`cursor-pointer rounded-xl px-2.5 py-1.5 text-[13px] font-medium transition-colors ${custom ? "bg-ink text-white" : "bg-soft hover:bg-soft-2"}`}
             >
               {t("play.other")}
             </button>

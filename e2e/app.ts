@@ -18,12 +18,13 @@ const ENV = { cdp: "VITY_E2E_CDP", url: "VITY_E2E_URL", exe: "VITY_E2E_EXE", dat
  * they start, and the tests plan some hours ahead. The app, its windows, `vity --mcp`
  * and the tests all take the same shift (see `now`), and the clock keeps ticking.
  */
-const RUN_STARTS_AT = { hours: 8, minutes: 0 };
+const RUN_STARTS_AT = "08:00";
 
-/** Milliseconds from the real clock to the run's: today at RUN_STARTS_AT, from now. */
+/** Milliseconds from the real clock to the run's: today at `VITY_E2E_STARTS_AT` (HH:MM) or RUN_STARTS_AT. */
 function shiftToRunStart() {
+  const [hours, minutes] = (process.env.VITY_E2E_STARTS_AT ?? RUN_STARTS_AT).split(":").map(Number);
   const start = new Date();
-  start.setHours(RUN_STARTS_AT.hours, RUN_STARTS_AT.minutes, 0, 0);
+  start.setHours(hours, minutes, 0, 0);
   return start.getTime() - Date.now();
 }
 

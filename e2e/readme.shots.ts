@@ -85,8 +85,8 @@ async function seed(app: Page, lang: Lang) {
   await note("bank", null);
   await note("podcast", null, "idea");
 
-  // A day at set hours: those over are done, the one around now is under way (one is
-  // made around the hour it runs if none is), the rest to come; two to fit in.
+  // A day at set hours, seen at 10:15 (playwright.readme.config.ts): those over are
+  // done, the one around now is under way, the rest to come; two to fit in.
   const now = time(0);
   const week: [number, string, string, string, number[], Color | null][] = [
     [-2, d.sessions.standup, "09:30", "10:00", [], "sky"],
@@ -105,8 +105,7 @@ async function seed(app: Page, lang: Lang) {
     [3, d.sessions.gym, "18:00", "19:00", [], "rose"],
   ];
   const done: number[] = [];
-  const under = week.some(([o, , start, end]) => o === 0 && start <= now && now < end);
-  if (!under && now >= "00:30" && now < "23:00") week.push([0, d.sessions.hero, time(-20), time(60) > now ? time(60) : "23:45", [landing.id], null]);
+  let running: number | null = null;
   for (const [offset, title, start, end, ids, color] of week) {
     // Today's sessions past their hour, and an earlier day's, were done.
     const over = offset < 0 || (offset === 0 && end <= now);
@@ -114,6 +113,7 @@ async function seed(app: Page, lang: Lang) {
     if (over) done.push(s.id);
     else if (offset === 0 && start <= now) {
       await invoke(app, "session_start", { id: s.id, until: null });
+      running = s.id;
     }
   }
   await plan(app, { title: "", page_ids: [groceries.id] });
@@ -128,6 +128,12 @@ async function seed(app: Page, lang: Lang) {
   for (const id of done) {
     finish.run(id);
     worked.run(id);
+  }
+  // The session under way started at its hour, not when the script started it.
+  if (running !== null) {
+    db.prepare(
+      "UPDATE session_runs SET started_at = (SELECT day || 'T' || start_time || ':00' FROM sessions WHERE id = ?1) WHERE session_id = ?1 AND ended_at IS NULL",
+    ).run(running);
   }
   db.close();
   return { landing };

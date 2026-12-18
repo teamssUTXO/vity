@@ -78,7 +78,7 @@ fn from_row(r: &Row) -> rusqlite::Result<Alert> {
 
 /// Local "now" in the format alerts compare against.
 pub fn local_now() -> String {
-    chrono::Local::now().naive_local().format("%Y-%m-%dT%H:%M:%S").to_string()
+    crate::clock::local_now().format("%Y-%m-%dT%H:%M:%S").to_string()
 }
 
 fn parse_fire_at(s: &str) -> Result<NaiveDateTime> {

@@ -1,12 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { test as base, chromium, expect, type Page } from "@playwright/test";
-import { invoke, mainWindow, testApp } from "./app";
+import { invoke, mainWindow, now, testApp } from "./app";
 
-export { expect, invoke };
+export { expect, invoke, now };
 
 /** Local `YYYY-MM-DD`, `offset` days from today. */
 export const day = (offset = 0) => {
-  const d = new Date();
+  const d = now();
   d.setDate(d.getDate() + offset);
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
 };
@@ -63,7 +63,7 @@ export function windows(page: Page, hash: string) {
 
 /** Local time `YYYY-MM-DDTHH:MM`, `minutes` from now. */
 export const at = (minutes = 0) => {
-  const d = new Date(Date.now() + minutes * 60_000);
+  const d = new Date(now().getTime() + minutes * 60_000);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };

@@ -4,6 +4,7 @@ mod alerts_cmd;
 mod backup;
 mod bar;
 mod bar_window;
+mod clock;
 mod db;
 mod hotkey;
 mod i18n;
@@ -205,6 +206,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             window::show(app);
         }))
+        .plugin(clock::plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::Builder::new().args([HIDDEN_ARG]).build())

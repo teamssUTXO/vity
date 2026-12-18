@@ -11,7 +11,26 @@ import { dirname, join, relative } from "node:path";
 import { chromium, type Browser, type FullConfig, type Page } from "@playwright/test";
 
 /** How the tests reach the app, set by the global setup for the test workers. */
-const ENV = { cdp: "VITY_E2E_CDP", url: "VITY_E2E_URL", exe: "VITY_E2E_EXE", data: "VITY_DATA_DIR" } as const;
+const ENV = { cdp: "VITY_E2E_CDP", url: "VITY_E2E_URL", exe: "VITY_E2E_EXE", data: "VITY_DATA_DIR", clock: "VITY_CLOCK_OFFSET_MS" } as const;
+
+/**
+ * The time of day a run starts at, whatever the real hour: sessions must end the day
+ * they start, and the tests plan some hours ahead. The app, its windows, `vity --mcp`
+ * and the tests all take the same shift (see `now`), and the clock keeps ticking.
+ */
+const RUN_STARTS_AT = { hours: 8, minutes: 0 };
+
+/** Milliseconds from the real clock to the run's: today at RUN_STARTS_AT, from now. */
+function shiftToRunStart() {
+  const start = new Date();
+  start.setHours(RUN_STARTS_AT.hours, RUN_STARTS_AT.minutes, 0, 0);
+  return start.getTime() - Date.now();
+}
+
+/** The time it is for the test app. */
+export function now() {
+  return new Date(Date.now() + Number(process.env[ENV.clock] ?? 0));
+}
 
 /** The test app's address (remote debugging), page origin, executable and data folder. */
 export function testApp() {
@@ -62,6 +81,7 @@ export default async function globalSetup(config: FullConfig) {
   const data = join(root, "data");
   const cdpPort = await freePort();
   const cdp = `http://127.0.0.1:${cdpPort}`;
+  const clock = String(shiftToRunStart());
   // Its own build folder: the identifier is built into the binary, and the developer's
   // running dev app holds theirs. The frontend is built once and served by the app (no
   // dev server): a page loads in a few files instead of one per module. Development
@@ -101,6 +121,7 @@ export default async function globalSetup(config: FullConfig) {
     env: {
       ...process.env,
       VITY_DATA_DIR: data,
+      [ENV.clock]: clock,
       WEBVIEW2_USER_DATA_FOLDER: join(root, "webview"),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdpPort}`,
     },
@@ -114,12 +135,13 @@ export default async function globalSetup(config: FullConfig) {
   };
   try {
     await debuggable(cdp, child, logPath);
-    await guard(cdp, PAGE_URL, data);
+    await guard(cdp, PAGE_URL, data, Number(clock));
   } catch (e) {
     stop();
     throw e;
   }
-  Object.assign(process.env, { [ENV.cdp]: cdp, [ENV.url]: PAGE_URL, [ENV.exe]: exe, [ENV.data]: data });
+  // `vity --mcp`, started by the tests with this environment, takes the same clock.
+  Object.assign(process.env, { [ENV.cdp]: cdp, [ENV.url]: PAGE_URL, [ENV.exe]: exe, [ENV.data]: data, [ENV.clock]: clock });
   return stop;
 }
 
@@ -175,8 +197,8 @@ async function debuggable(cdp: string, child: ChildProcess, logPath: string) {
   }
 }
 
-/** No test runs unless the app says its data is in the folder made for this run. */
-async function guard(cdp: string, url: string, data: string) {
+/** No test runs unless the app keeps its data in the folder made for this run, and tells the run's time. */
+async function guard(cdp: string, url: string, data: string, clock: number) {
   const browser = await chromium.connectOverCDP(cdp);
   try {
     const page = await mainWindow(browser, url, 60_000);
@@ -187,6 +209,8 @@ async function guard(cdp: string, url: string, data: string) {
     if (!db_path || !real(data) || real(used) !== real(data)) {
       throw new Error(`The test app keeps its data in "${used}", not in this run's folder "${data}": no test runs on data that is not the run's own.`);
     }
+    const drift = (await page.evaluate(() => Date.now())) - (Date.now() + clock);
+    if (Math.abs(drift) > 5_000) throw new Error(`The test app's clock is ${Math.round(drift / 1000)} s off the run's: it did not take the shift.`);
   } finally {
     await browser.close();
   }

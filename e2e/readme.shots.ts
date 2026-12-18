@@ -10,7 +10,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import type { Color } from "../src/lib/sessions";
 import { testApp } from "./app";
-import { at, day, expect, invoke, mcp, newNote, newSpace, plan, shownWindows, test, windows } from "./fixtures";
+import { at, day, expect, invoke, mcp, newNote, newSpace, now, plan, shownWindows, test, windows } from "./fixtures";
 
 type Lang = "en" | "fr";
 const OUT = join(import.meta.dirname, "..", "test-results", "readme");
@@ -58,7 +58,7 @@ const DEMO = {
 
 /** `HH:MM`, `minutes` from now, on a quarter hour. */
 const time = (minutes: number) => {
-  const d = new Date(Date.now() + minutes * 60_000);
+  const d = new Date(now().getTime() + minutes * 60_000);
   d.setMinutes(Math.floor(d.getMinutes() / 15) * 15);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };

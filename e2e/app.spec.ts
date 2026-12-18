@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { at, day, expect, invoke, mcp, newNote, newSpace, ownClipboard, passTime, plan, shownWindows, takesClicks, test, windows, type Session } from "./fixtures";
+import { at, day, expect, invoke, mcp, newNote, newSpace, now, ownClipboard, passTime, plan, shownWindows, takesClicks, test, windows, type Session } from "./fixtures";
 import { TINT, type Color } from "../src/lib/sessions";
 
 /** "#e11d48" as computed styles give it, "rgb(225, 29, 72)". */
@@ -411,7 +411,6 @@ test("a session repeats every day; changed from one on, then deleted with the ne
 });
 
 test("the review shows how a series held", async ({ app }) => {
-  test.skip(at(0).slice(11) < "00:05", "Too early in the day: its session is not over yet.");
   const s = await plan<Session & { series_id: number }>(app, { title: "e2e series review", start: "00:00", end: "00:01" }, { weekdays: 0b111_1111, until: null });
   // The clock finds its slot gone by.
   await expect.poll(async () => (await invoke<Session>(app, "session_get", { id: s.id })).state).toBe("missed");
@@ -420,7 +419,6 @@ test("the review shows how a series held", async ({ app }) => {
 });
 
 test("the review counts the sessions of the week, per project, per hour and in the history", async ({ app }) => {
-  test.skip(at(0).slice(11) > "23:30", "Too late in the day for a session.");
   const space = await newSpace(app, "e2e review space");
   const page = await newNote(app, "e2e review note", space.id);
   const s = await plan(app, { title: "", page_ids: [page.id] });
@@ -451,7 +449,7 @@ test("the review counts the sessions of the week, per project, per hour and in t
   await block.blur();
   await app.locator(`[data-review-lane="${day(0)}"] [data-review-reminder="${reminder.id}"]`).hover();
   await expect(summary).toContainText("e2e review reminder");
-  await expect(summary).toContainText(/Done at|Fait à/);
+  await expect(summary).toContainText(/Done at|Terminé à/);
   await expect(app.locator(`[data-review-project="${space.id}"]`)).toHaveCount(1);
   // Today's column has a slice of that space's time, in its colour.
   const slice = app.locator(`[data-review-day="${day(0)}"] [data-review-slice="${space.id}"]`);
@@ -540,7 +538,6 @@ test("Today greets by name as its title, with what the day holds said under it",
 });
 
 test("Today: a session to fit in starts with ▶, takes a break, ends done", async ({ app }) => {
-  test.skip(new Date().getHours() === 23 && new Date().getMinutes() >= 29, "Too late in the day to start a 30 minute session.");
   const s = await plan(app, { title: "e2e fit me", color: "teal" });
   await app.locator("[data-nav=calendar]").click();
   await app.locator("[data-nav=today]").click();
@@ -557,7 +554,7 @@ test("Today: a session to fit in starts with ▶, takes a break, ends done", asy
   const panel = (await menu.boundingBox())!;
   expect(panel.y >= row.y + row.height || panel.y + panel.height <= row.y, JSON.stringify({ row, panel })).toBe(true);
   const lengths = (await menu.locator("[data-play-choice]").allTextContents()).map((c) => c.split("→")[0].trim());
-  const minute = new Date().getHours() * 60 + new Date().getMinutes();
+  const minute = now().getHours() * 60 + now().getMinutes();
   const fits = [[30, "30 min"], [60, "1 h"], [90, "1 h 30"]].filter(([len]) => minute + (len as number) < 24 * 60).map(([, label]) => label);
   for (const label of fits) expect(lengths).toContain(label);
   // The first choice starts it now.
@@ -700,8 +697,7 @@ test("Today: a session added to \"to fit in\" takes notes found by their title; 
 });
 
 test("Today: a session of the day dropped on \"to fit in\" loses its time, and Undo gives it back", async ({ app }) => {
-  const hour = new Date().getHours();
-  test.skip(hour >= 22, "Too late in the day for a session still to come.");
+  const hour = now().getHours();
   const at = (h: number) => `${String(h).padStart(2, "0")}:00`;
   const s = await plan(app, { title: "e2e back to fit", start: at(hour + 1), end: at(hour + 2), color: "violet", alert_start: true });
   await app.locator("[data-nav=calendar]").click();
@@ -800,7 +796,6 @@ test("Today: the wheel scrolls the day with the pointer on a session", async ({ 
 
 test("Today: a session opened among others stays in its column", async ({ app }) => {
   // Clear of now: a session reached by the clock starts.
-  test.skip(new Date().getHours() < 3, "Too early in the day for two sessions past at 01:00.");
   const a = await plan(app, { title: "e2e first", start: "01:00", end: "02:00", color: "teal" });
   const b = await plan(app, { title: "e2e second", start: "01:30", end: "02:30", color: "teal" });
   await app.locator("[data-nav=calendar]").click();
@@ -819,10 +814,7 @@ test("Today: a session opened among others stays in its column", async ({ app })
 });
 
 test("Today: a dropped block shows where it lands at once, keeps its length; dragged from its open card, Undo puts it back", async ({ app }) => {
-  // Clear of now: a session reached by the clock starts.
-  const now = new Date();
-  // Its last move, to 21:45, is saved too: the clock must not reach it.
-  test.skip(now.getHours() * 60 + now.getMinutes() >= 21 * 60 + 30, "Too late in the day to drag a session to 21:45.");
+  // Clear of now (a session reached by the clock starts), its last move to 21:45 included.
   const s = await plan<Session & { start: string; end: string }>(app, { title: "e2e dragged", start: "22:00", end: "23:00", color: "teal" });
   const times = async () => {
     const x = await invoke<{ start: string; end: string }>(app, "session_get", { id: s.id });
@@ -906,7 +898,7 @@ test("Delete deletes the session open in its card, with Undo; typing in its titl
   expect([back.day, back.start, back.end, back.color, back.state]).toEqual([s.day, s.start, s.end, "teal", "planned"]);
 
   // A block of the day, opened: the same.
-  const at = new Date().getHours() < 22 ? ["22:00", "23:00"] : ["06:00", "07:00"];
+  const at = now().getHours() < 22 ? ["22:00", "23:00"] : ["06:00", "07:00"];
   const timed = await plan(app, { title: "e2e delete block", start: at[0], end: at[1] });
   await app.reload();
   await app.locator(`[data-agenda] [data-session-block="${timed.id}"]`).click();
@@ -1025,7 +1017,6 @@ test("an important reminder takes every screen", async ({ app }) => {
 
 test("a session rings when it starts; started, the bar follows it until done", async ({ app }) => {
   const start = at(0);
-  test.skip(start.slice(11) > "23:20", "Too late in the day for a session.");
   const end = at(30).slice(11);
   // The primary screen's window stays loaded between calls: its chimes add up.
   const chimes = async () => {
@@ -1068,7 +1059,6 @@ test("a session rings when it starts; started, the bar follows it until done", a
 });
 
 test("a session ending as the next one starts asks one thing: start it, or more time on this one", async ({ app }) => {
-  test.skip(at(-20).slice(0, 10) !== day(0) || at(45).slice(0, 10) !== day(0), "Too close to midnight for two sessions.");
   const input = (title: string, from: number, to: number, alert_start: boolean) => ({
     input: { title, day: day(0), start: at(from).slice(11), end: at(to).slice(11), color: null, page_ids: [], alert_start, alert_end: false },
   });
@@ -1326,7 +1316,7 @@ test("an assistant over MCP: what it makes shows at once and on the MCP page; Se
 });
 
 test("the MCP page plays what an assistant can do, one example after another", async ({ app }) => {
-  await app.clock.install();
+  await app.clock.install({ time: now() });
   await app.locator("[data-nav=mcp]").click();
   await expect(app.getByRole("tablist", { name: /Examples|Exemples/ }).getByRole("tab")).toHaveCount(5);
   await expect(app.locator("[data-mcp-use=capture]")).toHaveAttribute("aria-selected", "true");
@@ -1372,7 +1362,7 @@ test("the MCP page with nothing from an assistant yet: one assistant's mark, the
       return marks.find((m) => Math.abs(m.getBoundingClientRect().top - frame.top) < 1)?.dataset.logo ?? "";
     });
 
-  await app.clock.install();
+  await app.clock.install({ time: now() });
   await app.locator("[data-nav=mcp]").click();
   await expect(app.getByRole("img", { name: "Claude, ChatGPT, Gemini, DeepSeek, Mistral" })).toBeVisible();
   await expect.poll(inFrame).toBe("Claude");
@@ -2014,7 +2004,7 @@ async function checkNow(app: Page) {
 }
 
 test("Settings › Updates: the version running, up to date until a newer one is found, a check left to the installed build, looking by itself turned off and kept off", async ({ app }) => {
-  await app.clock.install();
+  await app.clock.install({ time: now() });
   const status = await invoke<{ version: string; dev: boolean }>(app, "get_app_status");
   await invoke(app, "updates_check_set", { enabled: true });
 
@@ -2106,7 +2096,6 @@ test("a newer version shows as a button at the right of the title bar: it opens 
 test("the getting-started guide, end to end: from Settings to the welcome note, each step done for real", async ({ app }) => {
   // The whole guide, with the beats it waits for between its steps (and a loaded machine).
   test.setTimeout(180_000);
-  test.skip(new Date().getHours() === 23 && new Date().getMinutes() >= 29, "Too late in the day to start a 30 minute session.");
   type Profile = { first_name: string; last_name: string };
   const step = () => invoke<string | null>(app, "onboarding_get");
   await app.locator("[data-nav=settings]").click();
@@ -2454,7 +2443,6 @@ test("the lightbulb lists the Markdown shortcuts, and each one typed in a note m
 });
 
 test("Settings: where the bar opens, the break reminder and carrying over are kept, and the bar opens where set", async ({ app }) => {
-  test.skip(at(30).slice(0, 10) !== day(0), "Too late in the day for a session.");
   const was = {
     position: await invoke<string>(app, "bar_position_get"),
     pause: await invoke<number>(app, "pause_reminder_get"),

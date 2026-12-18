@@ -60,7 +60,12 @@ export type CoachStep = {
   focus?: string;
   /** Done, it goes on at once: what comes next is the same gesture's sequel (no Next). */
   advance?: true;
+  /** Left out when this says no: what it shows is turned off on this machine. */
+  shown?: (machine: Machine) => boolean;
 };
+
+/** What the guide adapts to on this machine. */
+export type Machine = { bar: boolean };
 
 export type Step = ScreenStep | CoachStep;
 export type StepId = Step["id"];
@@ -166,6 +171,8 @@ export const STEPS: Step[] = [
     body: "guide.barBody",
     // The bar is its own window, on top of the screen: the coach shows its actions once it is opened.
     task: { label: "guide.barTask", done: (now, then) => now.barOpened > then.barOpened },
+    // Turned off in Settings, no bar shows: nothing to hover.
+    shown: ({ bar }) => bar,
   },
   {
     id: "stop",
@@ -208,6 +215,16 @@ export const STEPS: Step[] = [
 
 /** The whole-window steps, the ones the progress bars count. */
 export const SCREENS = STEPS.filter((s): s is ScreenStep => s.kind === "screen");
+
+export const isShown = (step: Step, machine: Machine) => step.kind !== "coach" || !step.shown || step.shown(machine);
+
+/** Going from `from` to `to`, the step it lands on: one left out is passed, the way it goes. */
+export function landing(from: number, to: number, machine: Machine) {
+  const way = to < from ? -1 : 1;
+  let at = Math.max(0, Math.min(to, STEPS.length - 1));
+  while (!isShown(STEPS[at], machine) && STEPS[at + way]) at += way;
+  return at;
+}
 
 /** Where a saved step stands; one the guide no longer has starts it over. */
 export const indexOf = (id: string | null | undefined) => Math.max(0, STEPS.findIndex((s) => s.id === id));

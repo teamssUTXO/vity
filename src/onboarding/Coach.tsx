@@ -259,7 +259,7 @@ export function Coach({ guide }: { guide: Guide }) {
   const { spot, at } = usePlacement(targets, step.corner, card);
 
   const chapter = CHAPTERS.find((c) => c.id === step.chapter);
-  const mine = STEPS.filter((s) => s.kind === "coach" && s.chapter === step.chapter);
+  const mine = STEPS.filter((s) => s.kind === "coach" && s.chapter === step.chapter && guide.shown(s));
   const next = () => goTo(index + 1);
 
   return (

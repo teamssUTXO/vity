@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { isTauri } from "@tauri-apps/api/core";
 import { useI18n } from "../i18n";
 import type { HotkeyStatus } from "../lib/api";
+import { bar } from "../lib/bar";
 import { useBump } from "../lib/data";
 import { transition } from "../lib/motion";
 import { notes, type Page } from "../lib/notes";
@@ -13,7 +14,7 @@ import { toast } from "../lib/toast";
 import { Logo } from "../components/TitleBar";
 import { Coach } from "./Coach";
 import { Setup } from "./Setup";
-import { SCREENS, STEPS, indexOf, type Step } from "./steps";
+import { SCREENS, STEPS, indexOf, isShown, landing, type Machine, type Step } from "./steps";
 
 export type Guide = {
   /** The step shown, or null when the guide is not running. */
@@ -26,6 +27,8 @@ export type Guide = {
   restart: () => void;
   /** The session started for the guide's sake: stopped when the guide ends. */
   started: (id: number) => void;
+  /** Whether a step is part of the guide on this machine. */
+  shown: (step: Step) => boolean;
   /** The welcome page's title, shown big as the guide ends, before it lands on the page. */
   outro: string | null;
 };
@@ -72,6 +75,15 @@ export function useGuide(): Guide {
   const bump = useBump();
   const [index, setIndex] = useState<number | null>(null);
   const [outro, setOutro] = useState<string | null>(null);
+  // Read again at each step: Settings stay in reach while the guide runs.
+  const [setup, setSetup] = useState<Machine>({ bar: true });
+  useEffect(() => {
+    if (index === null || !isTauri()) return;
+    bar
+      .enabled()
+      .then((on) => setSetup((s) => (s.bar === on ? s : { bar: on })))
+      .catch(warn);
+  }, [index]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -83,12 +95,17 @@ export function useGuide(): Guide {
 
   const goTo = useCallback(
     (i: number) => {
-      const at = Math.max(0, Math.min(i, STEPS.length - 1));
+      const at = landing(index ?? 0, i, setup);
       transition(at < (index ?? 0) ? "guide-prev" : "guide-next", () => flushSync(() => setIndex(at)), SETTLE);
       onboarding.setStep(STEPS[at].id).catch(warn);
     },
-    [index],
+    [index, setup],
   );
+
+  // On a step left out (saved before the bar was turned off, say): on to the next.
+  useEffect(() => {
+    if (index !== null && !isShown(STEPS[index], setup)) goTo(index + 1);
+  }, [index, setup, goTo]);
 
   const finish = useCallback(
     async (skipped: boolean) => {
@@ -136,7 +153,7 @@ export function useGuide(): Guide {
     [go, bump, t],
   );
 
-  return { step: index === null ? null : STEPS[index], index: index ?? 0, goTo, finish, restart: () => goTo(0), outro, started: remember };
+  return { step: index === null ? null : STEPS[index], index: index ?? 0, goTo, finish, restart: () => goTo(0), outro, started: remember, shown: (step) => isShown(step, setup) };
 }
 
 /** The guide over the app: a whole-window screen, or a coach by the part of the app it shows. */

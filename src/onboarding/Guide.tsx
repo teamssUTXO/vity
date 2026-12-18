@@ -7,6 +7,7 @@ import { useBump } from "../lib/data";
 import { transition } from "../lib/motion";
 import { notes, type Page } from "../lib/notes";
 import { onboarding } from "../lib/onboarding";
+import { sessions } from "../lib/sessions";
 import { useRoute } from "../lib/route";
 import { toast } from "../lib/toast";
 import { Logo } from "../components/TitleBar";
@@ -23,6 +24,8 @@ export type Guide = {
   finish: (skipped: boolean) => Promise<void>;
   /** From its first step (the settings). */
   restart: () => void;
+  /** The session started for the guide's sake: stopped when the guide ends. */
+  started: (id: number) => void;
   /** The welcome page's title, shown big as the guide ends, before it lands on the page. */
   outro: string | null;
 };
@@ -33,6 +36,24 @@ const warn = (e: unknown) => console.warn("[vity] guide", e);
 const SETTLE = 40;
 /** How long the welcome stays big before it goes to its page. */
 const OUTRO_HOLD = 1100;
+
+/** The session started in the guide, kept over a reload or a restart until it ends. */
+const STARTED = "vity.guide.session";
+const remember = (id: number | null) => {
+  try {
+    if (id === null) localStorage.removeItem(STARTED);
+    else localStorage.setItem(STARTED, String(id));
+  } catch {
+    // Storage unavailable: that session runs on, as any other.
+  }
+};
+const recalled = () => {
+  try {
+    return Number(localStorage.getItem(STARTED)) || null;
+  } catch {
+    return null;
+  }
+};
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -71,6 +92,10 @@ export function useGuide(): Guide {
 
   const finish = useCallback(
     async (skipped: boolean) => {
+      // The session it started was a try: it stops, its time still counted (unless already ended).
+      const tried = recalled();
+      remember(null);
+      if (tried !== null) await sessions.finish(tried, false).catch(() => {});
       // Every end opens the welcome page (left again if it was deleted).
       let page: Page | null = null;
       try {
@@ -111,7 +136,7 @@ export function useGuide(): Guide {
     [go, bump, t],
   );
 
-  return { step: index === null ? null : STEPS[index], index: index ?? 0, goTo, finish, restart: () => goTo(0), outro };
+  return { step: index === null ? null : STEPS[index], index: index ?? 0, goTo, finish, restart: () => goTo(0), outro, started: remember };
 }
 
 /** The guide over the app: a whole-window screen, or a coach by the part of the app it shows. */

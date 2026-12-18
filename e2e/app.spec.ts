@@ -2245,6 +2245,9 @@ test("the getting-started guide, end to end: from Settings to the welcome note, 
   expect(big).toBe(page.title);
   await expect(outro).toHaveCount(0);
   await expect(app.locator("[data-page-title]")).toHaveValue(page.title);
+  // The session started to try it is stopped, its time kept.
+  const tried = await invoke<Session[]>(app, "sessions_for_page", { pageId: (await made())[0].id });
+  expect(tried.map((x) => x.state)).toEqual(["stopped"]);
 });
 
 test("Ctrl+K finds a note by its words and opens it; its actions go to a page; Escape closes it", async ({ app }) => {

@@ -179,10 +179,12 @@ export function Coach({ guide }: { guide: Guide }) {
   const seenDone = !!task && !!watch && base?.id === step.id && task.done(watch, base.watch);
   const finished = done.has(step.id) || seenDone;
 
+  const { index, goTo, started } = guide;
   useEffect(() => {
-    if (seenDone && !done.has(step.id)) setDone((d) => new Set(d).add(step.id));
-  }, [seenDone, done, step.id]);
-  const { index, goTo } = guide;
+    if (!seenDone || done.has(step.id)) return;
+    setDone((d) => new Set(d).add(step.id));
+    if (step.id === "start" && watch?.active) started(watch.active);
+  }, [seenDone, done, step.id, watch?.active, started]);
 
   // Its place in the app, then the focus: to the field its task is typed in, else the coach.
   const card = useRef<HTMLDivElement>(null);

@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>« Plus tard »</title>
+<style>
+@font-face{font-family:Outfit;font-weight:600;src:url(../../../node_modules/@fontsource/outfit/files/outfit-latin-600-normal.woff2)}
+@font-face{font-family:Outfit;font-weight:500;src:url(../../../node_modules/@fontsource/outfit/files/outfit-latin-500-normal.woff2)}
+@font-face{font-family:Inter;font-weight:100 900;src:url(../../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2)}
+*{box-sizing:border-box;margin:0}
+body{width:1920px;height:1080px;overflow:hidden;background:#fff;color:#0a0a0a;font-family:Outfit;font-weight:600}
+#stage,#stage>*{position:absolute}
+#stage{inset:0;overflow:hidden}
+.full{inset:0}
+.halo{position:absolute;border-radius:50%;filter:blur(120px)}
+.t{white-space:nowrap;letter-spacing:-.025em;line-height:1.08}
+.w{display:inline-block;overflow:hidden;vertical-align:top;padding:.12em .06em .2em;margin:-.12em -.06em -.2em}
+.w>i{display:inline-block;font-style:normal}
+canvas.win{border-radius:18px;background:#fff;box-shadow:0 0 0 1px rgba(10,10,10,.07),0 40px 90px -20px rgba(30,20,70,.28),0 12px 30px -12px rgba(30,20,70,.16)}
+.key{height:190px;border-radius:34px;background:#fff;border:2px solid #e5e5e5;display:grid;place-items:center;font:500 68px Inter;letter-spacing:-.02em}
+.sub{font-family:Inter;font-weight:500;letter-spacing:-.01em;color:#737373}
+.chat{width:660px;background:#fff;border-radius:30px;padding:36px;box-shadow:0 0 0 1px rgba(10,10,10,.07),0 40px 90px -20px rgba(30,20,70,.25)}
+.bub{background:#0a0a0a;color:#fff;border-radius:26px 26px 6px 26px;padding:22px 28px;font:500 29px/1.4 Inter;margin-left:70px;min-height:126px;letter-spacing:-.01em}
+.pill{display:inline-block;background:#f5f5f5;color:#525252;border-radius:99px;padding:10px 20px;font:500 22px Consolas,monospace;margin:22px 8px 0 0}
+.ans{font:500 29px/1.45 Inter;margin-top:26px;letter-spacing:-.01em}
+.url{font:500 40px Inter;letter-spacing:-.02em;color:#0a0a0a;background:#fff;border-radius:99px;padding:22px 46px}
+</style>
+<body><div id="stage"></div>
+<script src="shots/reel.js"></script>
+<script>
+// The film as a function of time: draw(t) sets every element for the second t, so any
+// frame can be rendered on its own. Times are in bars of the music (125 BPM, 4 beats).
+const BAR = 1.92, OFFSET = 0.013, W = 1920, H = 1080;
+window.DURATION = 110.6;
+const stage = document.getElementById("stage");
+const INK = "#0a0a0a";
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const mix = (a, b, p) => a + (b - a) * p;
+const out = (p) => 1 - (1 - clamp(p)) ** 4;
+const inn = (p) => clamp(p) ** 3;
+const io = (p) => ((p = clamp(p)) < 0.5 ? 8 * p ** 4 : 1 - (-2 * p + 2) ** 4 / 2);
+const back = (p) => ((p = clamp(p)), 1 + 2.4 * (p - 1) ** 3 + 1.4 * (p - 1) ** 2);
+/** Progress of b between two bars, eased. */
+const pr = (b, from, to, ease = out) => ease(clamp((b - from) / (to - from)));
+/** A value going through [bar, value] keys, eased between each. */
+const keys = (b, list, ease = io) => {
+  if (b <= list[0][0]) return list[0][1];
+  for (let i = 1; i < list.length; i++) if (b < list[i][0]) {
+    const p = ease((b - list[i - 1][0]) / (list[i][0] - list[i - 1][0]));
+    const [u, v] = [list[i - 1][1], list[i][1]];
+    return Array.isArray(u) ? u.map((x, k) => mix(x, v[k], p)) : mix(u, v, p);
+  }
+  return list.at(-1)[1];
+};
+
+const el = (tag, cls = "", css = "", html = "") => {
+  const e = document.createElement(tag);
+  e.className = cls; e.style.cssText = css; e.innerHTML = html;
+  stage.append(e);
+  return e;
+};
+const show = (e, o, tf = "") => {
+  e.style.visibility = o > 0.002 ? "visible" : "hidden";
+  e.style.opacity = o;
+  e.style.transform = tf;
+};
+/** A line whose words rise in one after the other, and leave upwards. */
+function line(text, css, { center = false, step = 0.06 } = {}) {
+  const e = el("div", "t", css + (center ? ";left:0;width:1920px;text-align:center" : ""), text.split(" ").map((w) => `<span class="w"><i>${w}</i></span>`).join(" "));
+  const words = [...e.querySelectorAll("i")];
+  return (b, from, to = 1e9) => {
+    show(e, b >= from && b < to + 0.3 ? 1 : 0);
+    words.forEach((w, i) => {
+      const a = pr(b, from + i * step, from + i * step + 0.38), z = pr(b, to + i * 0.015, to + 0.2 + i * 0.015, inn);
+      w.style.transform = `translateY(${(1 - a) * 115 - z * 115}%)`;
+    });
+  };
+}
+
+// ---- The app's pictures -------------------------------------------------------------
+const reel = window.REEL;
+const cache = new Map();
+async function picture(f) {
+  let im = cache.get(f);
+  if (!im) {
+    im = new Image(); im.src = `shots/${f}`;
+    await im.decode();
+    if (cache.size > 16) cache.delete(cache.keys().next().value);
+    cache.set(f, im);
+  }
+  return im;
+}
+const tagAt = (seq, tag) => reel[seq].findIndex((f) => f.tag === tag);
+/** Which picture of a sequence shows, from [bar, index] keys. */
+const pick = (b, list) => Math.round(keys(b, list, (p) => p));
+
+const ARROW = new Path2D("M0 0V21.5L5.2 16.9 8.6 24.6 12.4 22.9 9.1 15.4H16Z");
+/** A window onto the app: `cam` = [x, y, zoom] in the app's own pixels. */
+function makeWindow() {
+  const c = el("canvas", "win");
+  const g = c.getContext("2d");
+  return async (o, box, cam, seq, i, { tf = "", radius = 18, pointer = false, click = -1, from = null, fade = 1 } = {}) => {
+    show(c, o, tf);
+    if (o <= 0.002) return;
+    const [x, y, w, h] = box.map(Math.round);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    Object.assign(c.style, { left: x + "px", top: y + "px", borderRadius: radius + "px" });
+    const k = (w / 1280) * cam[2];
+    const vw = w / k, vh = h / k;
+    const vx = clamp(cam[0] - vw / 2, 0, Math.max(0, 1280 - vw)), vy = clamp(cam[1] - vh / 2, 0, Math.max(0, 800 - vh));
+    g.imageSmoothingQuality = "high";
+    const put = async (s, n, a) => {
+      const im = await picture(reel[s][clamp(n, 0, reel[s].length - 1)].f);
+      g.globalAlpha = a;
+      g.drawImage(im, vx * 2, vy * 2, vw * 2, vh * 2, 0, 0, w, h);
+      g.globalAlpha = 1;
+    };
+    if (from && fade < 1) { await put(from[0], from[1], 1); await put(seq, i, fade); } else await put(seq, i, 1);
+    if (pointer) {
+      const f = reel[seq][clamp(i, 0, reel[seq].length - 1)];
+      const px = (f.x - vx) * k, py = (f.y - vy) * k;
+      if (click >= 0 && click < 1) {
+        g.beginPath(); g.arc(px, py, 8 + 46 * out(click), 0, 7); g.lineWidth = 4;
+        g.strokeStyle = `rgba(10,10,10,${0.35 * (1 - click)})`; g.stroke();
+      }
+      g.save(); g.translate(px, py);
+      const s = 1.5 * (f.down ? 0.88 : 1); g.scale(s, s);
+      g.shadowColor = "rgba(0,0,0,.35)"; g.shadowBlur = 8; g.shadowOffsetY = 3;
+      g.fillStyle = INK; g.fill(ARROW); g.shadowColor = "transparent";
+      g.lineWidth = 1.6; g.strokeStyle = "#fff"; g.stroke(ARROW); g.restore();
+    }
+  };
+}
+
+// ---- Elements, from back to front ----------------------------------------------------
+const pastel = el("div", "full", "background:#fff");
+const halos = [["#c7d2fe", 1200, -300, -420], ["#fbcfe8", 1100, 1150, -380], ["#fde68a", 1000, 1200, 500], ["#ddd6fe", 1000, -250, 560]].map(([c, s, x, y]) => {
+  const h = document.createElement("div");
+  h.className = "halo"; h.style.cssText = `background:${c};width:${s}px;height:${s}px;left:${x}px;top:${y}px;opacity:.62`;
+  pastel.append(h);
+  return h;
+});
+const win = makeWindow();
+
+const LEFT = "left:100px;font-size:74px;";
+const L = {
+  today1: line("Votre journée,", LEFT + "top:430px"), today2: line("d'un coup d'œil.", LEFT + "top:516px"),
+  time1: line("Le temps tourne.", LEFT + "top:430px"), time2: line("vity le compte.", LEFT + "top:516px"),
+  call: line("À l'heure dite, vity vous appelle.", "top:62px;font-size:76px", { center: true }),
+  tag: line("Vos notes. Vos sessions. Vos rappels.", "top:690px;font-size:58px;color:#525252", { center: true, step: 0.125 }),
+  idea: line("Une idée ?", "top:270px;font-size:120px", { center: true }),
+  note1: line("Écrivez-la.", LEFT + "top:430px"), note2: line("C'est gardé.", LEFT + "top:516px;color:#737373"),
+  find1: line("Quelques lettres,", LEFT + "top:430px"), find2: line("retrouvée.", LEFT + "top:516px"),
+  drag1: line("Glissez.", "top:58px;font-size:84px", { center: true }), drag2: line("C'est planifié.", "top:58px;font-size:84px", { center: true }),
+  draw: line("Tracez. C'est réservé.", "top:58px;font-size:84px", { center: true }),
+  ai: line("Ou demandez à votre IA.", "top:62px;font-size:84px", { center: true }),
+  mcp: line("Claude, ou toute IA compatible MCP.", "top:62px;font-size:72px", { center: true }),
+  matter1: line("Et ce qui compte vraiment", "top:430px;font-size:104px", { center: true, step: 0.1 }),
+  matter2: line("prend tout l'écran.", "top:552px;font-size:104px", { center: true, step: 0.1 }),
+  no1: line("Pas de compte.", "top:318px;font-size:128px", { center: true }),
+  no2: line("Pas de cloud.", "top:468px;font-size:128px", { center: true }),
+  no3: line("Pas de pistage.", "top:618px;font-size:128px", { center: true }),
+  pc: line("Tout reste sur votre PC.", "top:462px;font-size:136px", { center: true, step: 0.1 }),
+  rev1: line("La semaine,", LEFT + "top:430px"), rev2: line("noir sur blanc.", LEFT + "top:516px"),
+};
+const words = ["Notez.", "Planifiez.", "Démarrez.", "Terminez."].map((w) => line(w, "top:430px;font-size:210px;color:#fff", { center: true }));
+
+const keyRow = el("div", "", "top:500px;left:0;width:1920px;display:flex;gap:34px;justify-content:center;align-items:center");
+const kAlt = Object.assign(document.createElement("div"), { className: "key", textContent: "Alt" }); kAlt.style.width = "230px";
+const kPlus = Object.assign(document.createElement("div"), { className: "sub", textContent: "+" }); kPlus.style.fontSize = "60px";
+const kSpace = Object.assign(document.createElement("div"), { className: "key", textContent: "Espace" }); kSpace.style.width = "620px";
+keyRow.append(kAlt, kPlus, kSpace);
+
+const chat = el("div", "chat", "left:90px;top:270px", `<div class="bub"></div><div><span class="pill">✓ vity · list_sessions</span><span class="pill">✓ vity · plan_session</span></div><div class="ans">C'est planifié : mercredi à 14 h, jeudi à 9 h et vendredi à 10 h, avec ta note « Page d'accueil ».</div>`);
+const [bub, ans] = [chat.querySelector(".bub"), chat.querySelector(".ans")];
+const pills = [...chat.querySelectorAll(".pill")];
+const ASK = "Trouve-moi trois créneaux cette semaine pour préparer la démo.";
+
+const nowBig = line("Maintenant.", "top:400px;font-size:260px", { center: true });
+const laterWrap = el("div", "t", "left:0;width:1920px;text-align:center;top:425px;font-size:210px", `<span style="position:relative;display:inline-block">Plus tard<b style="position:absolute;left:-3%;top:56%;height:18px;width:106%;background:${INK};border-radius:9px;transform-origin:left"></b></span>`);
+const strike = laterWrap.querySelector("b");
+
+// The black of the opening, which closes into vity's icon, and opens again at the end.
+const black = el("div", "", `background:${INK};left:0;top:0`);
+const bars = [0, 1].map(() => el("div", "", "background:#fff;left:0;top:0"));
+const name = el("div", "t", "font-size:230px;top:0;left:0;letter-spacing:-.04em", "vity");
+
+const TASKS = ["Écrire la page d'accueil", "Appeler la banque", "Finir l'essai", "L'idée de cette nuit"];
+const rows = TASKS.map((x) => {
+  const e = el("div", "t", "left:240px;width:1440px;height:120px;color:#fff;font-size:92px;display:flex;justify-content:space-between", `<span>${x}</span><span style="color:#8a8a8a">Plus tard.</span>`);
+  return [e, ...e.children];
+});
+const FLOOD = [];
+for (let r = 0; r < 9; r++) for (let c = 0; c < 6; c++) FLOOD.push(el("div", "t", `color:#fff;font-size:88px;left:${c * 390 - 190 + (r % 2) * 130}px;top:${r * 122 - 2}px`, "Plus tard."));
+// A fixed shuffle: the same order in every frame and every worker.
+const order = FLOOD.map((_, i) => [((i * 7919 + 31) % 101) / 101, i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+const O = {
+  later: line("« Plus tard »", "top:372px;font-size:170px;color:#fff", { center: true }),
+  not: line("n'est pas une heure.", "top:566px;font-size:120px;color:#a3a3a3", { center: true, step: 0.07 }),
+};
+const hour = el("div", "t", "left:0;width:1920px;text-align:center;top:340px;font-size:380px;color:#fff;font-variant-numeric:tabular-nums");
+const hourSub = line("Écrire la page d'accueil", "top:770px;font-size:64px;color:#a3a3a3", { center: true });
+
+const endUrl = el("div", "", "left:0;width:1920px;top:726px;text-align:center", `<span class="url">github.com/teamssUTXO/vity</span>`);
+const endLine = line("Gratuit et open source.", "top:560px;font-size:80px;color:#fff", { center: true });
+const endSub = el("div", "sub", "left:0;width:1920px;top:868px;text-align:center;font-size:32px;color:#a3a3a3", "Pour Windows 10 et 11");
+const credit = el("div", "sub", "left:0;width:1920px;top:1004px;text-align:center;font-size:21px;color:#8a8a8a", "Musique : « Werq », Kevin MacLeod (incompetech.com), extraits. Licence Creative Commons BY 4.0 : creativecommons.org/licenses/by/4.0");
+const endFade = el("div", "full", `background:${INK}`);
+
+/** The icon: a rounded square of side s centred on (x, y), its two white lines at `ob`. */
+function icon(o, x, y, w, h, r, ob, barsW = 1) {
+  show(black, o); show(bars[0], o * ob); show(bars[1], o * ob);
+  Object.assign(black.style, { left: x - w / 2 + "px", top: y - h / 2 + "px", width: w + "px", height: h + "px", borderRadius: r + "px" });
+  const u = Math.min(w, h) / 896;
+  [[272 - 512, 352 - 512, 480], [272 - 512, 548 - 512, 272]].forEach(([bx, by, bw], i) =>
+    Object.assign(bars[i].style, { left: x + bx * u + "px", top: y + by * u + "px", width: bw * u * barsW + "px", height: 76 * u + "px", borderRadius: 38 * u + "px" }));
+}
+
+window.draw = async (t) => {
+  const b = (t - OFFSET) / BAR;
+  halos.forEach((h, i) => (h.style.transform = `translate(${70 * Math.sin(t * 0.21 + i * 1.7)}px,${60 * Math.cos(t * 0.17 + i * 2.1)}px)`));
+  // The calm of the bridge is white, nothing else.
+  pastel.style.background = "#fff";
+  halos.forEach((h) => (h.style.opacity = 0.62 * (1 - pr(b, 40, 40.6, io) + pr(b, 48, 48.15))));
+
+  // ---- 1. Later (0-8) ----
+  rows.forEach(([e, a, z], i) => {
+    const n = b < 4 ? Math.min(3, Math.floor(b)) : 3;
+    const lift = (k) => 480 + (i - k) * 150;
+    const y = i > n ? 0 : mix(lift(Math.max(i, n - 1)), lift(n), pr(b, n, n + 0.3));
+    const dim = i < n ? mix(1, 0.32, pr(b, n, n + 0.3)) : 1;
+    show(e, b >= i && b < 4 ? dim : 0, `translateY(${y}px)`);
+    show(a, pr(b, i, i + 0.2), `translateX(${(1 - pr(b, i, i + 0.35)) * -50}px)`);
+    show(z, b >= i + 0.5 ? 1 : 0, `scale(${mix(1.18, 1, pr(b, i + 0.5, i + 0.68))})`);
+  });
+  const filled = b < 4 ? 0 : Math.min(54, 2 ** Math.floor((b - 4) * 4 + 1) * 1.7);
+  order.forEach((k, n) => show(FLOOD[k], b >= 4 && b < 5.5 && n < filled ? mix(0.95, 0.4, ((k * 37) % 10) / 10) : 0, `translateX(${(b - 5) * ((Math.floor(k / 6) % 2) * 2 - 1) * 45}px)`));
+  O.later(b, 5.5, 6.93); O.not(b, 6, 6.93);
+  const roll = pr(b, 7, 7.5);
+  const mins = Math.round(mix(0, 10 * 60, roll));
+  hour.textContent = `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+  show(hour, b >= 7 && b < 7.9 ? 1 - pr(b, 7.72, 7.88, inn) : 0, `scale(${mix(0.86, 1, pr(b, 7, 7.5)) * mix(1, 0.4, pr(b, 7.72, 7.9, inn))})`);
+  hourSub(b, 7.25, 7.68);
+
+  // ---- The icon: the black closes into it on the drop ----
+  const S = 300;
+  if (b < 11) {
+    const p = pr(b, 7.7, 8.03, inn);
+    const aside = pr(b, 8.5, 8.85, io);
+    const leave = pr(b, 9.8, 10, inn);
+    const punch = 1 + 0.14 * Math.exp(-Math.max(0, b - 8.03) * 9) * (b >= 8.03 ? 1 : 0);
+    const size = S * punch * (1 - leave * 0.3);
+    const x = 960 - aside * 207;
+    icon(1 - leave, x, mix(540, 470, aside), mix(W, size, p), mix(H, size, p), mix(0, 0.232 * size, p), pr(b, 7.9, 8.03), pr(b, 8, 8.3, back));
+    show(name, pr(b, 8.55, 8.8) * (1 - leave), `translate(${958 + (1 - pr(b, 8.55, 8.95)) * -70}px,${330}px)`);
+  } else if (b >= 53.9) {
+    // ---- The end: it opens again ----
+    const pop = pr(b, 53.9, 54.2, back), open = pr(b, 54.4, 54.75, inn);
+    const s = S * pop;
+    icon(1, 960, 540, mix(s, 2300, open), mix(s, 2300, open), mix(0.232 * s, 0, open), 1 - pr(b, 54.4, 54.55), 1);
+  } else { icon(0, 0, 0, 1, 1, 0, 0); show(name, 0); }
+  L.tag(b, 9, 9.75);
+
+  // ---- 2. The call, then the day (10-16) ----
+  const C = { x: 290, y: 190, w: 1340, h: 838 };
+  const nCall = reel.call.length - 1;
+  const R = [720, 130, 1312, 820]; // to the right, running out of the frame
+  let main = [0, R, [640, 400, 1], "today", 0, {}];
+  if (b >= 9.95 && b < 12.12) {
+    const p = pr(b, 10, 10.45);
+    main = [pr(b, 10, 10.15), [C.x, C.y, C.w, C.h], [640, 400, keys(b, [[10, 1.1], [12, 1.5]])], "call", pick(b, [[10.7, 0], [11.75, nCall]]),
+      { tf: `perspective(2200px) translateY(${(1 - p) * 260}px) rotateX(${(1 - p) * 16}deg) scale(${1 - 0.03 * pr(b, 12, 12.12, inn)})`, pointer: b > 10.6, click: (b - 12) / 0.25 }];
+  } else if (b >= 12.12 && b < 16.2) {
+    const run = tagAt("today", "running");
+    const p = pr(b, 12.12, 12.6), z = pr(b, 15.85, 16.05, inn);
+    main = [1 - z, [mix(C.x, R[0], p), mix(C.y, R[1], p), mix(C.w, R[2], p), mix(C.h, R[3], p)], keys(b, [[12.6, [640, 400, 1]], [13.9, [640, 400, 1]], [14.5, [580, 330, 1.75]], [16, [590, 345, 1.82]]]),
+      "today", clamp(run + Math.floor((b - 12.12) * BAR * 1), run, reel.today.length - 1), { tf: `scale(${1 - 0.06 * z})` }];
+  }
+  L.call(b, 10.15, 11.9);
+  L.today1(b, 12.4, 13.85); L.today2(b, 12.6, 13.87);
+  L.time1(b, 14.1, 15.8); L.time2(b, 14.5, 15.82);
+
+  // ---- 3. Write, find (16-24) ----
+  L.idea(b, 16, 17);
+  const press = b >= 17 ? 1 - pr(b, 17.05, 17.2) : 0;
+  show(keyRow, pr(b, 16.25, 16.3) * (1 - pr(b, 17.1, 17.25, inn)), `scale(${1 - 0.1 * pr(b, 17.1, 17.25, inn)})`);
+  [kAlt, kPlus, kSpace].forEach((k, i) => {
+    const a = pr(b, 16.25 + [0, 0.12, 0.25][i], 16.6 + [0, 0.12, 0.25][i], back);
+    show(k, clamp(a), `translateY(${(1 - a) * 90 + press * 12}px)`);
+    if (i !== 1) k.style.boxShadow = `0 ${mix(16, 3, press)}px 0 #dcdcdc, 0 ${mix(40, 10, press)}px 50px -20px rgba(30,20,70,.3)`;
+  });
+  if (b >= 17.22 && b < 24.1) {
+    const p = pr(b, 17.22, 17.65);
+    const nb = tagAt("note", "body"), last = reel.note.length - 1;
+    if (b < 21) main = [pr(b, 17.22, 17.32), R, keys(b, [[17.4, [640, 400, 1]], [18, [660, 230, 1.72]], [21, [660, 260, 1.76]]]), "note", pick(b, [[17.75, 0], [18.6, nb - 1], [18.75, nb], [20.7, last]]),
+      { tf: `perspective(2200px) translateY(${(1 - p) * 220}px) scale(${mix(0.9, 1, p)})` }];
+    else {
+      const f = tagAt("find", "found"), z = pr(b, 23.85, 24.05, inn);
+      const i = b < 23 ? pick(b, [[21.4, 0], [22.2, f - 1]]) + (b >= 22.45 ? 1 : 0) : f + 1;
+      main = [1 - z, R, keys(b, [[21, [660, 260, 1.76]], [21.5, [640, 220, 1.55]], [23, [640, 220, 1.6]], [23.5, [560, 260, 1.5]]]), "find", i,
+        { tf: `scale(${1 - 0.06 * z})`, from: b < 21.5 ? ["note", last] : ["find", f], fade: b < 21.5 ? pr(b, 21, 21.12) : b >= 23 ? pr(b, 23, 23.12) : 1 }];
+    }
+  }
+  L.note1(b, 17.75, 20.85); L.note2(b, 19.5, 20.87);
+  L.find1(b, 21.25, 23.8); L.find2(b, 22.5, 23.82);
+
+  // ---- 4. The week (24-32) ----
+  if (b >= 24.05 && b < 32) {
+    const g = (x) => tagAt("week", x), last = reel.week.length - 1;
+    const p = pr(b, 24.05, 24.5);
+    const i = pick(b, [[24.5, 0], [25.25, g("over-chip")], [25.5, g("over-chip")], [26.98, g("dropped")], [27, g("bank")], [27.4, g("bank")], [28, g("over-draw")], [28.98, g("drawn")], [29, g("card")], [29.3, g("card")], [30.45, last - 1], [30.5, last]]);
+    const click = b >= 27 && b < 27.3 ? (b - 27) / 0.3 : b >= 29 && b < 29.3 ? (b - 29) / 0.3 : b >= 25.5 && b < 25.8 ? (b - 25.5) / 0.3 : -1;
+    main = [pr(b, 24.05, 24.2), [C.x, C.y, C.w, C.h], keys(b, [[24.4, [640, 400, 1]], [25.2, [560, 330, 1.45]], [28.3, [600, 330, 1.45]], [29.2, [760, 360, 1.5]], [30.5, [760, 360, 1.5]], [31.2, [640, 400, 1]]]), "week", i,
+      { tf: `perspective(2200px) translateY(${(1 - p) * 240}px) rotateX(${(1 - p) * 14}deg)`, pointer: b < 29.4, click }];
+  }
+  L.drag1(b, 24.5, 26.8); L.drag2(b, 27, 27.95); L.draw(b, 28.15, 31.7);
+
+  // ---- 5. The assistant (32-40) ----
+  if (b >= 32 && b < 40.3) {
+    const p = pr(b, 32, 32.5, io), z = pr(b, 40, 40.25, inn);
+    const i = b < 35 ? 0 : b < 35.5 ? 1 : b < 36 ? 2 : 3;
+    const since = b < 35 ? 1 : pr(b, 34.5 + i * 0.5, 34.62 + i * 0.5);
+    main = [1 - z, [mix(C.x, 810, p), mix(C.y, 210, p), mix(C.w, 1312, p), mix(C.h, 820, p)], keys(b, [[32, [640, 400, 1]], [34, [640, 400, 1]], [34.8, [790, 400, 1.42]], [37, [790, 400, 1.46]], [37.8, [700, 400, 1.12]], [40, [700, 400, 1.15]]]), "ai", i,
+      { from: i ? ["ai", i - 1] : null, fade: since }];
+    const q = pr(b, 32.25, 32.7);
+    show(chat, q * (1 - z), `translateX(${(1 - q) * -160}px)`);
+    bub.textContent = ASK.slice(0, Math.round(ASK.length * clamp((b - 32.6) / 1.2)));
+    pills.forEach((e, n) => show(e, pr(b, 34 + n * 0.5, 34.15 + n * 0.5), `translateY(${(1 - pr(b, 34 + n * 0.5, 34.3 + n * 0.5)) * 14}px)`));
+    show(ans, pr(b, 36.5, 36.8), `translateY(${(1 - pr(b, 36.5, 36.9)) * 18}px)`);
+  } else show(chat, 0);
+  L.ai(b, 32.15, 36.9); L.mcp(b, 37.15, 39.85);
+
+  // ---- 6. What matters, and trust (40-48) ----
+  L.matter1(b, 40.4, 41.9); L.matter2(b, 41, 41.92);
+  if (b >= 42 && b < 44.1) {
+    const p = pr(b, 42, 42.3), z = pr(b, 43.85, 44.05, inn);
+    main = [p * (1 - z), [0, 0, W, H], [640, 400, keys(b, [[42, 1.12], [44, 1.24]], (x) => x)], "alert", 0, { radius: 0 }];
+  }
+  L.no1(b, 44, 46.85); L.no2(b, 45, 46.87); L.no3(b, 46, 46.89);
+  L.pc(b, 47, 47.85);
+
+  // ---- 7. Now (48-end) ----
+  if (b >= 48 && b < 50) {
+    const p = pr(b, 48, 48.4);
+    main = [pr(b, 48, 48.08), R, keys(b, [[48.3, [760, 330, 1.3]], [49.9, [760, 340, 1.42]]]), "review", 1, { tf: `perspective(2200px) translateX(${(1 - p) * 300}px) rotateY(${(1 - p) * -18}deg)` }];
+  }
+  L.rev1(b, 48.15, 49.9); L.rev2(b, 48.4, 49.9);
+  // Four cuts, two beats each: the app fills the frame, darkened under its word.
+  const cuts = [["note", reel.note.length - 1, [660, 260, 1.7]], ["week", tagAt("week", "saved"), [640, 400, 1.2]], ["today", reel.today.length - 1, [600, 330, 1.6]], ["review", 1, [760, 330, 1.4]]];
+  const n = Math.floor((b - 50) * 2);
+  if (n >= 0 && n < 4) {
+    const [s, i, [x, y, z]] = cuts[n], q = (b - 50 - n / 2) * 2;
+    main = [1, [0, 0, W, H], [x, y, z * mix(1.0, 1.09, q)], s, i, { radius: 0 }];
+  }
+  await win(...main);
+  show(veil, n >= 0 && n < 4 ? 0.72 : 0);
+  words.forEach((w, i) => w(b, 50 + i / 2, i === 3 ? 51.95 : 50.44 + i / 2));
+  words.forEach((w, i) => { if (b >= 50.5 + i / 2) w(-1, 0); });
+  show(laterWrap, b >= 52 && b < 53 ? 1 : 0, `scale(${mix(1.08, 1, pr(b, 52, 52.3))})`);
+  strike.style.transform = `scaleX(${pr(b, 52.5, 52.72, io)})`;
+  nowBig(b, 53, 53.8);
+  endLine(b, 55); 
+  show(endUrl, pr(b, 55.5, 55.7), `scale(${mix(0.85, 1, pr(b, 55.5, 55.85, back))})`);
+  show(endSub, pr(b, 55.75, 56)); show(credit, pr(b, 55.75, 56));
+  if (b >= 54.7) {
+    // The icon and the name, white on the black.
+    const p = pr(b, 54.7, 55);
+    bars.forEach((e, i) => { show(e, p); Object.assign(e.style, { left: 682 + "px", top: 330 + i * 62 + "px", width: [152, 86][i] * p + "px", height: "24px", borderRadius: "12px" }); });
+    name.style.color = "#fff";
+    show(name, p, `translate(${882 + (1 - p) * -40}px,${238}px)`);
+  } else name.style.color = INK;
+  show(endFade, pr(b, 57.1, 57.55, io));
+};
+const veil = el("div", "full", `background:${INK}`);
+// Over the app, under every text.
+stage.insertBefore(veil, stage.querySelector(".t"));
+window.READY = document.fonts.load("600 80px Outfit").then(() => Promise.all([document.fonts.load("500 80px Inter"), document.fonts.ready]));
+</script>

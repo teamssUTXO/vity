@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Props</title>
+<!-- What the film shows besides vity: other apps' windows, and the pop-ups it does without. All made up. -->
+<style>
+@font-face{font-family:Outfit;font-weight:600;src:url(/node_modules/@fontsource/outfit/files/outfit-latin-600-normal.woff2)}
+@font-face{font-family:Inter;font-weight:100 900;src:url(/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2)}
+*{box-sizing:border-box;margin:0}
+body{padding:40px;font:400 15px/1.45 Inter;color:#18181b;letter-spacing:-.005em;width:1400px}
+[data-prop]{margin-bottom:40px;background:#fff;overflow:hidden}
+h2{font:600 24px/1.2 Outfit;letter-spacing:-.02em}
+p{color:#71717a}
+.app{width:1040px;height:640px;border-radius:12px;display:flex;flex-direction:column}
+.top{height:44px;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid #e4e4e7;font-size:13px;color:#52525b;flex:none}
+.top b{width:18px;height:18px;border-radius:5px}
+.top i{margin-left:auto;letter-spacing:14px;font-style:normal;color:#a1a1aa;font-size:15px}
+.l{height:10px;border-radius:5px;background:#e4e4e7;margin-bottom:14px}
+.pop{width:440px;border-radius:18px;padding:28px;display:flex;flex-direction:column;gap:14px}
+.pop.c{text-align:center;align-items:center}
+.btn{height:46px;border-radius:12px;background:#5b5bf0;color:#fff;font-weight:600;display:grid;place-items:center;align-self:stretch}
+.btn.q{background:#f4f4f5;color:#18181b}
+.in{height:46px;border-radius:12px;border:1.5px solid #d4d4d8;padding:0 14px;display:flex;align-items:center;color:#a1a1aa;align-self:stretch}
+.lk{font-size:13px;color:#a1a1aa;text-decoration:underline;align-self:center}
+.row{display:flex;gap:10px;align-self:stretch}
+.row>*{flex:1}
+.x{position:absolute;right:18px;top:14px;color:#a1a1aa;font-size:20px}
+.pop{position:relative}
+</style>
+
+<div data-prop="doc" class="app">
+  <div class="top"><b style="background:#2563eb"></b>Compte rendu.docx<i>–□×</i></div>
+  <div style="flex:1;background:#f4f4f5;display:flex;justify-content:center;padding-top:34px">
+    <div style="width:620px;background:#fff;padding:52px 60px;box-shadow:0 1px 4px #0002">
+      <h2 style="margin-bottom:26px">Compte rendu du 11 janvier</h2>
+      <div class="l" style="width:96%"></div><div class="l" style="width:100%"></div><div class="l" style="width:88%"></div><div class="l" style="width:62%;margin-bottom:34px"></div>
+      <div class="l" style="width:34%;background:#a1a1aa"></div><div class="l" style="width:100%"></div><div class="l" style="width:93%"></div><div class="l" style="width:97%"></div><div class="l" style="width:71%;margin-bottom:34px"></div>
+      <div class="l" style="width:28%;background:#a1a1aa"></div><div class="l" style="width:90%"></div><div class="l" style="width:98%"></div>
+    </div>
+  </div>
+</div>
+
+<div data-prop="sheet" class="app">
+  <div class="top"><b style="background:#16a34a"></b>Budget 2027.xlsx<i>–□×</i></div>
+  <div id="cells" style="flex:1;display:grid;grid-template-columns:54px repeat(7,1fr);font-size:13px"></div>
+</div>
+
+<div data-prop="mail" class="app">
+  <div class="top"><b style="background:#e11d48"></b>Boîte de réception (214)<i>–□×</i></div>
+  <div style="flex:1;display:grid;grid-template-columns:380px 1fr">
+    <div id="mails" style="border-right:1px solid #e4e4e7"></div>
+    <div style="padding:34px 40px"><h2 style="margin-bottom:22px">Re: Re: Re: petite question</h2>
+      <div class="l" style="width:92%"></div><div class="l" style="width:100%"></div><div class="l" style="width:84%"></div><div class="l" style="width:97%"></div><div class="l" style="width:45%;margin-bottom:34px"></div>
+      <div class="l" style="width:88%"></div><div class="l" style="width:60%"></div></div>
+  </div>
+</div>
+
+<div data-prop="slides" class="app">
+  <div class="top"><b style="background:#ea580c"></b>Présentation v12 finale (3).pptx<i>–□×</i></div>
+  <div style="flex:1;display:grid;grid-template-columns:190px 1fr;background:#f4f4f5">
+    <div style="padding:18px;display:flex;flex-direction:column;gap:14px;border-right:1px solid #e4e4e7">
+      <div style="height:86px;background:#fff;border:2.5px solid #ea580c;border-radius:6px"></div><div style="height:86px;background:#fff;border-radius:6px"></div><div style="height:86px;background:#fff;border-radius:6px"></div><div style="height:86px;background:#fff;border-radius:6px"></div><div style="height:86px;background:#fff;border-radius:6px"></div></div>
+    <div style="margin:44px 50px;background:#fff;border-radius:6px;padding:44px 50px;display:flex;flex-direction:column"><h2 style="font-size:38px">Résultats du trimestre</h2>
+      <div style="flex:1;display:flex;align-items:flex-end;gap:26px;padding-top:30px"><span style="flex:1;height:36%;background:#fed7aa;border-radius:8px 8px 0 0"></span><span style="flex:1;height:52%;background:#fdba74;border-radius:8px 8px 0 0"></span><span style="flex:1;height:47%;background:#fdba74;border-radius:8px 8px 0 0"></span><span style="flex:1;height:73%;background:#fb923c;border-radius:8px 8px 0 0"></span><span style="flex:1;height:96%;background:#ea580c;border-radius:8px 8px 0 0"></span></div></div>
+  </div>
+</div>
+
+<div data-prop="visio" class="app" style="background:#18181b">
+  <div class="top" style="border-color:#27272a;color:#a1a1aa"><b style="background:#0284c7"></b>Point d'équipe<i>–□×</i></div>
+  <div id="faces" style="flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px"></div>
+</div>
+
+<div data-prop="pop-compte" class="pop"><span class="x">×</span><h2>Créez un compte</h2><p>Pour continuer, il nous faut votre e-mail.</p><div class="in">Adresse e-mail</div><div class="in">Mot de passe (12 caractères, 1 symbole)</div><div class="btn">Continuer</div><span class="lk">J'ai déjà un compte</span></div>
+<div data-prop="pop-code" class="pop c" style="width:460px"><h2>Confirmez votre e-mail</h2><p>Entrez le code à 6 chiffres. Il expire dans 09:59.</p><div class="row" id="code"></div><span class="lk">Renvoyer le code</span></div>
+<div data-prop="pop-formule" class="pop" style="width:620px"><h2>Choisissez une formule</h2><div class="row" style="gap:12px">
+  <div style="border:1.5px solid #e4e4e7;border-radius:14px;padding:18px"><b>Solo</b><h2 style="margin:8px 0 12px">9 €<small style="font:400 13px Inter;color:#a1a1aa"> /mois</small></h2><div class="l" style="width:90%"></div><div class="l" style="width:70%"></div></div>
+  <div style="border:2.5px solid #5b5bf0;border-radius:14px;padding:18px"><b style="color:#5b5bf0">Pro</b><h2 style="margin:8px 0 12px">19 €<small style="font:400 13px Inter;color:#a1a1aa"> /mois</small></h2><div class="l" style="width:90%"></div><div class="l" style="width:80%"></div></div>
+  <div style="border:1.5px solid #e4e4e7;border-radius:14px;padding:18px"><b>Équipe</b><h2 style="margin:8px 0 12px">49 €<small style="font:400 13px Inter;color:#a1a1aa"> /mois</small></h2><div class="l" style="width:90%"></div><div class="l" style="width:86%"></div></div></div><div class="btn">Commencer l'essai gratuit</div></div>
+<div data-prop="pop-cookies" class="pop" style="width:560px"><h2>Vos données nous tiennent à cœur</h2><p>Nous et nos 847 partenaires utilisons des cookies.</p><div class="row"><div class="btn q">Gérer mes choix</div><div class="btn">Tout accepter</div></div></div>
+<div data-prop="pop-notif" class="pop" style="width:400px;gap:12px"><h2 style="font-size:20px">Activer les notifications ?</h2><p>Pour ne rien rater de nos offres.</p><div class="row"><div class="btn q">Bloquer</div><div class="btn">Autoriser</div></div></div>
+<div data-prop="pop-robot" class="pop" style="width:400px"><h2 style="font-size:20px">Cochez tous les feux rouges</h2><div id="lights" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"></div><div class="btn">Vérifier</div></div>
+<div data-prop="pop-essai" class="pop c"><h2>Votre essai se termine demain</h2><p>Ajoutez une carte bancaire pour garder vos notes.</p><div class="btn">Ajouter une carte</div><span class="lk">Perdre mes notes</span></div>
+<div data-prop="pop-equipe" class="pop"><h2>Invitez votre équipe</h2><p>3 invitations débloquent le mode sombre.</p><div class="in">prenom@entreprise.fr</div><div class="in">prenom@entreprise.fr</div><div class="btn">Envoyer</div></div>
+<div data-prop="pop-avis" class="pop c" style="width:400px"><h2>Vous aimez l'app ?</h2><div style="font-size:44px;letter-spacing:6px;color:#fbbf24;line-height:1">★★★★★</div><div class="btn">Laisser un avis</div><span class="lk">Me le redemander demain</span></div>
+<div data-prop="pop-mobile" class="pop" style="width:480px"><h2>C'est mieux dans l'application</h2><p>Téléchargez-la pour lire la suite.</p><div class="row"><div class="btn q">Plus tard</div><div class="btn">Télécharger</div></div></div>
+<div data-prop="pop-sync" class="pop" style="width:440px"><h2 style="font-size:20px">Synchronisation… 3 %</h2><div style="height:10px;border-radius:5px;background:#e4e4e7"><div style="width:3%;height:100%;border-radius:5px;background:#5b5bf0"></div></div><p>Ne fermez pas cette fenêtre.</p></div>
+
+<script>
+const add = (id, html) => (document.getElementById(id).innerHTML = html);
+const n = (i) => ((i * 7919 + 13) % 997) / 997;
+add("cells", Array.from({ length: 8 * 18 }, (_, i) => {
+  const c = i % 8, r = Math.floor(i / 8), head = r === 0 || c === 0;
+  const text = r === 0 ? (c ? "ABCDEFG"[c - 1] : "") : c === 0 ? r : c === 1 ? ["Loyer", "Serveurs", "Café", "Train", "Assurance", "Licences", "Divers", "Repas", "Matériel", "Formation", "Banque", "Impôts", "Salaires", "Énergie", "Eau", "Total", ""][r - 1] : `${Math.round(40 + n(i) * 1900)} €`;
+  return `<span style="border:solid #e4e4e7;border-width:0 1px 1px 0;padding:8px 10px;${head ? "background:#fafafa;color:#a1a1aa;text-align:center" : c > 1 ? "text-align:right" : ""};${!head && c === 5 && r < 9 ? "background:#dcfce7" : ""}">${text}</span>`;
+}).join(""));
+add("mails", ["Point de lundi", "Facture 2027-004", "Re: Re: Re: petite question", "Votre colis arrive", "Urgent (ou pas)", "Compte rendu", "Invitation : point d'équipe", "Relance", "Relance de la relance", "Newsletter"].map((x, i) => `<div style="padding:13px 18px;border-bottom:1px solid #f4f4f5;${i === 2 ? "background:#fff1f2" : ""}"><b style="font-weight:${i < 6 ? 600 : 400}">${x}</b><div class="l" style="width:${50 + n(i) * 40}%;margin:9px 0 0;height:8px"></div></div>`).join(""));
+add("faces", ["#0ea5e9", "#f97316", "#14b8a6", "#e11d48", "#8b5cf6", "#eab308"].map((c, i) => `<div style="border-radius:12px;background:#27272a;display:grid;place-items:center"><svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="58" r="30" fill="${c}"/><path d="M20 150a55 55 0 0 1 110 0z" fill="${c}"/></svg></div>`).join(""));
+add("code", ["4", "8", "", "", "", ""].map((x) => `<div class="in" style="justify-content:center;padding:0;font:600 24px Outfit;color:#18181b;height:58px">${x}</div>`).join(""));
+add("lights", Array.from({ length: 9 }, (_, i) => `<div style="height:92px;background:${["#bfdbfe", "#d9f99d", "#e7e5e4"][i % 3]};border-radius:6px;display:grid;place-items:center">${[1, 3, 5, 8].includes(i) ? `<svg width="30" height="74"><rect width="30" height="74" rx="8" fill="#27272a"/><circle cx="15" cy="15" r="8" fill="#ef4444"/><circle cx="15" cy="37" r="8" fill="#71717a"/><circle cx="15" cy="59" r="8" fill="#71717a"/></svg>` : ""}</div>`).join(""));
+</script>
